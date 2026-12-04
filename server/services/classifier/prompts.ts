@@ -37,8 +37,8 @@ EVENT TYPES:
 - MUSIC: Live music performance by band/artist
 - DJ: DJ set, dance party (still music)
 - OPEN_MIC: Open mic night (music-focused)
-- COMEDY: Stand-up comedy, improv show
-- THEATER: Plays, musicals, theatrical performances
+- COMEDY: Stand-up comedy, sketch comedy, and all improv comedy: improv shows, improv jams, drop-in improv nights
+- THEATER: Plays, musicals, scripted theatrical performances (improv is COMEDY, not THEATER)
 - GAMES: Trivia night, bingo, board game nights, pub games
 - KARAOKE: Karaoke night (still music)
 - PRIVATE: Private event, rental, closed to public
@@ -59,6 +59,7 @@ MUSIC CLASSIFICATION RULES:
 - Edge case - Theater: Musicals = music, plays = not music
 - Edge case - "Private Event" with no details = FALSE (unknown)
 - Edge case - Drag: Drag shows are performances but NOT music events (unless featuring live music)
+- Edge case - Improv: Improv comedy is COMEDY even when it is participatory, includes an intro class, or is held at a theater. Do not use THEATER or WORKSHOP for it
 - Edge case - Dance: Movement/dance classes are FITNESS or DANCE, not music. Dance parties with DJ = DJ type
 - IMPORTANT: eventType should reflect what the event actually is. A trivia night should be eventType=GAMES and isMusic=false, even if it's at a music venue.
 
