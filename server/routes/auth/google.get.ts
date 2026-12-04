@@ -1,16 +1,20 @@
-import { sendRedirect, getQuery } from 'h3'
+import { sendRedirect, getQuery, getCookie, setCookie, deleteCookie } from 'h3'
 import { prisma } from '../../utils/prisma'
 import { assignRegionFromRequest } from '../../utils/assign-user-region'
+import { safeRedirectPath } from '../../utils/safe-redirect'
 
-export default defineOAuthGoogleEventHandler({
+// The page to return to after signing in. It is kept in a cookie for the trip
+// to Google and back: the OAuth state parameter cannot carry it, because
+// nuxt-auth-utils sets state to its own random anti-forgery token.
+const REDIRECT_COOKIE = 'auth-redirect'
+
+const googleHandler = defineOAuthGoogleEventHandler({
   config: {
     scope: ['email', 'profile'],
   },
   async onSuccess(event, { user: googleUser }) {
-    // Get redirect URL from state parameter (passed through OAuth flow)
-    const query = getQuery(event)
-    // The state parameter contains our redirect URL (passed through Google OAuth)
-    const redirectTo = (query.state as string) || '/'
+    const redirectTo = safeRedirectPath(getCookie(event, REDIRECT_COOKIE))
+    deleteCookie(event, REDIRECT_COOKIE, { path: '/' })
     const email = googleUser.email?.toLowerCase().trim()
 
     if (!email) {
@@ -96,4 +100,24 @@ export default defineOAuthGoogleEventHandler({
     console.error('Google OAuth error:', error)
     return sendRedirect(event, '/login?error=auth_failed')
   },
+})
+
+export default defineEventHandler((event) => {
+  const query = getQuery(event)
+  // First visit, before the trip to Google: remember where to return to
+  if (!query.code && !query.error) {
+    const redirectTo = safeRedirectPath(query.redirect)
+    if (redirectTo === '/') {
+      deleteCookie(event, REDIRECT_COOKIE, { path: '/' })
+    } else {
+      setCookie(event, REDIRECT_COOKIE, redirectTo, {
+        httpOnly: true,
+        secure: !import.meta.dev,
+        sameSite: 'lax',
+        maxAge: 600,
+        path: '/',
+      })
+    }
+  }
+  return googleHandler(event)
 })

@@ -311,11 +311,11 @@ const loginMethod = ref<'password' | 'magic'>('password')
 // Get redirect URL from query param
 const redirectTo = computed(() => route.query.redirect as string || '/')
 
-// Build Google OAuth URL with redirect (uses state parameter for OAuth flow)
+// Build Google OAuth URL, passing along the page to return to
 const googleAuthUrl = computed(() => {
   const base = '/auth/google'
   if (redirectTo.value && redirectTo.value !== '/') {
-    return `${base}?state=${encodeURIComponent(redirectTo.value)}`
+    return `${base}?redirect=${encodeURIComponent(redirectTo.value)}`
   }
   return base
 })
