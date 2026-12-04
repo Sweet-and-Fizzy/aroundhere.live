@@ -35,6 +35,7 @@ import { LuthiersScraper } from '../../scrapers/venues/luthiers'
 import { FameScraper } from '../../scrapers/venues/fame'
 import { DailyOperationScraper } from '../../scrapers/venues/daily-operation'
 import { TheHeavyCultureCoopScraper } from '../../scrapers/venues/the-heavy-culture-coop'
+import { QuonkScraper } from '../../scrapers/venues/quonk'
 import { DoubleEdgeTheatreScraper } from '../../scrapers/venues/double-edge-theatre'
 
 interface ScraperResult {
@@ -133,6 +134,7 @@ export default defineEventHandler(async (event) => {
     new DailyOperationScraper(),
     new TheHeavyCultureCoopScraper(),
     new DoubleEdgeTheatreScraper(),
+    new QuonkScraper(),
   ]
 
   for (const scraper of hardcodedScrapers) {
