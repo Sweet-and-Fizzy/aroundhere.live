@@ -44,6 +44,7 @@ const HARDCODED_SCRAPER_SLUGS = [
   'daily-operation',
   'the-heavy-culture-coop',
   'double-edge-theatre',
+  'quonk',
 ]
 
 export default defineEventHandler(async (event) => {
