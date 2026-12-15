@@ -1,4 +1,7 @@
+import { formatInTimeZone } from 'date-fns-tz'
 import prisma from '../../../../utils/prisma'
+
+const DEFAULT_TIMEZONE = 'America/New_York'
 
 /**
  * Generate ICS (iCalendar) file for an event
@@ -40,6 +43,9 @@ export default defineEventHandler(async (event) => {
     return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
   }
 
+  // All day when only the date is known
+  const day = formatInTimeZone(eventData.startsAt, DEFAULT_TIMEZONE, 'yyyyMMdd')
+
   // Build location string
   const locationParts = []
   if (eventData.venue?.name) {
@@ -74,8 +80,9 @@ export default defineEventHandler(async (event) => {
     'BEGIN:VEVENT',
     `UID:${eventData.id}@aroundhere.live`,
     `DTSTAMP:${formatICSDate(new Date())}`,
-    `DTSTART:${formatICSDate(eventData.startsAt)}`,
-    `DTEND:${formatICSDate(endDate)}`,
+    ...(eventData.startTimeUnknown
+      ? [`DTSTART;VALUE=DATE:${day}`]
+      : [`DTSTART:${formatICSDate(eventData.startsAt)}`, `DTEND:${formatICSDate(endDate)}`]),
     `SUMMARY:${eventData.title.replace(/,/g, '\\,').replace(/;/g, '\\;')}`,
     `DESCRIPTION:${description.replace(/,/g, '\\,').replace(/;/g, '\\;')}`,
     location ? `LOCATION:${location.replace(/,/g, '\\,').replace(/;/g, '\\;')}` : '',

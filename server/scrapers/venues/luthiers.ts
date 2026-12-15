@@ -448,6 +448,7 @@ export class LuthiersScraper extends HttpScraper {
         events.push({
           title,
           startsAt,
+          startTimeUnknown: true,
           sourceUrl: href.startsWith('http') ? href : `https://www.luthiers-coop.com${href}`,
           sourceEventId,
         })

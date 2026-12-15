@@ -78,6 +78,7 @@ export default defineEventHandler(async (event) => {
     title: title.trim(),
     description: description?.trim() || null,
     startsAt,
+    startTimeUnknown: false,
     doorsAt,
     endsAt,
     coverCharge: coverCharge?.trim() || null,

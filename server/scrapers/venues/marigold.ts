@@ -11,6 +11,7 @@ interface GalleryEventData {
 }
 
 import * as cheerio from 'cheerio'
+import { findStartTime, pageLines } from '../utils/page-times'
 
 /**
  * Scraper for Marigold Theater - WordPress site with Wonder Plugin Grid Gallery
@@ -292,9 +293,8 @@ export class MarigoldScraper extends PlaywrightScraper {
       }
 
       // Default to 8 PM for evening events - will be updated if we find actual time
-      let hours = 20
-      let minutes = 0
-      let startsAt = this.createDateInTimezone(year, month, day, hours, minutes)
+      let startsAt = this.createDateInTimezone(year, month, day, 20, 0)
+      let startTimeUnknown = true
 
       // Skip past events - compare the event date (year/month/day we parsed) with today
       // Don't use startsAt directly since it's UTC-adjusted
@@ -420,44 +420,11 @@ export class MarigoldScraper extends PlaywrightScraper {
             }
           })
 
-          // Parse time from page content
-          // Look for patterns like "Doors: 7pm | Music: 8pm" or "Show: 9pm"
-          let foundTime = false
-          $('p').each((_, el) => {
-            if (foundTime) return
-            const text = $(el).text()
-
-            // Match show/music time first (preferred)
-            const showMatch = text.match(/(?:music|show):?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i)
-            if (showMatch) {
-              let parsedHours = parseInt(showMatch[1] ?? '0', 10)
-              const parsedMinutes = showMatch[2] ? parseInt(showMatch[2], 10) : 0
-              const ampm = (showMatch[3] ?? 'pm').toLowerCase()
-
-              if (ampm === 'pm' && parsedHours < 12) parsedHours += 12
-              if (ampm === 'am' && parsedHours === 12) parsedHours = 0
-
-              startsAt = this.createDateInTimezone(year, month, day, parsedHours, parsedMinutes)
-              console.log(`[${this.config.name}] Updated time for "${title}": ${parsedHours}:${parsedMinutes.toString().padStart(2, '0')}`)
-              foundTime = true
-              return
-            }
-
-            // Fall back to door time
-            const doorMatch = text.match(/doors?:?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i)
-            if (doorMatch) {
-              let parsedHours = parseInt(doorMatch[1] ?? '0', 10)
-              const parsedMinutes = doorMatch[2] ? parseInt(doorMatch[2], 10) : 0
-              const ampm = (doorMatch[3] ?? 'pm').toLowerCase()
-
-              if (ampm === 'pm' && parsedHours < 12) parsedHours += 12
-              if (ampm === 'am' && parsedHours === 12) parsedHours = 0
-
-              startsAt = this.createDateInTimezone(year, month, day, parsedHours, parsedMinutes)
-              console.log(`[${this.config.name}] Updated time for "${title}" (doors): ${parsedHours}:${parsedMinutes.toString().padStart(2, '0')}`)
-              foundTime = true
-            }
-          })
+          const time = findStartTime(pageLines(html))
+          if (time) {
+            startsAt = this.createDateInTimezone(year, month, day, time.hours, time.minutes)
+            startTimeUnknown = false
+          }
 
           // Try to find description in common locations
           // Marigold uses h3 tags for content, not p tags
@@ -542,6 +509,7 @@ export class MarigoldScraper extends PlaywrightScraper {
         description: finalDescription || undefined,
         imageUrl: galleryEvent.imageUrl,
         startsAt,
+        startTimeUnknown,
         sourceUrl,
         sourceEventId,
         coverCharge,

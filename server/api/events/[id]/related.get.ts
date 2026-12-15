@@ -54,6 +54,7 @@ export default defineEventHandler(async (event) => {
         slug: true,
         imageUrl: true,
         startsAt: true,
+        startTimeUnknown: true,
         coverCharge: true,
         canonicalGenres: true,
         venue: {

@@ -5,7 +5,7 @@
 
 import type { PrismaClient, Prisma } from '@prisma/client'
 import type { ScrapedEvent } from './types'
-import { findDuplicate, isSeparateListing, mergeEventData } from './dedup'
+import { findDuplicate, isSeparateListing, localDay, mergeEventData } from './dedup'
 import {
   decodeHtmlEntities,
   cleanEventTitle,
@@ -34,12 +34,15 @@ function generateCompositeKey(venueId: string, event: ScrapedEvent): string {
 
 /**
  * Times to write over a saved event. A missing end or door time keeps the saved
- * one, unless the start moved: the old times belong to the old start.
+ * one, unless the start moved: the old times belong to the old start. When the
+ * scraper found no start time, every saved time stays.
  */
 function updatedTimes(scraped: ScrapedEvent, savedStart?: Date) {
+  if (scraped.startTimeUnknown) return {}
   const unknown = savedStart?.getTime() === scraped.startsAt.getTime() ? undefined : null
   return {
     startsAt: scraped.startsAt,
+    startTimeUnknown: false,
     endsAt: scraped.endsAt ?? unknown,
     doorsAt: scraped.doorsAt ?? unknown,
   }
@@ -218,6 +221,7 @@ export async function saveEvent(
       descriptionHtml: newDescriptions.descriptionHtml,
       imageUrl: scrapedEvent.imageUrl,
       startsAt: scrapedEvent.startsAt,
+      startTimeUnknown: scrapedEvent.startTimeUnknown ?? false,
       endsAt: scrapedEvent.endsAt,
       doorsAt: scrapedEvent.doorsAt,
       coverCharge: scrapedEvent.coverCharge,
@@ -532,10 +536,7 @@ export async function detectSuspiciousDuplicates(
 
   // For each new event, check if there's a similar pre-existing event
   for (const newEvent of newEvents) {
-    const startOfDay = new Date(newEvent.startsAt)
-    startOfDay.setHours(0, 0, 0, 0)
-    const endOfDay = new Date(newEvent.startsAt)
-    endOfDay.setHours(23, 59, 59, 999)
+    const { startOfDay, endOfDay } = localDay(newEvent.startsAt)
 
     // Find pre-existing events at same venue on same day
     const existingEvents = await prisma.event.findMany({

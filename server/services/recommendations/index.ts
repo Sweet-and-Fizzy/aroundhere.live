@@ -91,6 +91,7 @@ export interface ScoredEvent {
     title: string
     slug: string
     startsAt: Date
+    startTimeUnknown?: boolean
     coverCharge: string | null
     canonicalGenres: string[]
     eventType: string | null
@@ -329,6 +330,7 @@ export async function findCandidateEvents(
       title: true,
       slug: true,
       startsAt: true,
+      startTimeUnknown: true,
       coverCharge: true,
       canonicalGenres: true,
       eventType: true,
@@ -362,6 +364,7 @@ export async function findCandidateEvents(
     title: e.title,
     slug: e.slug,
     startsAt: e.startsAt,
+    startTimeUnknown: e.startTimeUnknown,
     coverCharge: e.coverCharge,
     canonicalGenres: e.canonicalGenres,
     eventType: e.eventType,
@@ -750,6 +753,7 @@ export async function findFavoriteArtistEvents(
       title: true,
       slug: true,
       startsAt: true,
+      startTimeUnknown: true,
       coverCharge: true,
       canonicalGenres: true,
       eventType: true,
@@ -790,6 +794,7 @@ export async function findFavoriteArtistEvents(
         title: e.title,
         slug: e.slug,
         startsAt: e.startsAt,
+        startTimeUnknown: e.startTimeUnknown,
         coverCharge: e.coverCharge,
         canonicalGenres: e.canonicalGenres,
         eventType: e.eventType as string | null,

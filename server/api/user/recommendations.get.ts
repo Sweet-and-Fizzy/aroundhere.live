@@ -95,6 +95,7 @@ export default defineEventHandler(async (event) => {
       title: r.event.title,
       slug: r.event.slug,
       startsAt: r.event.startsAt.toISOString(),
+      startTimeUnknown: r.event.startTimeUnknown,
       imageUrl: r.event.imageUrl,
       coverCharge: r.event.coverCharge,
       summary: r.event.summary,

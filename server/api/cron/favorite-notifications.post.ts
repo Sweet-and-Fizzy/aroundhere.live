@@ -22,6 +22,7 @@ interface MatchedEvent {
   title: string
   slug: string
   startsAt: Date
+  startTimeUnknown?: boolean
   venue: {
     name: string
     city: string | null
@@ -120,6 +121,7 @@ export default defineEventHandler(async (event) => {
             title: true,
             slug: true,
             startsAt: true,
+            startTimeUnknown: true,
             imageUrl: true,
             locationName: true,
             locationCity: true,
@@ -160,6 +162,7 @@ export default defineEventHandler(async (event) => {
             title: evt.title,
             slug: evt.slug,
             startsAt: evt.startsAt,
+            startTimeUnknown: evt.startTimeUnknown,
             venue: {
               name: evt.venue?.name || evt.locationName || 'TBA',
               city: evt.venue?.city || evt.locationCity || null,

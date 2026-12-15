@@ -89,6 +89,7 @@ const eventTimezone = computed(() => props.event.venue?.region?.timezone || 'Ame
 
 const formattedTime = computed(() => {
   // Don't show timezone in compact view to save space
+  if (props.event.startTimeUnknown) return 'Time not confirmed'
   return formatTime(props.event.startsAt, eventTimezone.value, { includeTimezone: 'never' })
 })
 

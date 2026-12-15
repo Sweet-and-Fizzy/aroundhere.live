@@ -1,3 +1,4 @@
+import { eventTimeLabel } from './event-times'
 import { Resend } from 'resend'
 import { createCheckedSend } from './email-send'
 import { reportEmailFailure } from '../services/alerting'
@@ -140,6 +141,7 @@ interface FavoriteEvent {
   title: string
   slug: string
   startsAt: Date
+  startTimeUnknown?: boolean
   imageUrl?: string | null
   venue: {
     name: string
@@ -313,6 +315,7 @@ export async function sendFavoriteNotificationEmail(
       weekday: 'long',
       month: 'long',
       day: 'numeric',
+      timeZone: 'America/New_York',
     })
     if (!eventsByDate.has(dateKey)) {
       eventsByDate.set(dateKey, [])
@@ -327,10 +330,7 @@ export async function sendFavoriteNotificationEmail(
         .map((event) => {
           const artistNames = event.matchedArtists.join(', ')
 
-          const time = new Date(event.startsAt).toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-          })
+          const time = eventTimeLabel(event)
 
           const imageHtml = event.imageUrl
             ? `<td style="padding: 12px 12px 12px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top; width: 80px;">
@@ -375,10 +375,7 @@ export async function sendFavoriteNotificationEmail(
     .map(([date, dateEvents]) => {
       const eventItems = dateEvents
         .map((event) => {
-          const time = new Date(event.startsAt).toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-          })
+          const time = eventTimeLabel(event)
           return `  - ${event.title}\n    ${time} @ ${event.venue.name}\n    ${baseUrl}/events/${event.slug}`
         })
         .join('\n\n')
@@ -627,6 +624,7 @@ interface RecommendationEvent {
     title: string
     slug: string
     startsAt: Date
+    startTimeUnknown?: boolean
     coverCharge: string | null
     summary: string | null
     eventType: string | null
@@ -663,6 +661,7 @@ interface UpcomingAttendanceEvent {
   title: string
   slug: string
   startsAt: Date
+  startTimeUnknown?: boolean
   imageUrl: string | null
   locationName?: string | null
   locationCity?: string | null
@@ -878,11 +877,7 @@ function renderEventCard(
     day: 'numeric',
     timeZone: timezone,
   })
-  const time = new Date(event.startsAt).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: timezone,
-  })
+  const time = eventTimeLabel(event, timezone)
   const venue = eventLocationName(event) ?? 'TBA'
   const cityValue = eventLocationCity(event)
   const city = cityValue ? `, ${cityValue}` : ''
@@ -963,11 +958,7 @@ function renderAttendanceCard(
     day: 'numeric',
     timeZone: timezone,
   })
-  const time = new Date(event.startsAt).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: timezone,
-  })
+  const time = eventTimeLabel(event, timezone)
   const venue = eventLocationName(event) ?? 'TBA'
   const cityValue = eventLocationCity(event)
   const city = cityValue ? `, ${cityValue}` : ''
@@ -1124,11 +1115,9 @@ function generateRecommendationPlainText(
           weekday: 'short',
           month: 'short',
           day: 'numeric',
+          timeZone: 'America/New_York',
         })
-        const time = new Date(event.startsAt).toLocaleTimeString('en-US', {
-          hour: 'numeric',
-          minute: '2-digit',
-        })
+        const time = eventTimeLabel(event)
         const venue = eventLocationName(event) ?? 'TBA'
         const statusIcon = event.status === 'GOING' ? '[Going]' : '[Interested]'
         return `  ${statusIcon} ${event.title}\n    ${date} @ ${time} - ${venue}\n    ${baseUrl}/events/${event.slug}`
@@ -1144,6 +1133,7 @@ function generateRecommendationPlainText(
           weekday: 'short',
           month: 'short',
           day: 'numeric',
+          timeZone: 'America/New_York',
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
         const detail = item.event.summary || ''
@@ -1160,6 +1150,7 @@ function generateRecommendationPlainText(
           weekday: 'short',
           month: 'short',
           day: 'numeric',
+          timeZone: 'America/New_York',
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
         const details: string[] = []
@@ -1179,6 +1170,7 @@ function generateRecommendationPlainText(
           weekday: 'short',
           month: 'short',
           day: 'numeric',
+          timeZone: 'America/New_York',
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
         const details: string[] = []

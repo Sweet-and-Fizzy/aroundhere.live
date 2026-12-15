@@ -95,6 +95,7 @@ export function parseHazeCalendar(html: string): ScrapedEvent[] {
       events.push({
         title,
         startsAt: new Date(`${dateStr}T${pad(hour)}:${pad(minute)}:00Z`),
+        startTimeUnknown: !timeMatch,
         sourceUrl: 'https://www.hazenorthampton.org/#calendar',
         sourceEventId,
       })
