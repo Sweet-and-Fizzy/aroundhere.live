@@ -132,9 +132,32 @@ export function isSameDay(date1: Date, date2: Date): boolean {
   )
 }
 
+// Some scrapers leave stray milliseconds on start times
+function isSameMinute(date1: Date, date2: Date): boolean {
+  return Math.floor(date1.getTime() / 60000) === Math.floor(date2.getTime() / 60000)
+}
+
+/**
+ * True when a saved event belongs to another listing in the same scrape, starting
+ * at a different time: a matinee, or the kids' version of a class. Those are
+ * separate events however similar the titles are. Compares against the time this
+ * scrape gives the other listing, since its saved time may not be updated yet.
+ */
+export function isSeparateListing(
+  existing: { sourceId: string | null; sourceEventId: string | null },
+  startsAt: Date,
+  sourceId: string,
+  scrapedStarts: ReadonlyMap<string, Date>
+): boolean {
+  if (existing.sourceId !== sourceId || !existing.sourceEventId) return false
+  const otherStart = scrapedStarts.get(existing.sourceEventId)
+  return !!otherStart && !isSameMinute(otherStart, startsAt)
+}
+
 export interface DedupResult {
   isDuplicate: boolean
   existingEventId?: string
+  existingStartsAt?: Date
   shouldUpdateCanonical: boolean // True if new source has higher priority
   similarity: number
 }
@@ -144,7 +167,9 @@ export async function findDuplicate(
   scrapedEvent: ScrapedEvent,
   venueId: string,
   sourceId: string,
-  sourcePriority: number
+  sourcePriority: number,
+  // Start time of everything in the current scrape, by sourceEventId
+  scrapedStarts: ReadonlyMap<string, Date> = new Map()
 ): Promise<DedupResult> {
   // Find events at the same venue on the same day
   const startOfDay = new Date(scrapedEvent.startsAt)
@@ -172,7 +197,14 @@ export async function findDuplicate(
   const SIMILARITY_THRESHOLD = 0.7
   const cleanedScrapedTitle = cleanEventTitle(scrapedEvent.title)
 
+  // Closest start time first, so a listing never takes over a different showing
+  const distance = (match: { startsAt: Date }) =>
+    Math.abs(match.startsAt.getTime() - scrapedEvent.startsAt.getTime())
+  potentialMatches.sort((a, b) => distance(a) - distance(b))
+
   for (const existing of potentialMatches) {
+    if (isSeparateListing(existing, scrapedEvent.startsAt, sourceId, scrapedStarts)) continue
+
     // Compare cleaned titles - existing.title is already cleaned when saved
     const similarity = similarityScore(cleanedScrapedTitle, existing.title)
 
@@ -196,6 +228,7 @@ export async function findDuplicate(
       return {
         isDuplicate: true,
         existingEventId: existing.id,
+        existingStartsAt: existing.startsAt,
         // Update canonical if: same source (re-scrape), OR higher priority source
         shouldUpdateCanonical: isSameSource || sourcePriority < existingPriority,
         similarity,

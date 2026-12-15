@@ -70,7 +70,13 @@ async function saveAndRecordRun(
 
   // Check for suspicious duplicates and pause notifications if found
   if (saveResult.saved > 0) {
-    const duplicates = await detectSuspiciousDuplicates(prisma, source.id, venue.id, runStartTime)
+    const duplicates = await detectSuspiciousDuplicates(
+      prisma,
+      source.id,
+      venue.id,
+      runStartTime,
+      saveResult.scrapedStarts
+    )
     if (duplicates.length > 0) {
       await handleSuspiciousDuplicates(prisma, {
         sourceId: source.id,

@@ -162,10 +162,14 @@ export async function runScraper(scraper: BaseScraper): Promise<RunnerResult> {
       // Get the priority (may differ from config if source already existed)
       const sourceWithPriority = { id: source.id, priority: source.priority }
 
+      const scrapedStarts = new Map(
+        result.events.map(e => [e.sourceEventId || e.sourceUrl, e.startsAt])
+      )
+
       // Process each event
       for (const scrapedEvent of result.events) {
         try {
-          const saved = await saveEvent(prisma, scrapedEvent, venue, sourceWithPriority, scraper.config.defaultAgeRestriction)
+          const saved = await saveEvent(prisma, scrapedEvent, venue, sourceWithPriority, scraper.config.defaultAgeRestriction, scrapedStarts)
           if (saved) {
             savedEvents++
           } else {

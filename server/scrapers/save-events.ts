@@ -5,7 +5,7 @@
 
 import type { PrismaClient, Prisma } from '@prisma/client'
 import type { ScrapedEvent } from './types'
-import { findDuplicate, mergeEventData } from './dedup'
+import { findDuplicate, isSeparateListing, mergeEventData } from './dedup'
 import {
   decodeHtmlEntities,
   cleanEventTitle,
@@ -32,6 +32,19 @@ function generateCompositeKey(venueId: string, event: ScrapedEvent): string {
   return `${venueId}:${date}:${time}:${title}`
 }
 
+/**
+ * Times to write over a saved event. A missing end or door time keeps the saved
+ * one, unless the start moved: the old times belong to the old start.
+ */
+function updatedTimes(scraped: ScrapedEvent, savedStart?: Date) {
+  const unknown = savedStart?.getTime() === scraped.startsAt.getTime() ? undefined : null
+  return {
+    startsAt: scraped.startsAt,
+    endsAt: scraped.endsAt ?? unknown,
+    doorsAt: scraped.doorsAt ?? unknown,
+  }
+}
+
 export type SaveEventResult = 'created' | 'updated' | 'skipped'
 
 /**
@@ -43,7 +56,8 @@ export async function saveEvent(
   scrapedEvent: ScrapedEvent,
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS'
+  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
+  scrapedStarts?: ReadonlyMap<string, Date>
 ): Promise<SaveEventResult> {
   // Auto-generate sourceEventId from sourceUrl if not provided
   // This is critical for the cancellation logic to work properly
@@ -69,9 +83,7 @@ export async function saveEvent(
           title: cleanedTitle,
           description: descriptions.description,
           descriptionHtml: descriptions.descriptionHtml,
-          startsAt: scrapedEvent.startsAt,
-          endsAt: scrapedEvent.endsAt,
-          doorsAt: scrapedEvent.doorsAt,
+          ...updatedTimes(scrapedEvent, existingFromSameSource.startsAt),
           // Refresh image/cover/ticket/age only when the scraper produced a value this
           // run, so we never clobber existing data (community-submitted image, venue
           // default, or moderator edit) with a blank.
@@ -98,7 +110,8 @@ export async function saveEvent(
     scrapedEvent,
     venue.id,
     source.id,
-    source.priority
+    source.priority,
+    scrapedStarts
   )
 
   if (dedupResult.isDuplicate && dedupResult.existingEventId) {
@@ -142,6 +155,8 @@ export async function saveEvent(
           title: cleanedTitle,
           description: canonicalDescriptions.description,
           descriptionHtml: canonicalDescriptions.descriptionHtml,
+          ...updatedTimes(scrapedEvent, dedupResult.existingStartsAt),
+          isCancelled: false,
           // Refresh image/cover/ticket/age only when the scraper produced a value this
           // run. Omitting them otherwise leaves the existing value (community-submitted
           // image, venue default, or moderator edit) untouched.
@@ -184,7 +199,10 @@ export async function saveEvent(
   const cleanedTitle = cleanEventTitle(decodeHtmlEntities(scrapedEvent.title))
 
   // Generate slug from cleaned title
-  const slug = generateSlug(cleanedTitle, scrapedEvent.startsAt)
+  // Two showings on one day get the same slug, which would hide the second one's page
+  const baseSlug = generateSlug(cleanedTitle, scrapedEvent.startsAt)
+  const slugTaken = await prisma.event.findFirst({ where: { slug: baseSlug }, select: { id: true } })
+  const slug = slugTaken ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}` : baseSlug
 
   // Process descriptions - preserve HTML in descriptionHtml, clean text in description
   const newDescriptions = processDescriptions(cleanScrapedDescription(scrapedEvent.description))
@@ -376,6 +394,7 @@ export async function saveScrapedEvents(
   filtered: number
   canceled: number
   accepted: number
+  scrapedStarts: ReadonlyMap<string, Date>
 }> {
   let saved = 0
   let skipped = 0
@@ -385,6 +404,9 @@ export async function saveScrapedEvents(
 
   // Track sourceEventIds for cancellation detection
   const scrapedSourceEventIds: string[] = []
+
+  // Validate everything first: saving needs to know which other events are in this scrape
+  const eventsToSave: ScrapedEvent[] = []
 
   for (const event of events) {
     try {
@@ -406,18 +428,24 @@ export async function saveScrapedEvents(
       // Always generate a composite key if scraper doesn't provide sourceEventId.
       // This ensures proper deduplication even when fuzzy matching would catch it,
       // by allowing exact ID matching which is more reliable.
-      const eventToSave = !eventWithCorrectedDate.sourceEventId
-        ? { ...eventWithCorrectedDate, sourceEventId: generateCompositeKey(venue.id, eventWithCorrectedDate) }
-        : eventWithCorrectedDate
+      const sourceEventId =
+        eventWithCorrectedDate.sourceEventId || generateCompositeKey(venue.id, eventWithCorrectedDate)
 
       // Track the sourceEventId for cancellation detection
-      // Use sourceUrl as fallback since some scrapers don't provide explicit IDs
-      const trackingId = eventToSave.sourceEventId || eventToSave.sourceUrl
-      if (trackingId) {
-        scrapedSourceEventIds.push(trackingId)
-      }
+      scrapedSourceEventIds.push(sourceEventId)
+      eventsToSave.push({ ...eventWithCorrectedDate, sourceEventId })
+    } catch (error) {
+      console.error(`[SaveEvent] Error preparing event: ${event.title}`, error)
+      skipped++
+      errored++
+    }
+  }
 
-      const result = await saveEvent(prisma, eventToSave, venue, source, defaultAgeRestriction)
+  const scrapedStarts = new Map(eventsToSave.map(e => [e.sourceEventId!, e.startsAt]))
+
+  for (const eventToSave of eventsToSave) {
+    try {
+      const result = await saveEvent(prisma, eventToSave, venue, source, defaultAgeRestriction, scrapedStarts)
       console.log(`[SaveEvent] "${eventToSave.title}" -> ${result}`)
       if (result === 'created') {
         saved++
@@ -427,7 +455,7 @@ export async function saveScrapedEvents(
         skipped++
       }
     } catch (error) {
-      console.error(`[SaveEvent] Error saving event: ${event.title}`, error)
+      console.error(`[SaveEvent] Error saving event: ${eventToSave.title}`, error)
       skipped++
       errored++
     }
@@ -451,7 +479,7 @@ export async function saveScrapedEvents(
   }
 
   console.log(`[SaveEvent] Summary: saved=${saved}, updated=${updated}, skipped=${skipped}, filtered=${filtered}, canceled=${canceled}`)
-  return { saved, skipped, updated, filtered, canceled, accepted: saved + updated + skipped - errored }
+  return { saved, skipped, updated, filtered, canceled, accepted: saved + updated + skipped - errored, scrapedStarts }
 }
 
 /**
@@ -466,7 +494,8 @@ export interface SourceMetadata {
 /**
  * Detect suspicious duplicates created by a scraper run.
  * Looks for events just created that have similar titles to pre-existing events
- * at the same venue on the same day.
+ * at the same venue on the same day. Pass the run's scrapedStarts so events the
+ * source lists separately (a matinee and an evening show) aren't flagged.
  *
  * Returns list of potential duplicate pairs for alerting.
  */
@@ -474,7 +503,8 @@ export async function detectSuspiciousDuplicates(
   prisma: PrismaClient,
   sourceId: string,
   venueId: string,
-  runStartTime: Date
+  runStartTime: Date,
+  scrapedStarts: ReadonlyMap<string, Date> = new Map()
 ): Promise<Array<{ newEvent: { id: string; title: string; startsAt: Date }; existingEvent: { id: string; title: string; startsAt: Date }; similarity: number }>> {
   // Find events created by this source during this run
   const newEvents = await prisma.event.findMany({
@@ -519,11 +549,14 @@ export async function detectSuspiciousDuplicates(
         id: true,
         title: true,
         startsAt: true,
+        sourceId: true,
+        sourceEventId: true,
       },
     })
 
     // Check title similarity
     for (const existing of existingEvents) {
+      if (isSeparateListing(existing, newEvent.startsAt, sourceId, scrapedStarts)) continue
       const similarity = similarityScore(newEvent.title, existing.title)
       if (similarity >= DUPLICATE_SIMILARITY_THRESHOLD) {
         suspiciousPairs.push({
