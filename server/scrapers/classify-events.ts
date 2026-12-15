@@ -9,6 +9,7 @@ import { classifier } from '../services/classifier'
 import type { ClassificationInput, ClassificationResult } from '../services/classifier/types'
 import { generateEmbeddings, buildEventEmbeddingText } from '../services/embeddings'
 import { sendSlackNotification } from '../services/notifications'
+import { linkArtists } from '../utils/artist-linking'
 
 const BATCH_SIZE = 20
 const MAX_CLASSIFICATION_ATTEMPTS = 3
@@ -98,6 +99,8 @@ export async function classifySingleEvent(
         },
       })
     }
+
+    await linkArtists(prisma, result.eventId, result.artists)
 
     console.log(`[Classify] Single event classified: "${eventRecord.title}" → ${result.isMusic ? 'music' : 'non-music'}, type=${result.eventType}, genres=${result.canonicalGenres.join(',')}`)
   } catch (error) {
@@ -197,6 +200,8 @@ async function classifyAndSave(
         },
       })
     }
+
+    await linkArtists(prisma, result.eventId, result.artists)
   }
 
   return results

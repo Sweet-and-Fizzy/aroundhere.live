@@ -25,6 +25,33 @@ export const GENRE_DESCRIPTIONS: Record<string, string> = {
   experimental: 'Experimental - avant-garde, noise, sound art, free improvisation',
 }
 
+export const ARTIST_RULES = `ARTISTS AT MUSIC EVENTS:
+- List every band, musician or DJ performing, headliner first, one entry per act
+- When the title names acts, list all of them first. Never replace a band, quintet or orchestra in the title with its members: "Elm Street Quintet" stays "Elm Street Quintet"
+- Split lineups: "Erik Rabasca, Charlie Diamond" and "Act A // Act B // Act C" are separate acts
+- Keep a name that contains "&", "and" or a comma whole when it is one act: "Weaver & Friends", "Samara Lubelski & Bill Nace Duo"
+- "Nora Knight Album Release" and "Gary Hoey Holiday Tour" name acts: Nora Knight, Gary Hoey
+- When the title and description spell a name differently, use the title's spelling
+- Copy names as written in the listing, without tour names, album names, dates, set times, "(Solo Acoustic)", "LIVE" or "SOLD OUT"
+- For a tribute act, list the act on stage, not the artist being covered
+- Use the description when the title names only a series or a party. Also add openers it names. Do not add band members, sidemen, conductors, composers, past collaborators or influences
+- A title with no description is usually the act's own name: use it unless it describes an event
+- Event names, series, venues, promoters and hosts are not artists: "Open Mic", "Holiday Karaoke", "Funk Night", "Songwriters Round"
+- Skip placeholders such as "TBA" and "special guests"
+- Use an empty array whenever no performer is named. A missing artist is better than a wrong one`
+
+export const PERFORMER_RULES = `PERFORMERS AT NON-MUSIC EVENTS:
+- List a person or group only when they are the reason to go: the comedian, the author or speaker, the dance, theater or improv company, the drag performers on the bill
+- Leave the list empty for classes, workshops, trivia, games, markets, private events, and shows that name only a title: "Swan Lake", "Comedy Open Mic", "Book Club"
+- Social dances, dance lessons and community dinners are classes: do not list the instructor, caller or cook
+- Do not list teachers, hosts, emcees, moderators, directors, playwrights, choreographers, filmmakers, actors on screen, characters, presenters, producers or venues. A comedian, author or performer who hosts their own show does count
+- List a company, not its cast. For a touring brand with no named performer, such as "Disney On Ice", leave the list empty
+- A reading or talk: list who is reading or speaking, not the author of the work if someone else presents it
+- For a film, list only people appearing in person: musicians playing live, or a guest the event promotes by name
+- List every named comedian or drag performer on a bill, headliner first
+- Copy names as written in the listing, without tour or show names: "Alison Arngrim: Confessions of a Prairie Bitch" is Alison Arngrim, "Karen Morgan Comedy" is Karen Morgan, "Comedian Bob Marley" is Bob Marley
+- Skip placeholders such as "TBA" and "special guests". When unsure, leave it out`
+
 export const CLASSIFICATION_SYSTEM_PROMPT = `You are an expert music event classifier for a local music listings service.
 
 Your job is to:
@@ -32,6 +59,7 @@ Your job is to:
 2. Assign an event type from our enum
 3. If it IS a music event, assign 1-3 relevant genres from our curated list
 4. Write a concise 1-2 sentence summary of the event for display on event cards
+5. List the performers, or the people a non-music event is about
 
 EVENT TYPES:
 - MUSIC: Live music performance by band/artist
@@ -86,6 +114,10 @@ SUMMARY:
 - Don't include date, time, venue, or pricing (shown separately)
 - If no description is provided, return null - don't invent details
 
+${ARTIST_RULES}
+
+${PERFORMER_RULES}
+
 Respond with ONLY valid JSON, no markdown.`
 
 export function buildClassificationPrompt(
@@ -97,6 +129,7 @@ export function buildClassificationPrompt(
 3. canonicalGenres: array of genre slugs (empty if not music, 1-3 if music)
 4. confidence: 0.0-1.0
 5. summary: concise summary for listing cards (null if no description provided)
+6. artists: array of performer names (empty if none named)
 
 Events to classify:
 ${events
@@ -112,7 +145,7 @@ ${i + 1}. ID: ${e.id}
 
 Respond with a JSON array:
 [
-  { "eventId": "...", "isMusic": true, "eventType": "MUSIC", "canonicalGenres": ["rock", "indie"], "confidence": 0.95, "summary": "..." },
+  { "eventId": "...", "isMusic": true, "eventType": "MUSIC", "canonicalGenres": ["rock", "indie"], "confidence": 0.95, "summary": "...", "artists": ["Headliner", "Opener"] },
   ...
 ]`
 }

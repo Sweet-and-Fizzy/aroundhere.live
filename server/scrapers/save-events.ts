@@ -13,7 +13,6 @@ import {
   generateSlug,
   normalizeForComparison,
 } from '../utils/html'
-import { extractAndLinkArtist } from '../utils/artist-extraction'
 import { cleanScrapedDescription } from './utils/sanitize'
 import { notifyScraperAnomaly } from '../services/notifications'
 import { similarityScore } from './dedup'
@@ -180,7 +179,6 @@ export async function saveEvent(
   }
 
   // Clean title after deduplication and before saving
-  // Use original title for artist extraction to preserve artist names
   const cleanedTitle = cleanEventTitle(decodeHtmlEntities(scrapedEvent.title))
 
   // Generate slug from cleaned title
@@ -224,9 +222,6 @@ export async function saveEvent(
       rawData: scrapedEvent as unknown as Prisma.InputJsonValue,
     },
   })
-
-  // Extract and link artist from ORIGINAL title (before cleaning) to preserve artist names
-  await extractAndLinkArtist(prisma, event.id, scrapedEvent.title)
 
   return 'created'
 }

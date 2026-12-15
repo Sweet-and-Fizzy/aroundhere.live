@@ -10,7 +10,7 @@
 
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
-import type { SpotifyMatchStatus } from '@prisma/client'
+import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
 
 // Confidence thresholds
 const AUTO_MATCH_THRESHOLD = 0.9  // >= 0.9 = auto-matched
@@ -39,6 +39,22 @@ export interface MatchJobResult {
 }
 
 /**
+ * Pending artists with a music event. Comedians, authors and others who only
+ * appear at non-music events are never looked up.
+ */
+function findPendingMusicians(take: number, event: Prisma.EventWhereInput, excludeIds: string[] = []) {
+  return prisma.artist.findMany({
+    where: {
+      spotifyMatchStatus: 'PENDING',
+      id: { notIn: excludeIds },
+      eventArtists: { some: { event: { ...event, isMusic: true } } },
+    },
+    take,
+    orderBy: { createdAt: 'asc' },
+  })
+}
+
+/**
  * Process a batch of pending artists
  */
 export async function matchPendingArtists(
@@ -48,16 +64,13 @@ export async function matchPendingArtists(
     throw new Error('Spotify API not configured')
   }
 
-  // Get pending artists
-  const pendingArtists = await prisma.artist.findMany({
-    where: {
-      spotifyMatchStatus: 'PENDING',
-    },
-    take: limit,
-    orderBy: {
-      createdAt: 'asc',  // Process oldest first
-    },
-  })
+  // Artists with upcoming shows first, since they feed the playlists, then the oldest
+  const upcoming = await findPendingMusicians(limit, { startsAt: { gte: new Date() } })
+  const backlog =
+    upcoming.length < limit
+      ? await findPendingMusicians(limit - upcoming.length, {}, upcoming.map(a => a.id))
+      : []
+  const pendingArtists = [...upcoming, ...backlog]
 
   const result: MatchJobResult = {
     processed: 0,
@@ -283,7 +296,9 @@ export async function getMatchingStats(): Promise<{
 }> {
   const [pending, autoMatched, needsReview, verified, noMatch] =
     await Promise.all([
-      prisma.artist.count({ where: { spotifyMatchStatus: 'PENDING' } }),
+      prisma.artist.count({
+        where: { spotifyMatchStatus: 'PENDING', eventArtists: { some: { event: { isMusic: true } } } },
+      }),
       prisma.artist.count({ where: { spotifyMatchStatus: 'AUTO_MATCHED' } }),
       prisma.artist.count({ where: { spotifyMatchStatus: 'NEEDS_REVIEW' } }),
       prisma.artist.count({ where: { spotifyMatchStatus: 'VERIFIED' } }),

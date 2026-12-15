@@ -44,6 +44,7 @@ interface ArtistResponse {
   artist: Artist
   upcomingEvents: Event[]
   pastEventsCount: number
+  playsMusic: boolean
 }
 
 const { data, error } = await useFetch<ArtistResponse>(`/api/artists/by-slug/${slug}`)
@@ -58,6 +59,7 @@ if (error.value) {
 const artist = computed(() => data.value?.artist)
 const upcomingEvents = computed(() => data.value?.upcomingEvents ?? [])
 const pastEventsCount = computed(() => data.value?.pastEventsCount ?? 0)
+const playsMusic = computed(() => data.value?.playsMusic ?? true)
 
 // View mode toggle - persist in localStorage
 const viewMode = ref<'card' | 'compact'>('card')
@@ -99,6 +101,7 @@ const seoDescription = computed(() => {
   if (!artist.value) return ''
   const desc = displayDescription.value?.slice(0, 160)
   if (desc) return desc
+  if (!playsMusic.value) return `See upcoming events with ${artist.value.name}.`
   const genreText = allGenres.value.length > 0 ? `${allGenres.value.slice(0, 3).join(', ')} ` : ''
   return `${artist.value.name} - ${genreText}artist. See upcoming shows, listen to tracks, and more.`
 })
@@ -135,7 +138,7 @@ useHead({
         const a = artist.value
         const jsonLd: Record<string, unknown> = {
           '@context': 'https://schema.org',
-          '@type': 'MusicGroup',
+          '@type': playsMusic.value ? 'MusicGroup' : 'PerformingGroup',
           name: a.name,
           url: canonicalUrl.value,
           description: displayDescription.value || undefined,
