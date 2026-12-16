@@ -1,6 +1,6 @@
 /**
  * GET /api/scrapers/list
- * List all scrapers with AI-generated code
+ * List all scrapers. hasCode is true for AI-generated ones, which can be edited in the admin
  */
 
 import { prisma } from '../../utils/prisma'
