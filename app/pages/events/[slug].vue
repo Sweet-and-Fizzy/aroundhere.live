@@ -546,7 +546,7 @@ useHead({
         // Add performers/artists
         if (e.eventArtists?.length) {
           jsonLd.performer = e.eventArtists.map((ea: { artist: { name: string } }) => ({
-            '@type': 'MusicGroup',
+            '@type': e.isMusic === false ? 'PerformingGroup' : 'MusicGroup',
             name: ea.artist.name,
           }))
         }

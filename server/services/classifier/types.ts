@@ -54,6 +54,7 @@ export interface ClassificationResult {
   isMusic: boolean
   eventType: EventType
   canonicalGenres: CanonicalGenre[]
+  artists: string[] // Performers in billing order, or the people a non-music event is about
   confidence: number // 0-1
   reasoning?: string
   summary?: string // Concise 1-2 sentence summary of the event

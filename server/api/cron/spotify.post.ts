@@ -6,6 +6,7 @@
  *
  * Query params:
  *   task: 'match' | 'sync' | 'refresh' | 'all'
+ *   limit: artists to match, default 50, up to 500 (raise it to work through a backlog)
  *
  * Recommended crontab (run after daily scraper run):
  *   Match new artists daily at 5am: 0 5 * * * curl -sX POST "http://localhost:3000/api/cron/spotify?task=match&token=$CRON_SECRET"
@@ -33,6 +34,7 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const task = query.task as string || 'all'
+  const limit = Math.min(500, Math.max(1, Number(query.limit) || 50))
 
   const results: TaskResult[] = []
 
@@ -41,7 +43,7 @@ export default defineEventHandler(async (event) => {
     const start = Date.now()
     try {
       console.log('[Cron] Starting artist matching...')
-      const result = await matchPendingArtists(50)
+      const result = await matchPendingArtists(limit)
       const stats = await getMatchingStats()
 
       if (result.processed > 0) {

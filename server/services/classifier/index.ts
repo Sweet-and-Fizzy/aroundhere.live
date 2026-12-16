@@ -9,6 +9,7 @@ import type {
   EventType,
 } from './types'
 import { CANONICAL_GENRES, EVENT_TYPES } from './types'
+import { artistsInListing, canHaveArtists } from './artists'
 import { CLASSIFICATION_SYSTEM_PROMPT, buildClassificationPrompt } from './prompts'
 
 const MODEL = process.env.CLASSIFIER_MODEL || MODELS.classifier
@@ -46,7 +47,7 @@ export class EventClassifier {
       }
 
       const results = JSON.parse(jsonText) as ClassificationResult[]
-      return results.map((r) => this.validateResult(r))
+      return results.map((r) => this.validateResult(r, events.find((e) => e.id === r.eventId)))
     } catch (error) {
       console.error('[Classifier] Error calling Claude API:', error)
       await reportModelFailure(error, MODEL, 'event classifier')
@@ -58,7 +59,10 @@ export class EventClassifier {
   /**
    * Validate and sanitize a classification result
    */
-  private validateResult(raw: Partial<ClassificationResult>): ClassificationResult {
+  private validateResult(
+    raw: Partial<ClassificationResult>,
+    event?: ClassificationInput
+  ): ClassificationResult {
     const isMusic = typeof raw.isMusic === 'boolean' ? raw.isMusic : true
 
     const eventType = EVENT_TYPES.includes(raw.eventType as EventType)
@@ -82,6 +86,7 @@ export class EventClassifier {
       isMusic,
       eventType,
       canonicalGenres,
+      artists: event && canHaveArtists(isMusic, eventType) ? artistsInListing(raw.artists, event) : [],
       confidence,
       reasoning: raw.reasoning,
       summary,

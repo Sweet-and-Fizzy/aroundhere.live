@@ -11,6 +11,7 @@
 
 import { Buffer } from 'node:buffer'
 import { prisma } from '../../utils/prisma'
+import { nameConfidence } from './name-confidence'
 import type {
   SpotifyArtist,
   SpotifyTrack,
@@ -353,7 +354,7 @@ class SpotifyService {
     // Calculate confidence for each result
     const matches: ArtistMatch[] = results.map((artist) => ({
       artist,
-      confidence: this.calculateNameConfidence(name, artist.name),
+      confidence: nameConfidence(name, artist.name),
     }))
 
     // Sort by confidence
@@ -367,71 +368,6 @@ class SpotifyService {
     }
 
     return bestMatch
-  }
-
-  /**
-   * Calculate name similarity confidence (0-1)
-   */
-  private calculateNameConfidence(ourName: string, spotifyName: string): number {
-    const normalize = (s: string) =>
-      s
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-    const a = normalize(ourName)
-    const b = normalize(spotifyName)
-
-    // Exact match
-    if (a === b) return 1.0
-
-    // One contains the other
-    if (a.includes(b) || b.includes(a)) {
-      const shorter = a.length < b.length ? a : b
-      const longer = a.length < b.length ? b : a
-      return 0.8 + (shorter.length / longer.length) * 0.15
-    }
-
-    // Levenshtein distance-based similarity
-    const distance = this.levenshteinDistance(a, b)
-    const maxLen = Math.max(a.length, b.length)
-    const similarity = 1 - distance / maxLen
-
-    return Math.max(0, similarity)
-  }
-
-  /**
-   * Levenshtein distance for fuzzy matching
-   */
-  private levenshteinDistance(a: string, b: string): number {
-    // Initialize matrix with proper dimensions
-    const matrix: number[][] = Array.from({ length: b.length + 1 }, () =>
-      Array.from({ length: a.length + 1 }, () => 0)
-    )
-
-    for (let i = 0; i <= b.length; i++) {
-      matrix[i]![0] = i
-    }
-    for (let j = 0; j <= a.length; j++) {
-      matrix[0]![j] = j
-    }
-
-    for (let i = 1; i <= b.length; i++) {
-      for (let j = 1; j <= a.length; j++) {
-        if (b.charAt(i - 1) === a.charAt(j - 1)) {
-          matrix[i]![j] = matrix[i - 1]![j - 1]!
-        } else {
-          matrix[i]![j] = Math.min(
-            matrix[i - 1]![j - 1]! + 1,
-            matrix[i]![j - 1]! + 1,
-            matrix[i - 1]![j]! + 1
-          )
-        }
-      }
-    }
-
-    return matrix[b.length]![a.length]!
   }
 
   // ============================================

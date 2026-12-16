@@ -101,9 +101,20 @@ export default defineEventHandler(async (event) => {
     },
   })
 
+  // Comedians, authors and others are only linked to non-music events
+  const nonMusicEvent = await prisma.event.findFirst({
+    where: { eventArtists: { some: { artistId: artist.id } }, isMusic: false },
+    select: { id: true },
+  })
+  const musicEvent = nonMusicEvent && await prisma.event.findFirst({
+    where: { eventArtists: { some: { artistId: artist.id } }, isMusic: true },
+    select: { id: true },
+  })
+
   return {
     artist,
     upcomingEvents,
     pastEventsCount,
+    playsMusic: !nonMusicEvent || !!musicEvent,
   }
 })

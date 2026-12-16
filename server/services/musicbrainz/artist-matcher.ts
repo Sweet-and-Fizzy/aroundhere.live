@@ -46,6 +46,8 @@ export async function matchPendingArtists(limit = 50): Promise<MatchJobResult> {
   const pendingArtists = await prisma.artist.findMany({
     where: {
       musicbrainzMatchStatus: 'PENDING',
+      // Comedians, authors and others at non-music events aren't in MusicBrainz
+      eventArtists: { some: { event: { isMusic: true } } },
     },
     take: limit,
     orderBy: [

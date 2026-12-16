@@ -23,6 +23,7 @@ const result = (eventId: string, summary?: string) => ({
   isMusic: true,
   eventType: 'MUSIC',
   canonicalGenres: ['rock'],
+  artists: [],
   confidence: 0.9,
   summary,
 })
