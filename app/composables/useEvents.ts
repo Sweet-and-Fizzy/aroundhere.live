@@ -46,6 +46,7 @@ export interface Event {
   startsAt: string
   endsAt?: string
   doorsAt?: string
+  startTimeUnknown?: boolean
   coverCharge?: string
   ageRestriction: string
   ticketUrl?: string

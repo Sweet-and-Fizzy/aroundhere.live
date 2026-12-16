@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import type { ScrapedEvent } from './types'
 import { normalizeForComparison, cleanEventTitle } from '../utils/html'
 
@@ -137,6 +138,20 @@ function isSameMinute(date1: Date, date2: Date): boolean {
   return Math.floor(date1.getTime() / 60000) === Math.floor(date2.getTime() / 60000)
 }
 
+const VENUE_TIMEZONE = 'America/New_York'
+
+/**
+ * The day an event falls on where it happens. The server runs in UTC, where an
+ * evening event and an afternoon one on the same date are a day apart.
+ */
+export function localDay(startsAt: Date): { startOfDay: Date; endOfDay: Date } {
+  const day = formatInTimeZone(startsAt, VENUE_TIMEZONE, 'yyyy-MM-dd')
+  return {
+    startOfDay: fromZonedTime(`${day}T00:00:00.000`, VENUE_TIMEZONE),
+    endOfDay: fromZonedTime(`${day}T23:59:59.999`, VENUE_TIMEZONE),
+  }
+}
+
 /**
  * True when a saved event belongs to another listing in the same scrape, starting
  * at a different time: a matinee, or the kids' version of a class. Those are
@@ -172,11 +187,7 @@ export async function findDuplicate(
   scrapedStarts: ReadonlyMap<string, Date> = new Map()
 ): Promise<DedupResult> {
   // Find events at the same venue on the same day
-  const startOfDay = new Date(scrapedEvent.startsAt)
-  startOfDay.setHours(0, 0, 0, 0)
-
-  const endOfDay = new Date(scrapedEvent.startsAt)
-  endOfDay.setHours(23, 59, 59, 999)
+  const { startOfDay, endOfDay } = localDay(scrapedEvent.startsAt)
 
   const potentialMatches = await prisma.event.findMany({
     where: {
@@ -253,11 +264,17 @@ export function mergeEventData(
     ticketUrl?: string | null
     doorsAt?: Date | null
     endsAt?: Date | null
+    startTimeUnknown?: boolean
     ageRestriction?: ScrapedEvent['ageRestriction'] | null
   },
   scraped: ScrapedEvent
 ): Partial<ScrapedEvent> {
   const updates: Partial<ScrapedEvent> = {}
+
+  if (existing.startTimeUnknown && !scraped.startTimeUnknown) {
+    updates.startsAt = scraped.startsAt
+    updates.startTimeUnknown = false
+  }
 
   // Only fill in missing fields, don't override existing
   if (!existing.description && scraped.description) {

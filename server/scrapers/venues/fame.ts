@@ -1,7 +1,29 @@
 import { PlaywrightScraper, navigationError } from '../base'
 import { WixCalendarScraper } from '../platforms/wix-calendar'
 import type { ScrapedEvent } from '../types'
-import { fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
+
+// Days the venue is shut, which it posts on the same calendar
+export const CLOSED = /^\s*closed\b/i
+
+/**
+ * The start from a calendar date (YYYY-MM-DD) and its details line, such as
+ * "Saturday, 13 December  11:00 pm". Many listings give no time.
+ */
+export function parseFameStart(
+  date: string,
+  details: string | undefined,
+  timezone: string
+): { startsAt: Date; startTimeUnknown: boolean } {
+  const match = details?.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i)
+  if (!match) return { startsAt: fromZonedTime(`${date}T20:00:00`, timezone), startTimeUnknown: true }
+
+  const hour = (Number(match[1]) % 12) + (match[3]!.toLowerCase() === 'pm' ? 12 : 0)
+  return {
+    startsAt: fromZonedTime(`${date}T${String(hour).padStart(2, '0')}:${match[2]}:00`, timezone),
+    startTimeUnknown: false,
+  }
+}
 
 export class FameScraper extends PlaywrightScraper {
   constructor() {
@@ -52,26 +74,19 @@ export class FameScraper extends PlaywrightScraper {
       console.log(`Found ${calendarEvents.length} events on Fame calendar`)
 
       // Convert calendar events to ScrapedEvent format
-      events = calendarEvents.map(event => {
-        // Parse the date - default to 8 PM if no specific time
-        let startsAt: Date
-
-        if (event.details?.time) {
-          // Try to parse the time from details
-          startsAt = this.parseDateTime(event.date, event.details.time)
-        } else {
-          // Default to 8 PM
-          startsAt = fromZonedTime(
-            new Date(event.date + 'T20:00:00'),
-            this.config.timezone
-          )
-        }
+      events = calendarEvents.filter(event => !CLOSED.test(event.title)).map(event => {
+        const { startsAt, startTimeUnknown } = parseFameStart(event.date, event.details?.time, this.config.timezone)
+        const titleSlug = event.title.toLowerCase().replace(/\s+/g, '-')
 
         const scrapedEvent: ScrapedEvent = {
           title: event.title,
           startsAt,
+          startTimeUnknown,
           sourceUrl: this.config.url,
-          sourceEventId: `${event.date}-${event.title.toLowerCase().replace(/\s+/g, '-')}`,
+          // Two showings of one event on a day differ only by time
+          sourceEventId: startTimeUnknown
+            ? `${event.date}-${titleSlug}`
+            : `${event.date}-${formatInTimeZone(startsAt, this.config.timezone, 'HHmm')}-${titleSlug}`,
         }
 
         // Add optional fields if available
@@ -127,38 +142,6 @@ export class FameScraper extends PlaywrightScraper {
   // Required by base class but not used since we override scrape()
   protected async parseEvents(_html: string): Promise<ScrapedEvent[]> {
     return []
-  }
-
-  /**
-   * Parse date and time string into a Date object
-   * @param dateStr - ISO date string (YYYY-MM-DD)
-   * @param timeStr - Time string like "Saturday, 13 December  11:00 pm" or "Saturday, 13 December"
-   */
-  private parseDateTime(dateStr: string, timeStr: string): Date {
-    // Extract time from the string (e.g., "11:00 pm", "7:00 pm")
-    const timeMatch = timeStr.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i)
-
-    if (timeMatch) {
-      let hour = parseInt(timeMatch[1] ?? '20', 10)
-      const minute = parseInt(timeMatch[2] ?? '0', 10)
-      const meridiem = (timeMatch[3] ?? 'pm').toLowerCase()
-
-      // Convert to 24-hour format
-      if (meridiem === 'pm' && hour < 12) {
-        hour += 12
-      } else if (meridiem === 'am' && hour === 12) {
-        hour = 0
-      }
-
-      const dateTime = new Date(`${dateStr}T${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}:00`)
-      return fromZonedTime(dateTime, this.config.timezone)
-    }
-
-    // No time found - default to 8 PM
-    return fromZonedTime(
-      new Date(dateStr + 'T20:00:00'),
-      this.config.timezone
-    )
   }
 
   override async waitForContent(): Promise<void> {

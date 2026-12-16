@@ -4,6 +4,9 @@ export interface ScrapedEvent {
   title: string
   description?: string // Can be plain text or HTML - processDescriptions() handles both
   startsAt: Date
+  // The source gives a date but no time, so startsAt holds a guess. A saved time is
+  // kept, and a new event is listed without one. Build sourceEventId from the date.
+  startTimeUnknown?: boolean
   endsAt?: Date
   doorsAt?: Date
   coverCharge?: string

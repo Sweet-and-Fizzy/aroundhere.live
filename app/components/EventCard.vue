@@ -26,6 +26,7 @@ const formattedDate = computed(() => {
 })
 
 const formattedTime = computed(() => {
+  if (props.event.startTimeUnknown) return 'Time not confirmed'
   return formatTime(props.event.startsAt, eventTimezone.value)
 })
 

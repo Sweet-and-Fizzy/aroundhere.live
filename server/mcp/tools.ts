@@ -1,7 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import { format } from 'date-fns'
-import { toZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, toZonedTime } from 'date-fns-tz'
 import { Prisma } from '@prisma/client'
 import prisma from '../utils/prisma'
 import { upcomingStartDate, recommendationWindow } from '../utils/chat-dates'
@@ -17,10 +17,12 @@ import {
 const DEFAULT_TIMEZONE = 'America/New_York'
 
 // Helper to format date for display in user's timezone
-function formatEventDate(dateStr: string, timezone = DEFAULT_TIMEZONE): string {
+function formatEventDate(dateStr: string, startTimeUnknown?: boolean, timezone = DEFAULT_TIMEZONE): string {
   const utcDate = new Date(dateStr)
   const zonedDate = toZonedTime(utcDate, timezone)
-  return format(zonedDate, "EEE MMM d, h:mm a")
+  return startTimeUnknown
+    ? `${format(zonedDate, 'EEE MMM d')}, time not confirmed`
+    : format(zonedDate, "EEE MMM d, h:mm a")
 }
 
 // Get base URL for internal API calls
@@ -75,7 +77,7 @@ export function createChatTools(userId?: string) {
           const venue = e.venue as Record<string, unknown> | undefined
           return {
             title: e.title,
-            date: formatEventDate(e.startsAt as string),
+            date: formatEventDate(e.startsAt as string, e.startTimeUnknown as boolean),
             venue: eventLocationName(e as EventLocationFields) ?? 'TBA',
             city: eventLocationCity(e as EventLocationFields) ?? '',
             state: venue?.state || '',
@@ -178,7 +180,7 @@ export function createChatTools(userId?: string) {
         },
         events: (eventsData.events || []).map((e: Record<string, unknown>) => ({
           title: e.title,
-          date: formatEventDate(e.startsAt as string),
+          date: formatEventDate(e.startsAt as string, e.startTimeUnknown as boolean),
           genres: (e.canonicalGenres as string[])?.slice(0, 3) || [],
           coverCharge: e.coverCharge || 'Check venue',
           url: `/events/${e.slug}`,
@@ -213,8 +215,8 @@ export function createChatTools(userId?: string) {
       return {
         title: event.title,
         description: event.summary || (event.description as string)?.slice(0, 500) || null,
-        date: format(new Date(event.startsAt as string), "EEEE, MMMM d, yyyy 'at' h:mm a"),
-        doorsAt: event.doorsAt ? format(new Date(event.doorsAt as string), "h:mm a") : null,
+        date: formatEventDate(event.startsAt as string, event.startTimeUnknown as boolean),
+        doorsAt: event.doorsAt ? formatInTimeZone(event.doorsAt as string, DEFAULT_TIMEZONE, 'h:mm a') : null,
         venue: eventLocationName(event as EventLocationFields) ?? 'TBA',
         address: eventLocationCity(event as EventLocationFields),
         genres: event.canonicalGenres || [],
@@ -421,7 +423,7 @@ export function createChatTools(userId?: string) {
 
           return {
             title: e.title,
-            date: formatEventDate(e.startsAt.toISOString()),
+            date: formatEventDate(e.startsAt.toISOString(), e.startTimeUnknown),
             venue: venue?.name || e.locationName || 'TBA',
             city: venue?.city || e.locationCity || '',
             url: `/events/${e.slug}`,
@@ -512,7 +514,7 @@ export function createChatTools(userId?: string) {
       return {
         events: ranked.map(r => ({
           title: r.event.title,
-          date: formatEventDate(r.event.startsAt.toISOString()),
+          date: formatEventDate(r.event.startsAt.toISOString(), r.event.startTimeUnknown),
           venue: r.event.venue?.name || 'TBA',
           city: r.event.venue?.city || '',
           genres: r.event.canonicalGenres.slice(0, 3),

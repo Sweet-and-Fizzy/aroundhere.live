@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { detectSuspiciousDuplicates, saveScrapedEvents } from '../save-events'
 import type { ScrapedEvent } from '../types'
 
@@ -13,6 +14,7 @@ interface Row {
   createdAt: Date
   endsAt?: Date | null
   doorsAt?: Date | null
+  startTimeUnknown?: boolean
   isCancelled: boolean
   source: { priority: number } | null
 }
@@ -116,6 +118,18 @@ function createDb(initial: Partial<Row>[] = []) {
 }
 
 describe('re-scraping an event whose time changed', () => {
+  it('recognizes an evening event moved to the afternoon, whatever the server timezone', async () => {
+    // 8 PM and 3 PM Eastern on one day are different days in UTC
+    const day = formatInTimeZone(at(17), 'America/New_York', 'yyyy-MM-dd')
+    const evening = fromZonedTime(`${day}T20:00:00`, 'America/New_York')
+    const afternoon = fromZonedTime(`${day}T15:00:00`, 'America/New_York')
+    const db = createDb()
+    await db.save([listing('Bluegrass Jam', evening)])
+    await db.save([listing('Bluegrass Jam', afternoon)])
+    expect(db.rows).toHaveLength(1)
+    expect(db.listed()).toEqual([['Bluegrass Jam', afternoon.getTime()]])
+  })
+
   it('saves the corrected start and end times on the first run', async () => {
     const db = createDb()
     await db.save([listing('Family Yoga', at(12))])
@@ -275,5 +289,40 @@ describe('choosing which saved event a listing matches', () => {
     ])
     await db.save([listing('Open Mic', at(17))])
     expect(db.listed().map(([, time]) => time)).toEqual([at(13).getTime(), at(17).getTime()])
+  })
+})
+
+describe('events whose start time the scraper could not find', () => {
+  const unknown = (title: string): ScrapedEvent => ({ ...listing(title, at(20)), startTimeUnknown: true })
+
+  it('saves a new event with its time marked unknown', async () => {
+    const db = createDb()
+    await db.save([unknown('Moose Juice')])
+    expect(db.rows).toMatchObject([{ title: 'Moose Juice', startTimeUnknown: true }])
+  })
+
+  it('keeps a saved time instead of writing the default over it', async () => {
+    const db = createDb()
+    await db.save([listing('Bluegrass Jam', at(15), at(17))])
+    await db.save([unknown('Bluegrass Jam')])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: at(15), endsAt: at(17), startTimeUnknown: false })
+  })
+
+  it('fills in the time once the scraper finds it', async () => {
+    const db = createDb()
+    await db.save([unknown('Moose Juice')])
+    await db.save([listing('Moose Juice', at(18))])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: at(18), startTimeUnknown: false })
+  })
+
+  it('takes the time from a lower priority source that knows it', async () => {
+    const db = createDb([
+      { title: 'Moose Juice', startsAt: at(20), startTimeUnknown: true, sourceId: 'other', source: { priority: 1 } },
+    ])
+    await db.save([listing('Moose Juice', at(18))])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: at(18), startTimeUnknown: false })
   })
 })

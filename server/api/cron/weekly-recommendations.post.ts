@@ -24,6 +24,7 @@
  *   Find user IDs via the database or check server logs for previous sends.
  */
 
+import { eventTimeLabel } from '../../utils/event-times'
 import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendRecommendationEmail } from '../../utils/email'
 import { describeRun, pauseBetweenSends, weeklyRecipientWhere } from '../../utils/email-weekly-blocks'
@@ -57,6 +58,7 @@ interface UpcomingAttendanceEvent {
   title: string
   slug: string
   startsAt: Date
+  startTimeUnknown?: boolean
   imageUrl: string | null
   locationName?: string | null
   locationCity?: string | null
@@ -248,6 +250,7 @@ export default defineEventHandler(async (event) => {
                 title: true,
                 slug: true,
                 startsAt: true,
+                startTimeUnknown: true,
                 imageUrl: true,
                 locationName: true,
                 locationCity: true,
@@ -278,6 +281,7 @@ export default defineEventHandler(async (event) => {
           title: a.event.title,
           slug: a.event.slug,
           startsAt: a.event.startsAt,
+          startTimeUnknown: a.event.startTimeUnknown,
           imageUrl: a.event.imageUrl,
           locationName: a.event.locationName,
           locationCity: a.event.locationCity,
@@ -306,6 +310,7 @@ export default defineEventHandler(async (event) => {
               title: true,
               slug: true,
               startsAt: true,
+              startTimeUnknown: true,
               locationName: true,
               venue: {
                 select: {
@@ -354,11 +359,7 @@ export default defineEventHandler(async (event) => {
                 date: firstEvent.startsAt,
                 dayLabel,
                 events: events.map(e => ({
-                  time: e.startsAt.toLocaleTimeString('en-US', {
-                    timeZone: timezone,
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  }),
+                  time: eventTimeLabel(e, timezone),
                   venue: e.venue?.name || e.locationName || 'TBA',
                   title: e.title,
                   slug: e.slug,

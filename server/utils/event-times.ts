@@ -1,4 +1,4 @@
-import { fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 
 /**
  * Parse a community-submitted event end time into a UTC Date.
@@ -27,4 +27,12 @@ export function parseEndsAt(
   }
 
   return endsAt
+}
+
+/** An event's start time for emails and messages, in the event's timezone. */
+export function eventTimeLabel(
+  event: { startsAt: Date | string; startTimeUnknown?: boolean },
+  timezone = 'America/New_York'
+): string {
+  return event.startTimeUnknown ? 'Time TBA' : formatInTimeZone(event.startsAt, timezone, 'h:mm a')
 }

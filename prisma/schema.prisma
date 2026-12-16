@@ -171,6 +171,7 @@ model Event {
   descriptionHtml String?      // Rich HTML description with images/videos/links
   imageUrl        String?      // Event/artist image from source
   startsAt        DateTime
+  startTimeUnknown Boolean     @default(false) // startsAt has the right day but a guessed time
   endsAt          DateTime?
   doorsAt         DateTime?
   coverCharge     String?      // "Free", "$10", "$10-15", "Donation"

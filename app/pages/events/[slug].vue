@@ -185,6 +185,7 @@ const formattedDate = computed(() => {
 
 const formattedTime = computed(() => {
   if (!event.value?.startsAt) return null
+  if (event.value.startTimeUnknown) return 'Time not confirmed, check with the venue'
   return formatTime(event.value.startsAt, eventTimezone.value)
 })
 
@@ -323,6 +324,11 @@ const icsUrl = computed(() => {
   return `/api/events/by-slug/${event.value.slug}/ical`
 })
 
+// The event's date as YYYY-MM-DD, for all-day entries when the time isn't known
+const calendarDay = computed(() =>
+  event.value ? new Date(event.value.startsAt).toLocaleDateString('en-CA', { timeZone: eventTimezone.value }) : ''
+)
+
 // Google Calendar URL (opens directly in Google Calendar)
 const googleCalendarUrl = computed(() => {
   if (!event.value) return ''
@@ -345,7 +351,8 @@ const googleCalendarUrl = computed(() => {
       return `${year}${month}${day}T${hours}${minutes}${seconds}Z`
     }
 
-    params.set('dates', `${formatDate(startDate)}/${formatDate(endDate)}`)
+    const day = calendarDay.value.replaceAll('-', '')
+    params.set('dates', event.value.startTimeUnknown ? `${day}/${day}` : `${formatDate(startDate)}/${formatDate(endDate)}`)
   }
 
   // Use shared location string
@@ -370,8 +377,13 @@ const outlookCalendarUrl = computed(() => {
   if (event.value.startsAt) {
     const startDate = new Date(event.value.startsAt)
     const endDate = event.value.endsAt ? new Date(event.value.endsAt) : new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_MS)
-    params.set('startdt', startDate.toISOString())
-    params.set('enddt', endDate.toISOString())
+    if (event.value.startTimeUnknown) {
+      params.set('startdt', calendarDay.value)
+      params.set('allday', 'true')
+    } else {
+      params.set('startdt', startDate.toISOString())
+      params.set('enddt', endDate.toISOString())
+    }
   }
 
   // Use shared location string
@@ -472,7 +484,7 @@ useHead({
           '@context': 'https://schema.org',
           '@type': e.isMusic ? 'MusicEvent' : 'Event',
           name: e.title,
-          startDate: e.startsAt,
+          startDate: e.startTimeUnknown ? calendarDay.value : e.startsAt,
           endDate: e.endsAt || undefined,
           doorTime: e.doorsAt || undefined,
           url: canonicalUrl.value,

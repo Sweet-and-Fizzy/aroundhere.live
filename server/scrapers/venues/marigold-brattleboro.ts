@@ -1,6 +1,7 @@
 import { PlaywrightScraper } from '../base'
 import type { ScrapedEvent, ScraperConfig } from '../types'
 import * as cheerio from 'cheerio'
+import { findStartTime, pageLines } from '../utils/page-times'
 
 /**
  * Scraper for Marigold Brattleboro - Same site as Marigold Theater but different category
@@ -228,9 +229,10 @@ export class MarigoldBrattleboroScraper extends PlaywrightScraper {
       }
 
       // Default to 8 PM for evening events - will be updated if we find actual time
-      let hours = 20
-      let minutes = 0
-      let startsAt = this.createDateInTimezone(year, month, day, hours, minutes)
+      let startsAt = this.createDateInTimezone(year, month, day, 20, 0)
+      let startTimeUnknown = true
+      // Part of the event ID, so it comes from the default time and stays put when the time changes
+      const dateStr = startsAt.toISOString().split('T')[0]
 
       // Skip past events - compare the event date (year/month/day we parsed) with today
       // Don't use startsAt directly since it's UTC-adjusted
@@ -479,22 +481,10 @@ export class MarigoldBrattleboroScraper extends PlaywrightScraper {
             return null
           }
 
-          // Update startsAt with actual show time if found
-          const timeStr = structuredData.showTime || structuredData.doorTime
-          if (timeStr) {
-            const timeMatch = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i)
-            if (timeMatch) {
-              let parsedHours = parseInt(timeMatch[1] ?? '20', 10)
-              const parsedMinutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0
-              const ampm = (timeMatch[3] || 'pm').toLowerCase()
-
-              if (ampm === 'pm' && parsedHours < 12) parsedHours += 12
-              if (ampm === 'am' && parsedHours === 12) parsedHours = 0
-
-              // Update startsAt with correct time
-              startsAt = this.createDateInTimezone(year, month, day, parsedHours, parsedMinutes)
-              console.log(`[${this.config.name}] Updated time for "${title}": ${parsedHours}:${parsedMinutes.toString().padStart(2, '0')}`)
-            }
+          const time = findStartTime(pageLines(html))
+          if (time) {
+            startsAt = this.createDateInTimezone(year, month, day, time.hours, time.minutes)
+            startTimeUnknown = false
           }
 
           // Extract coverCharge from structuredData
@@ -527,7 +517,6 @@ export class MarigoldBrattleboroScraper extends PlaywrightScraper {
 
       // Generate stable event ID from URL slug (not title, which can vary)
       const urlSlug = galleryEvent.href.match(/\/([^/]+)\/?$/)?.[1] || ''
-      const dateStr = startsAt.toISOString().split('T')[0]
       const sourceEventId = `marigold-brattleboro-${dateStr}-${urlSlug}`.slice(0, 100)
 
       return {
@@ -535,6 +524,7 @@ export class MarigoldBrattleboroScraper extends PlaywrightScraper {
         description: finalDescription || undefined,
         imageUrl: galleryEvent.imageUrl,
         startsAt,
+        startTimeUnknown,
         sourceUrl,
         sourceEventId,
         coverCharge,
