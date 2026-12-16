@@ -329,9 +329,10 @@ export async function notifyArtistMatchingResults(params: {
   needsReview: number
   noMatch: number
   errors: number
+  rateLimited?: boolean
   adminUrl?: string
 }): Promise<void> {
-  const { processed, autoMatched, needsReview, noMatch, errors, adminUrl } = params
+  const { processed, autoMatched, needsReview, noMatch, errors, rateLimited, adminUrl } = params
 
   // Only notify if there are artists needing review or errors
   if (needsReview === 0 && errors === 0) {
@@ -348,6 +349,7 @@ export async function notifyArtistMatchingResults(params: {
     `*Needs Review:* ${needsReview}`,
     `*No Match:* ${noMatch}`,
     errors > 0 ? `*Errors:* ${errors}` : null,
+    rateLimited ? 'Stopped early: Spotify quota reached. The rest stay queued for the next run.' : null,
   ].filter(Boolean).join('\n')
 
   const blocks: SlackBlock[] = [

@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
       needsReview: result.needsReview,
       noMatch: result.noMatch,
       errors: result.errors,
+      rateLimited: result.rateLimited,
       adminUrl: `${baseUrl}/admin/spotify`,
     })
   }
