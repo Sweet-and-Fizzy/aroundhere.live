@@ -16,7 +16,7 @@ import { saveScrapedEvents, detectSuspiciousDuplicates, handleSuspiciousDuplicat
 import { classifyPendingEvents } from '../../scrapers/classify-events'
 import { recordScraperSuccess, recordScraperFailure, shouldAlertScraperFailure } from '../../utils/scraper-run-status'
 import { detectEventCollapse } from '../../utils/scraper-health'
-import type { ScrapedEvent } from '../../scrapers/types'
+import type { BaseScraper, ScrapedEvent } from '../../scrapers/types'
 
 // Import hardcoded scrapers
 import { scrapeFreakscene } from '../../scrapers/reviews/freakscene'
@@ -58,14 +58,17 @@ async function saveAndRecordRun(
   events: ScrapedEvent[],
   source: { id: string; name: string; priority: number; lastEventCount: number | null },
   venue: { id: string; regionId: string; name: string },
-  scraperStart: number
+  scraperStart: number,
+  failedUrls: string[] = []
 ): Promise<ScraperResult> {
   const runStartTime = new Date()
   const saveResult = await saveScrapedEvents(
     prisma,
     events,
     { id: venue.id, regionId: venue.regionId },
-    { id: source.id, priority: source.priority }
+    { id: source.id, priority: source.priority },
+    undefined,
+    failedUrls
   )
 
   // Check for suspicious duplicates and pause notifications if found
@@ -146,7 +149,7 @@ export default defineEventHandler(async (event) => {
   for (const scraper of hardcodedScrapers) {
     const scraperStart = Date.now()
     try {
-      const result = await scraper.scrape()
+      const result = await (scraper as BaseScraper).scrape()
 
       if (result.success) {
         // Get or create the source (a missing source row would otherwise silently drop events)
@@ -168,7 +171,7 @@ export default defineEventHandler(async (event) => {
         })
 
         if (source && venue) {
-          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart))
+          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart, result.failedUrls))
         }
       } else {
         // Update source status on failure

@@ -8,6 +8,7 @@ interface Row {
   venueId: string
   sourceId: string | null
   sourceEventId: string | null
+  sourceUrl?: string
   title: string
   slug: string
   startsAt: Date
@@ -105,7 +106,8 @@ function createDb(initial: Partial<Row>[] = []) {
   }
 
   return {
-    save: (events: ScrapedEvent[]) => saveScrapedEvents(prisma as never, events, VENUE, SOURCE),
+    save: (events: ScrapedEvent[], failedUrls?: string[]) =>
+      saveScrapedEvents(prisma as never, events, VENUE, SOURCE, undefined, failedUrls),
     listed: () =>
       rows
         .filter(r => !r.isCancelled)
@@ -289,6 +291,30 @@ describe('choosing which saved event a listing matches', () => {
     ])
     await db.save([listing('Open Mic', at(17))])
     expect(db.listed().map(([, time]) => time)).toEqual([at(13).getTime(), at(17).getTime()])
+  })
+})
+
+describe('events missing from a scrape', () => {
+  const show = (title: string, hour: number): ScrapedEvent => ({
+    ...listing(title, at(hour)),
+    sourceUrl: `https://example.com/events/${title}`,
+    sourceEventId: title,
+  })
+  const others = [show('Minka', 13), show('Big Shrimp', 15), show('Amelia Day', 17)]
+
+  it('cancels one the venue no longer lists', async () => {
+    const db = createDb()
+    await db.save([...others, show('Blitzkid', 20)])
+    await db.save(others)
+    expect(db.rows.find(r => r.title === 'Blitzkid')!.isCancelled).toBe(true)
+  })
+
+  it('keeps one whose page failed to load, and still cancels the rest', async () => {
+    const db = createDb()
+    await db.save([...others, show('Blitzkid', 20), show('Removed Show', 22)])
+    const blitzkid = show('Blitzkid', 20)
+    await db.save(others, [blitzkid.sourceUrl])
+    expect(db.rows.filter(r => r.isCancelled).map(r => r.title)).toEqual(['Removed Show'])
   })
 })
 

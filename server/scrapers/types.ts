@@ -44,6 +44,8 @@ export interface ScraperResult {
   success: boolean
   events: ScrapedEvent[]
   errors: string[]
+  // Event pages that were listed but failed to load; their saved events are not canceled
+  failedUrls?: string[]
   scrapedAt: Date
   duration: number
 }

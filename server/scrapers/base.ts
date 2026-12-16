@@ -21,6 +21,8 @@ export abstract class PlaywrightScraper implements BaseScraper {
   config: ScraperConfig
   protected browser: Browser | null = null
   protected page: Page | null = null
+  // Event pages that were listed but failed to load, reported in the scrape result
+  protected failedUrls: string[] = []
 
   constructor(config: ScraperConfig) {
     this.config = config
@@ -64,6 +66,7 @@ export abstract class PlaywrightScraper implements BaseScraper {
     const startTime = Date.now()
     const errors: string[] = []
     let events: ScrapedEvent[] = []
+    this.failedUrls = []
 
     try {
       await this.initialize()
@@ -137,6 +140,7 @@ export abstract class PlaywrightScraper implements BaseScraper {
       success: errors.length === 0,
       events,
       errors,
+      failedUrls: this.failedUrls,
       scrapedAt: new Date(),
       duration: Date.now() - startTime,
     }
