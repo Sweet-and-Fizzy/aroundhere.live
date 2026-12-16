@@ -4,12 +4,14 @@
  * Processes artists with PENDING Spotify status:
  * - Searches Spotify for matches
  * - Calculates confidence scores
- * - Updates status to AUTO_MATCHED, NEEDS_REVIEW, or NO_MATCH
+ * - Updates status to AUTO_MATCHED, NEEDS_REVIEW, or NO_MATCH (tribute acts always go to review)
  * - Fetches popular tracks for matched artists
  */
 
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
+import { looksLikeTribute } from './tribute'
+import { SpotifyRateLimitError } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
 
 // Confidence thresholds
@@ -27,6 +29,7 @@ export interface MatchResult {
   spotifyName?: string
   confidence?: number
   error?: string
+  rateLimited?: boolean
 }
 
 export interface MatchJobResult {
@@ -35,6 +38,7 @@ export interface MatchJobResult {
   needsReview: number
   noMatch: number
   errors: number
+  rateLimited: boolean  // Stopped early; the remaining artists stay pending for the next run
   results: MatchResult[]
 }
 
@@ -78,6 +82,7 @@ export async function matchPendingArtists(
     needsReview: 0,
     noMatch: 0,
     errors: 0,
+    rateLimited: false,
     results: [],
   }
 
@@ -100,6 +105,12 @@ export async function matchPendingArtists(
 
     if (matchResult.error) {
       result.errors++
+    }
+
+    // Every further request would be refused too
+    if (matchResult.rateLimited) {
+      result.rateLimited = true
+      break
     }
 
     // Rate limit
@@ -141,7 +152,7 @@ export async function matchSingleArtist(
     // Determine status based on confidence
     let status: SpotifyMatchStatus
     if (match.confidence >= AUTO_MATCH_THRESHOLD) {
-      status = 'AUTO_MATCHED'
+      status = (await isTributeAct(artistId)) ? 'NEEDS_REVIEW' : 'AUTO_MATCHED'
     } else if (match.confidence >= REVIEW_THRESHOLD) {
       status = 'NEEDS_REVIEW'
     } else {
@@ -154,6 +165,7 @@ export async function matchSingleArtist(
       try {
         popularTracks = await spotifyService.getPopularTracks(match.artist.id, 4, match.artist.name)
       } catch (err) {
+        if (err instanceof SpotifyRateLimitError) throw err
         console.warn(`Failed to get tracks for ${artistName}:`, err)
       }
     }
@@ -187,8 +199,17 @@ export async function matchSingleArtist(
       artistName,
       status: 'PENDING',  // Keep pending on error to retry later
       error: err instanceof Error ? err.message : 'Unknown error',
+      rateLimited: err instanceof SpotifyRateLimitError,
     }
   }
+}
+
+async function isTributeAct(artistId: string): Promise<boolean> {
+  const events = await prisma.event.findMany({
+    where: { isMusic: true, eventArtists: { some: { artistId } } },
+    select: { title: true, description: true },
+  })
+  return events.some(looksLikeTribute)
 }
 
 /**

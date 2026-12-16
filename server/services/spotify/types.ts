@@ -91,3 +91,6 @@ export interface PopularTrack {
   uri: string
   durationMs: number
 }
+
+/** Spotify refused the request because of a rate limit or used-up quota */
+export class SpotifyRateLimitError extends Error {}

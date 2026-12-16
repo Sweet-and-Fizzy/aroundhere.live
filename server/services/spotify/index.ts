@@ -12,6 +12,7 @@
 import { Buffer } from 'node:buffer'
 import { prisma } from '../../utils/prisma'
 import { nameConfidence } from './name-confidence'
+import { SpotifyRateLimitError } from './types'
 import type {
   SpotifyArtist,
   SpotifyTrack,
@@ -35,6 +36,11 @@ const OAUTH_SCOPES = [
   'playlist-modify-public',
   'playlist-modify-private',
 ].join(' ')
+
+async function requestError(response: Response, what: string): Promise<Error> {
+  const message = `${what}: ${await response.text()}`
+  return response.status === 429 ? new SpotifyRateLimitError(message) : new Error(message)
+}
 
 class SpotifyService {
   private clientId: string | null
@@ -333,8 +339,7 @@ class SpotifyService {
     )
 
     if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`Artist search failed: ${error}`)
+      throw await requestError(response, 'Artist search failed')
     }
 
     const data: SpotifySearchResult = await response.json()
@@ -408,8 +413,7 @@ class SpotifyService {
     )
 
     if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`Failed to search tracks: ${error}`)
+      throw await requestError(response, 'Failed to search tracks')
     }
 
     const data = await response.json() as { tracks: { items: SpotifyTrack[] } }
