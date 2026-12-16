@@ -325,19 +325,21 @@ function isValidEventDate(startsAt: Date): { valid: boolean; reason?: string; co
 
 /**
  * Mark events as canceled if they're no longer listed by their source.
- * Only affects future events from this specific source.
+ * Only affects future events from this specific source. Events whose own page
+ * failed to load (failedUrls) are still listed, so they are left alone.
  * Returns the number of events marked as canceled.
  */
 export async function markMissingEventsAsCanceled(
   prisma: PrismaClient,
   scrapedEventIds: string[],
   sourceId: string,
-  venueId: string
+  venueId: string,
+  failedUrls: string[] = []
 ): Promise<number> {
   const now = new Date()
 
   // Find future events from this source/venue that weren't in the scraped list
-  const missingEvents = await prisma.event.findMany({
+  const unseenEvents = await prisma.event.findMany({
     where: {
       sourceId,
       venueId,
@@ -349,8 +351,9 @@ export async function markMissingEventsAsCanceled(
         not: null,
       },
     },
-    select: { id: true, title: true, startsAt: true },
+    select: { id: true, title: true, startsAt: true, sourceUrl: true },
   })
+  const missingEvents = unseenEvents.filter(e => !e.sourceUrl || !failedUrls.includes(e.sourceUrl))
 
   if (missingEvents.length === 0) {
     return 0
@@ -385,7 +388,8 @@ export async function saveScrapedEvents(
   events: ScrapedEvent[],
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS'
+  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
+  failedUrls: string[] = []
 ): Promise<{
   saved: number
   skipped: number
@@ -469,7 +473,8 @@ export async function saveScrapedEvents(
       prisma,
       scrapedSourceEventIds,
       source.id,
-      venue.id
+      venue.id,
+      failedUrls
     )
   } else if (scrapedSourceEventIds.length === 0) {
     console.log(`[SaveEvent] Skipping cancellation check - no events scraped (scraper may have failed)`)

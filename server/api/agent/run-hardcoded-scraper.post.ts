@@ -127,7 +127,8 @@ export default defineEventHandler(async (event) => {
       result.events,
       venueData,
       sourceData,
-      scraper.config.defaultAgeRestriction
+      scraper.config.defaultAgeRestriction,
+      result.failedUrls
     )
 
     // Classify newly saved events

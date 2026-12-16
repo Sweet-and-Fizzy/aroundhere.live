@@ -186,6 +186,7 @@ export abstract class EventbriteScraper extends PlaywrightScraper {
         if (scrapedEvent) scrapedEvents.push(scrapedEvent)
       } catch (error) {
         console.error(`[${this.config.name}] Error parsing event ${item.url}:`, error)
+        this.failedUrls.push(item.url)
       }
     }
 

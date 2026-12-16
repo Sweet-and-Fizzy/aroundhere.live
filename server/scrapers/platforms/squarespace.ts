@@ -40,6 +40,7 @@ export abstract class SquarespaceScraper extends PlaywrightScraper {
         }
       } catch (error) {
         console.error(`[${this.config.name}] Error scraping ${url}:`, error)
+        this.failedUrls.push(url)
       }
     }
 
@@ -77,7 +78,8 @@ export abstract class SquarespaceScraper extends PlaywrightScraper {
   protected async scrapeEventPage(url: string): Promise<ScrapedEvent | null> {
     if (!this.page) return null
 
-    await this.page.goto(url, { waitUntil: 'networkidle' })
+    // Everything read below is in the page's HTML; waiting for the network to go quiet times out
+    await this.page.goto(url, { waitUntil: 'domcontentloaded' })
 
     // Extract LD+JSON event data
     const eventData = await this.page.evaluate(() => {
