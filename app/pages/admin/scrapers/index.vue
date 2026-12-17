@@ -102,7 +102,7 @@ async function fetchScrapers() {
   loadingScrapers.value = true
   try {
     const data = await $fetch<ListScrapersResponse>('/api/scrapers/list')
-    existingScrapers.value = data.scrapers.filter(s => s.hasCode)
+    existingScrapers.value = data.scrapers
   } catch (error) {
     console.error('Failed to fetch scrapers:', error)
   } finally {
@@ -959,7 +959,10 @@ useSeoMeta({
               </p>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
-              <NuxtLink :to="`/admin/scrapers/${scraper.id}/manage`">
+              <NuxtLink
+                v-if="scraper.hasCode"
+                :to="`/admin/scrapers/${scraper.id}/manage`"
+              >
                 <UButton
                   size="sm"
                   color="neutral"
@@ -1010,7 +1013,14 @@ useSeoMeta({
           <p class="text-sm text-gray-600 mb-3">
             {{ scraper.website }}
           </p>
+          <p
+            v-if="!scraper.hasCode"
+            class="text-sm text-gray-500"
+          >
+            Built-in scraper, edited in the codebase
+          </p>
           <NuxtLink
+            v-else
             :to="`/admin/scrapers/${scraper.id}/manage`"
             class="inline-block"
           >
