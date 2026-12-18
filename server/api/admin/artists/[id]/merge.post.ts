@@ -142,6 +142,7 @@ export default defineEventHandler(async (event) => {
           spotifyMatchStatus: sourceArtist.spotifyMatchStatus,
           spotifyPopularTracks: sourceArtist.spotifyPopularTracks ?? undefined,
           spotifyTracksUpdatedAt: sourceArtist.spotifyTracksUpdatedAt,
+          spotifyTracksById: sourceArtist.spotifyTracksById,
         },
       })
     }

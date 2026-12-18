@@ -3,6 +3,9 @@
  * Supports multiple channels: email, webhook, console (for now)
  */
 
+import { spotifyMatchSummary } from '../../utils/spotify-match-summary'
+import type { SpotifyMatchRun } from '../../utils/spotify-match-summary'
+
 // Slack Block Kit types for message formatting
 interface SlackBlock {
   type: string
@@ -323,34 +326,19 @@ export async function notifyNewReviews(params: {
 /**
  * Notify about artist matching results (when there are artists needing review)
  */
-export async function notifyArtistMatchingResults(params: {
-  processed: number
-  autoMatched: number
-  needsReview: number
-  noMatch: number
-  errors: number
-  rateLimited?: boolean
-  adminUrl?: string
-}): Promise<void> {
-  const { processed, autoMatched, needsReview, noMatch, errors, rateLimited, adminUrl } = params
+export async function notifyArtistMatchingResults(params: SpotifyMatchRun & { adminUrl?: string }): Promise<void> {
+  const { needsReview, errors, songsRepicked = 0, adminUrl } = params
 
-  // Only notify if there are artists needing review or errors
-  if (needsReview === 0 && errors === 0) {
+  // Only notify if there is something to review, an error, or songs were chosen again
+  if (needsReview === 0 && errors === 0 && songsRepicked === 0) {
     console.log('[Notifications] No artists need review, skipping Slack notification')
     return
   }
 
-  const emoji = needsReview > 0 ? '🎵' : '⚠️'
+  const emoji = needsReview > 0 || errors === 0 ? '🎵' : '⚠️'
   const message = `${emoji} Artist Matching: ${needsReview} need review`
 
-  const statsText = [
-    `*Processed:* ${processed} artists`,
-    `*Auto-matched:* ${autoMatched}`,
-    `*Needs Review:* ${needsReview}`,
-    `*No Match:* ${noMatch}`,
-    errors > 0 ? `*Errors:* ${errors}` : null,
-    rateLimited ? 'Stopped early: Spotify quota reached. The rest stay queued for the next run.' : null,
-  ].filter(Boolean).join('\n')
+  const statsText = spotifyMatchSummary(params)
 
   const blocks: SlackBlock[] = [
     {

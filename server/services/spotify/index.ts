@@ -16,6 +16,7 @@ import { SpotifyRateLimitError } from './types'
 import type {
   SpotifyArtist,
   SpotifyTrack,
+  SpotifyTrackSummary,
   SpotifySearchResult,
   SpotifyTokenResponse,
   SpotifyUserProfile,
@@ -47,10 +48,23 @@ class SpotifyService {
   private clientSecret: string | null
   private clientCredentialsToken: string | null = null
   private clientCredentialsExpiry: Date | null = null
+  private calls = 0
 
   constructor() {
     this.clientId = process.env.SPOTIFY_CLIENT_ID || null
     this.clientSecret = process.env.SPOTIFY_CLIENT_SECRET || null
+  }
+
+  /** Catalogue requests made since the server started, so a job can stay within a budget */
+  get callCount(): number {
+    return this.calls
+  }
+
+  /** A catalogue read using the app's own token, counted against the budget */
+  private async catalogue(path: string): Promise<Response> {
+    const token = await this.getClientCredentialsToken()
+    this.calls++
+    return fetch(`${SPOTIFY_API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } })
   }
 
   /**
@@ -290,13 +304,7 @@ class SpotifyService {
    * Get an artist by their Spotify ID
    */
   async getArtistById(artistId: string): Promise<SpotifyArtist | null> {
-    const token = await this.getClientCredentialsToken()
-
-    const response = await fetch(`${SPOTIFY_API_BASE}/artists/${artistId}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
+    const response = await this.catalogue(`/artists/${artistId}`)
 
     if (!response.ok) {
       if (response.status === 404) {
@@ -321,22 +329,13 @@ class SpotifyService {
    * Search for an artist by name
    */
   async searchArtist(name: string, limit = 5): Promise<SpotifyArtist[]> {
-    const token = await this.getClientCredentialsToken()
-
     const params = new URLSearchParams({
       q: name,
       type: 'artist',
       limit: limit.toString(),
     })
 
-    const response = await fetch(
-      `${SPOTIFY_API_BASE}/search?${params.toString()}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    )
+    const response = await this.catalogue(`/search?${params.toString()}`)
 
     if (!response.ok) {
       throw await requestError(response, 'Artist search failed')
@@ -380,8 +379,10 @@ class SpotifyService {
   // ============================================
 
   /**
-   * Get an artist's popular tracks via search
-   * (Replaces removed /artists/{id}/top-tracks endpoint)
+   * Up to `count` songs by this artist: the ones Spotify ranks first for their
+   * name, then their own releases, newest first. Only songs carrying the
+   * artist's ID are kept, because several artists can share a name.
+   * (Spotify removed /artists/{id}/top-tracks.)
    */
   async getPopularTracks(
     artistId: string,
@@ -395,52 +396,37 @@ class SpotifyService {
       artistName = artist.name
     }
 
-    const token = await this.getClientCredentialsToken()
-
-    const params = new URLSearchParams({
-      q: `artist:"${artistName}"`,
-      type: 'track',
-      limit: '10',
-    })
-
-    const response = await fetch(
-      `${SPOTIFY_API_BASE}/search?${params.toString()}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    )
-
-    if (!response.ok) {
-      throw await requestError(response, 'Failed to search tracks')
-    }
-
-    const data = await response.json() as { tracks: { items: SpotifyTrack[] } }
-    const tracks = data.tracks?.items || []
-
-    // Deduplicate by track name and filter to tracks by this artist
+    const picked: PopularTrack[] = []
     const seen = new Set<string>()
-    const filtered: PopularTrack[] = []
-
-    for (const track of tracks) {
-      const isByArtist = track.artists.some((a) =>
-        a.id === artistId || a.name.toLowerCase() === artistName!.toLowerCase()
-      )
-      const key = track.name.toLowerCase()
-      if (isByArtist && !seen.has(key)) {
+    const pick = (tracks: SpotifyTrackSummary[]) => {
+      for (const track of tracks) {
+        if (picked.length >= count) return
+        const key = track.name.toLowerCase()
+        if (seen.has(key) || !track.artists.some(a => a.id === artistId)) continue
         seen.add(key)
-        filtered.push({
-          trackId: track.id,
-          name: track.name,
-          uri: track.uri,
-          durationMs: track.duration_ms,
-        })
-        if (filtered.length >= count) break
+        picked.push({ trackId: track.id, name: track.name, uri: track.uri, durationMs: track.duration_ms })
       }
     }
 
-    return filtered
+    // Search results come most popular first, and 10 is the most Spotify allows
+    const params = new URLSearchParams({ q: `artist:"${artistName}"`, type: 'track', limit: '10' })
+    const search = await this.catalogue(`/search?${params.toString()}`)
+    if (!search.ok) throw await requestError(search, 'Failed to search tracks')
+    const found = await search.json() as { tracks?: { items: SpotifyTrackSummary[] } }
+    pick(found.tracks?.items || [])
+    if (picked.length >= count) return picked
+
+    const albumList = await this.catalogue(`/artists/${artistId}/albums?include_groups=album,single&limit=10`)
+    if (!albumList.ok) throw await requestError(albumList, 'Failed to list releases')
+    const albumIds = ((await albumList.json()) as { items?: { id: string }[] }).items?.map(a => a.id) || []
+    if (albumIds.length === 0) return picked
+
+    const albums = await this.catalogue(`/albums?ids=${albumIds.join(',')}`)
+    if (!albums.ok) throw await requestError(albums, 'Failed to get releases')
+    const releases = (await albums.json()) as { albums?: ({ tracks?: { items: SpotifyTrackSummary[] } } | null)[] }
+    for (const album of releases.albums || []) pick(album?.tracks?.items || [])
+
+    return picked
   }
 
   // ============================================

@@ -1,5 +1,6 @@
 import prisma from '../../../utils/prisma'
 import { setCacheHeaders } from '../../../utils/cache'
+import { publicArtist } from '../../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
   setCacheHeaders(event)
@@ -112,7 +113,7 @@ export default defineEventHandler(async (event) => {
   })
 
   return {
-    artist,
+    artist: publicArtist(artist),
     upcomingEvents,
     pastEventsCount,
     playsMusic: !nonMusicEvent || !!musicEvent,

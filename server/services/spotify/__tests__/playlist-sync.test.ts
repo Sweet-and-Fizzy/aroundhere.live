@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { SpotifyRateLimitError } from '../types'
 
 const show = (id: string, isCancelled: boolean) => ({
   id,
@@ -16,8 +17,14 @@ const show = (id: string, isCancelled: boolean) => ({
     },
   }],
 })
-const shows = [show('on', false), show('off', true)]
+let shows = [show('on', false), show('off', true)]
 const replacePlaylistTracks = vi.fn()
+const getPopularTracks = vi.fn(async () => [{ uri: 'fetched' }])
+const withSongs = (id: string, spotifyPopularTracks: unknown[], spotifyTracksUpdatedAt: Date | null) => {
+  const s = show(id, false)
+  Object.assign(s.eventArtists[0]!.artist, { spotifyPopularTracks, spotifyTracksUpdatedAt })
+  return s
+}
 
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
@@ -30,9 +37,12 @@ vi.mock('../../../utils/prisma', () => ({
         shows.filter(s => where.isCancelled === undefined || s.isCancelled === where.isCancelled),
     },
     spotifyPlaylistTrack: { findMany: async () => [], createMany: async () => ({}) },
+    artist: { update: async () => ({}) },
   },
 }))
-vi.mock('../index', () => ({ spotifyService: { addTracksToPlaylist: vi.fn(), replacePlaylistTracks } }))
+vi.mock('../index', () => ({
+  spotifyService: { addTracksToPlaylist: vi.fn(), replacePlaylistTracks, getPopularTracks },
+}))
 vi.mock('../../notifications', () => ({ sendSlackNotification: vi.fn() }))
 
 const { syncPlaylist } = await import('../playlist-sync')
@@ -41,5 +51,28 @@ describe('syncing a playlist', () => {
   it('leaves out artists whose show is cancelled', async () => {
     await syncPlaylist('p')
     expect(replacePlaylistTracks).toHaveBeenCalledWith('p', ['track-on'])
+  })
+
+  it('does not look again for songs when an artist was checked and has none', async () => {
+    shows = [withSongs('none', [], new Date('2026-12-01'))]
+    getPopularTracks.mockClear()
+    await syncPlaylist('p')
+    expect(getPopularTracks).not.toHaveBeenCalled()
+  })
+
+  it('stops fetching songs once Spotify refuses for the day', async () => {
+    shows = [withSongs('first', [], null), withSongs('second', [], null)]
+    getPopularTracks.mockClear()
+    getPopularTracks.mockRejectedValue(new SpotifyRateLimitError('quota'))
+    await syncPlaylist('p')
+    expect(getPopularTracks).toHaveBeenCalledTimes(1)
+    getPopularTracks.mockImplementation(async () => [{ uri: 'fetched' }])
+  })
+
+  it('fetches songs for an artist never checked', async () => {
+    shows = [withSongs('new', [], null)]
+    replacePlaylistTracks.mockClear()
+    await syncPlaylist('p')
+    expect(replacePlaylistTracks).toHaveBeenCalledWith('p', ['fetched'])
   })
 })

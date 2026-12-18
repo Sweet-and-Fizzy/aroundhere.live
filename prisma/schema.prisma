@@ -134,6 +134,7 @@ model Artist {
   spotifyMatchStatus     SpotifyMatchStatus   @default(PENDING)
   spotifyPopularTracks   Json?                // [{trackId, name, uri, durationMs}]
   spotifyTracksUpdatedAt DateTime?            // When popular tracks were last fetched
+  spotifyTracksById      Boolean              @default(false) // Songs were chosen by Spotify artist ID, not by name
   spotifyGenres          String[]             // Spotify's genre taxonomy
   spotifyFetchedAt       DateTime?            // When Spotify data was last fetched
 

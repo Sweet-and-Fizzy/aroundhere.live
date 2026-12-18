@@ -39,6 +39,9 @@ export interface SpotifyTrack {
   }
 }
 
+/** The parts of a track that search results and album listings both carry */
+export type SpotifyTrackSummary = Pick<SpotifyTrack, 'id' | 'name' | 'uri' | 'duration_ms' | 'artists'>
+
 export interface SpotifySearchResult {
   artists: {
     items: SpotifyArtist[]
