@@ -17,6 +17,12 @@ describe('the Spotify matching summary for Slack', () => {
     expect(text).toContain('Stopped at the nightly request budget. The rest wait for the next run.')
   })
 
+  it('reports artists whose re-pick found no songs of their own', () => {
+    expect(spotifyMatchSummary({ ...run, songsRepicked: 60, repickedEmpty: 7 })).toContain(
+      '*Songs re-picked by artist ID:* 60 (7 have no songs of their own)'
+    )
+  })
+
   it('says when the quota stopped the run', () => {
     expect(spotifyMatchSummary({ ...run, errors: 1, rateLimited: true })).toContain(
       '*Errors:* 1\nStopped early: Spotify quota reached. The rest stay queued for the next run.'

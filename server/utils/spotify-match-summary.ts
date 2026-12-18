@@ -6,6 +6,7 @@ export interface SpotifyMatchRun {
   errors: number
   rateLimited?: boolean
   songsRepicked?: number
+  repickedEmpty?: number
   calls?: number
   budgetReached?: boolean
 }
@@ -17,7 +18,10 @@ export function spotifyMatchSummary(run: SpotifyMatchRun): string {
     `*Auto-matched:* ${run.autoMatched}`,
     `*Needs Review:* ${run.needsReview}`,
     `*No Match:* ${run.noMatch}`,
-    run.songsRepicked ? `*Songs re-picked by artist ID:* ${run.songsRepicked}` : null,
+    run.songsRepicked
+      ? `*Songs re-picked by artist ID:* ${run.songsRepicked}` +
+        (run.repickedEmpty ? ` (${run.repickedEmpty} have no songs of their own)` : '')
+      : null,
     run.calls ? `*Spotify requests:* ${run.calls}` : null,
     run.errors > 0 ? `*Errors:* ${run.errors}` : null,
     run.rateLimited ? 'Stopped early: Spotify quota reached. The rest stay queued for the next run.' : null,

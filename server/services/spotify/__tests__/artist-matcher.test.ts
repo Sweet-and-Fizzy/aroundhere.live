@@ -187,6 +187,13 @@ describe('re-picking songs that were chosen by name', () => {
     expect(result.songsRepicked).toBe(2)
   })
 
+  it('counts artists left with no songs of their own', async () => {
+    matched = [approved('Has Songs', true), approved('Only Shared A Name', true)]
+    getPopularTracks.mockImplementationOnce(async () => [{ uri: 'own-song' }]).mockImplementationOnce(async () => [])
+    const result = await matchPendingArtists(10)
+    expect(result).toMatchObject({ songsRepicked: 2, repickedEmpty: 1 })
+  })
+
   it('records that the new songs were chosen by artist ID', async () => {
     matched = [approved('Katie Porter', true)]
     await matchPendingArtists(10)

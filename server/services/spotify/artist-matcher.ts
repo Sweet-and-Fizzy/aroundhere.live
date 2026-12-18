@@ -41,6 +41,7 @@ export interface MatchJobResult {
   errors: number
   rateLimited: boolean  // Stopped early; the remaining artists stay pending for the next run
   songsRepicked: number // Approved artists whose songs were chosen again, by artist ID
+  repickedEmpty: number // Of those, how many have no songs of their own, so drop out of the playlists
   calls: number         // Spotify requests this run made
   budgetReached: boolean
   results: MatchResult[]
@@ -113,6 +114,7 @@ export async function matchPendingArtists(
     errors: 0,
     rateLimited: false,
     songsRepicked: 0,
+    repickedEmpty: 0,
     calls: 0,
     budgetReached: false,
     results: [],
@@ -198,6 +200,7 @@ async function repickSongs(result: MatchJobResult, mayContinue: () => boolean): 
         },
       })
       result.songsRepicked++
+      if (tracks.length === 0) result.repickedEmpty++
     } catch (err) {
       // The stored songs stay until a later run succeeds
       console.error(`Failed to re-pick songs for ${artist.name}:`, err)

@@ -48,7 +48,8 @@ export default defineEventHandler(async (event) => {
       const result = await matchPendingArtists(limit, maxCalls)
       const stats = await getMatchingStats()
 
-      if (result.processed > 0 || result.songsRepicked > 0) {
+      // Also when nothing got done, so a run stopped by errors or the quota is not silent
+      if (result.processed > 0 || result.songsRepicked > 0 || result.errors > 0 || result.rateLimited) {
         const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live'
         await notifyArtistMatchingResults({
           processed: result.processed,
@@ -58,6 +59,7 @@ export default defineEventHandler(async (event) => {
           errors: result.errors,
           rateLimited: result.rateLimited,
           songsRepicked: result.songsRepicked,
+          repickedEmpty: result.repickedEmpty,
           calls: result.calls,
           budgetReached: result.budgetReached,
           adminUrl: `${baseUrl}/admin/spotify`,
