@@ -11,6 +11,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
+import { SpotifyRateLimitError } from './types'
 import type { PopularTrack } from './types'
 import { sendSlackNotification } from '../notifications'
 import { playlistSyncChange } from '../../utils/cron-runs'
@@ -45,6 +46,7 @@ interface EventWithArtists {
       spotifyName: string | null
       spotifyMatchStatus: string
       spotifyPopularTracks: PopularTrack[] | null
+      spotifyTracksUpdatedAt: Date | null
     }
   }[]
 }
@@ -102,6 +104,7 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
               spotifyName: true,
               spotifyMatchStatus: true,
               spotifyPopularTracks: true,
+              spotifyTracksUpdatedAt: true,
             },
           },
         },
@@ -121,6 +124,7 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
 
   const includedArtists = new Set<string>()
   const includedEvents = new Set<string>()
+  let refused = false // Spotify's quota is used up, so stop asking for songs
 
   for (const event of events) {
     const daysUntil = Math.ceil(
@@ -138,8 +142,9 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
       // Get tracks (from cache or fetch)
       let tracks: PopularTrack[] = artist.spotifyPopularTracks as PopularTrack[] || []
 
-      // If no cached tracks, try to fetch them
-      if (tracks.length === 0 && artist.spotifyId) {
+      // Fetch for an artist never checked. One checked and found to have no
+      // songs of their own stays empty until the weekly refresh.
+      if (tracks.length === 0 && !artist.spotifyTracksUpdatedAt && !refused) {
         try {
           tracks = await spotifyService.getPopularTracks(artist.spotifyId, 4, artist.spotifyName || artist.name)
           // Cache them
@@ -148,9 +153,11 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
             data: {
               spotifyPopularTracks: tracks as unknown as Prisma.InputJsonValue, // Cast for Prisma JSON field
               spotifyTracksUpdatedAt: new Date(),
+              spotifyTracksById: true,
             },
           })
         } catch (err) {
+          refused = err instanceof SpotifyRateLimitError
           errors.push(`Failed to get tracks for ${artist.name}: ${err}`)
           continue
         }

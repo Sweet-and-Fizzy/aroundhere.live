@@ -20,6 +20,7 @@ const REVIEW_THRESHOLD = 0.5      // 0.5-0.9 = needs review, < 0.5 = no match
 
 // Rate limiting
 const DELAY_BETWEEN_ARTISTS_MS = 500  // Avoid hitting Spotify rate limits
+const REPICK_BATCH = 200
 
 export interface MatchResult {
   artistId: string
@@ -39,8 +40,17 @@ export interface MatchJobResult {
   noMatch: number
   errors: number
   rateLimited: boolean  // Stopped early; the remaining artists stay pending for the next run
+  songsRepicked: number // Approved artists whose songs were chosen again, by artist ID
+  repickedEmpty: number // Of those, how many have no songs of their own, so drop out of the playlists
+  calls: number         // Spotify requests this run made
+  budgetReached: boolean
   results: MatchResult[]
 }
+
+// Spotify does not publish our daily quota. About 850 requests in a day used it up on 2026-12-15.
+export const NIGHTLY_CALL_BUDGET = 200
+const REFRESH_CALL_BUDGET = 300
+const APPROVED: SpotifyMatchStatus[] = ['AUTO_MATCHED', 'VERIFIED']
 
 /**
  * Pending artists with a music event. Comedians, authors and others who only
@@ -59,22 +69,42 @@ function findPendingMusicians(take: number, event: Prisma.EventWhereInput, exclu
 }
 
 /**
- * Process a batch of pending artists
+ * Approved artists whose stored songs were chosen by name, so may belong to
+ * someone else with that name.
+ */
+function findSongsPickedByName(take: number, where: Prisma.ArtistWhereInput, excludeIds: string[] = []) {
+  return prisma.artist.findMany({
+    where: {
+      spotifyTracksById: false,
+      spotifyId: { not: null },
+      spotifyMatchStatus: { in: APPROVED },
+      id: { notIn: excludeIds },
+      ...where,
+    },
+    take,
+    // Longest since the last attempt first, so one that keeps failing does not hold up the rest
+    orderBy: { spotifyTracksUpdatedAt: { sort: 'asc', nulls: 'first' } },
+  })
+}
+
+/** Note a failed attempt at an artist's songs. The songs themselves are left as they were. */
+function noteFailedSongAttempt(artistId: string) {
+  return prisma.artist.update({ where: { id: artistId }, data: { spotifyTracksUpdatedAt: new Date() } })
+}
+
+/**
+ * The nightly job: match new artists playing soon, choose songs again for
+ * approved artists whose songs were picked by name, then work through the
+ * backlog of pending artists. Stops starting artists once `maxCalls` Spotify
+ * requests have been made.
  */
 export async function matchPendingArtists(
-  limit = 50
+  limit = 50,
+  maxCalls = NIGHTLY_CALL_BUDGET
 ): Promise<MatchJobResult> {
   if (!spotifyService.isConfigured()) {
     throw new Error('Spotify API not configured')
   }
-
-  // Artists with upcoming shows first, since they feed the playlists, then the oldest
-  const upcoming = await findPendingMusicians(limit, { startsAt: { gte: new Date() } })
-  const backlog =
-    upcoming.length < limit
-      ? await findPendingMusicians(limit - upcoming.length, {}, upcoming.map(a => a.id))
-      : []
-  const pendingArtists = [...upcoming, ...backlog]
 
   const result: MatchJobResult = {
     processed: 0,
@@ -83,43 +113,103 @@ export async function matchPendingArtists(
     noMatch: 0,
     errors: 0,
     rateLimited: false,
+    songsRepicked: 0,
+    repickedEmpty: 0,
+    calls: 0,
+    budgetReached: false,
     results: [],
   }
 
-  for (const artist of pendingArtists) {
-    const matchResult = await matchSingleArtist(artist.id, artist.name)
-    result.results.push(matchResult)
-    result.processed++
+  const callsAtStart = spotifyService.callCount
+  /** Whether another artist may be started. Call it only with an artist waiting, since it records a stop. */
+  const mayContinue = () => {
+    result.calls = spotifyService.callCount - callsAtStart
+    if (result.calls >= maxCalls) result.budgetReached = true
+    return !result.rateLimited && !result.budgetReached
+  }
+  const stopped = () => result.rateLimited || result.budgetReached
 
-    switch (matchResult.status) {
-      case 'AUTO_MATCHED':
-        result.autoMatched++
-        break
-      case 'NEEDS_REVIEW':
-        result.needsReview++
-        break
-      case 'NO_MATCH':
-        result.noMatch++
-        break
-    }
+  const match = async (pendingArtists: { id: string; name: string }[]) => {
+    for (const artist of pendingArtists) {
+      if (!mayContinue()) return
+      const matchResult = await matchSingleArtist(artist.id, artist.name)
+      result.results.push(matchResult)
+      result.processed++
 
-    if (matchResult.error) {
-      result.errors++
-    }
+      switch (matchResult.status) {
+        case 'AUTO_MATCHED':
+          result.autoMatched++
+          break
+        case 'NEEDS_REVIEW':
+          result.needsReview++
+          break
+        case 'NO_MATCH':
+          result.noMatch++
+          break
+      }
 
-    // Every further request would be refused too
-    if (matchResult.rateLimited) {
-      result.rateLimited = true
-      break
-    }
+      if (matchResult.error) {
+        result.errors++
+      }
 
-    // Rate limit
-    if (result.processed < pendingArtists.length) {
+      // Every further request would be refused too
+      if (matchResult.rateLimited) {
+        result.rateLimited = true
+      }
+
       await sleep(DELAY_BETWEEN_ARTISTS_MS)
     }
   }
 
+  // Artists with upcoming shows first, since they feed the playlists
+  const upcoming = await findPendingMusicians(limit, { startsAt: { gte: new Date() } })
+  await match(upcoming)
+
+  if (!stopped()) await repickSongs(result, mayContinue)
+
+  if (!stopped() && upcoming.length < limit) {
+    await match(await findPendingMusicians(limit - upcoming.length, {}, upcoming.map(a => a.id)))
+  }
+
+  result.calls = spotifyService.callCount - callsAtStart
   return result
+}
+
+/**
+ * Choose songs again, by artist ID, for approved artists: those in a playlist
+ * now, then the others playing soon. The match itself is not judged.
+ */
+async function repickSongs(result: MatchJobResult, mayContinue: () => boolean): Promise<void> {
+  const inPlaylists = await findSongsPickedByName(REPICK_BATCH, { spotifyPlaylistTracks: { some: {} } })
+  const playingSoon = await findSongsPickedByName(
+    REPICK_BATCH,
+    { eventArtists: { some: { event: { isMusic: true, isCancelled: false, startsAt: { gte: new Date() } } } } },
+    inPlaylists.map(a => a.id)
+  )
+
+  for (const artist of [...inPlaylists, ...playingSoon]) {
+    if (!mayContinue()) return
+    try {
+      const tracks = await spotifyService.getPopularTracks(artist.spotifyId!, 4, artist.spotifyName || artist.name)
+      await prisma.artist.update({
+        where: { id: artist.id },
+        data: {
+          spotifyPopularTracks: JSON.parse(JSON.stringify(tracks)),
+          spotifyTracksUpdatedAt: new Date(),
+          spotifyTracksById: true,
+        },
+      })
+      result.songsRepicked++
+      if (tracks.length === 0) result.repickedEmpty++
+    } catch (err) {
+      // The stored songs stay until a later run succeeds
+      console.error(`Failed to re-pick songs for ${artist.name}:`, err)
+      result.errors++
+      if (err instanceof SpotifyRateLimitError) result.rateLimited = true
+      else await noteFailedSongAttempt(artist.id)
+    }
+    await sleep(DELAY_BETWEEN_ARTISTS_MS)
+  }
 }
 
 /**
@@ -178,8 +268,10 @@ export async function matchSingleArtist(
         spotifyName: match.artist.name,
         spotifyMatchConfidence: match.confidence,
         spotifyMatchStatus: status,
-        spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : undefined,
+        // Without songs for this match, clear any left from an earlier one; the playlist sync fetches them
+        spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : [],
         spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
+        spotifyTracksById: !!popularTracks,
       },
     })
 
@@ -250,8 +342,10 @@ export async function manuallyMatchArtist(
         spotifyName: spotifyArtist.name,
         spotifyMatchConfidence: 1.0,  // Manual = 100% confidence
         spotifyMatchStatus: 'VERIFIED',
-        spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : undefined,
+        // Without songs for this match, clear any left from an earlier one; the playlist sync fetches them
+        spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : [],
         spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
+        spotifyTracksById: !!popularTracks,
       },
     })
 
@@ -337,32 +431,37 @@ export async function getMatchingStats(): Promise<{
 }
 
 /**
- * Refresh popular tracks for all matched artists
- * (Run monthly or so)
+ * Refresh songs for approved artists whose songs are old, missing, or were
+ * chosen by name (run weekly)
  */
 export async function refreshPopularTracks(
   olderThanDays = 30,
-  limit = 100
-): Promise<{ updated: number; errors: number }> {
+  limit = 100,
+  maxCalls = REFRESH_CALL_BUDGET
+): Promise<{ updated: number; errors: number; rateLimited: boolean }> {
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - olderThanDays)
 
   const artists = await prisma.artist.findMany({
     where: {
       spotifyId: { not: null },
-      spotifyMatchStatus: { in: ['AUTO_MATCHED', 'VERIFIED'] },
+      spotifyMatchStatus: { in: APPROVED },
       OR: [
+        { spotifyTracksById: false },
         { spotifyTracksUpdatedAt: null },
         { spotifyTracksUpdatedAt: { lt: cutoff } },
       ],
     },
     take: limit,
+    orderBy: [{ spotifyTracksById: 'asc' }, { spotifyTracksUpdatedAt: { sort: 'asc', nulls: 'first' } }],
   })
 
   let updated = 0
   let errors = 0
+  const callsAtStart = spotifyService.callCount
 
   for (const artist of artists) {
+    if (spotifyService.callCount - callsAtStart >= maxCalls) break
     try {
       const tracks = await spotifyService.getPopularTracks(artist.spotifyId!, 4, artist.spotifyName || artist.name)
 
@@ -371,6 +470,7 @@ export async function refreshPopularTracks(
         data: {
           spotifyPopularTracks: JSON.parse(JSON.stringify(tracks)),
           spotifyTracksUpdatedAt: new Date(),
+          spotifyTracksById: true,
         },
       })
 
@@ -378,12 +478,15 @@ export async function refreshPopularTracks(
     } catch (err) {
       console.error(`Failed to refresh tracks for ${artist.name}:`, err)
       errors++
+      // Every further request would be refused too
+      if (err instanceof SpotifyRateLimitError) return { updated, errors, rateLimited: true }
+      await noteFailedSongAttempt(artist.id)
     }
 
     await sleep(DELAY_BETWEEN_ARTISTS_MS)
   }
 
-  return { updated, errors }
+  return { updated, errors, rateLimited: false }
 }
 
 function sleep(ms: number): Promise<void> {

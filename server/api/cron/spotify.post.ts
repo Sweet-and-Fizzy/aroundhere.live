@@ -7,6 +7,7 @@
  * Query params:
  *   task: 'match' | 'sync' | 'refresh' | 'all'
  *   limit: artists to match, default 50, up to 500 (raise it to work through a backlog)
+ *   maxCalls: Spotify requests the match task may make, default 200, up to 2000
  *
  * Recommended crontab (run after daily scraper run):
  *   Match new artists daily at 5am: 0 5 * * * curl -sX POST "http://localhost:3000/api/cron/spotify?task=match&token=$CRON_SECRET"
@@ -16,7 +17,7 @@
 
 import { getQuery } from 'h3'
 import { verifyCronAuth } from '../../utils/cron-auth'
-import { matchPendingArtists, getMatchingStats, refreshPopularTracks } from '../../services/spotify/artist-matcher'
+import { matchPendingArtists, getMatchingStats, refreshPopularTracks, NIGHTLY_CALL_BUDGET } from '../../services/spotify/artist-matcher'
 import { syncAllPlaylists } from '../../services/spotify/playlist-sync'
 import { notifyArtistMatchingResults } from '../../services/notifications'
 
@@ -35,6 +36,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const task = query.task as string || 'all'
   const limit = Math.min(500, Math.max(1, Number(query.limit) || 50))
+  const maxCalls = Math.min(2000, Math.max(1, Number(query.maxCalls) || NIGHTLY_CALL_BUDGET))
 
   const results: TaskResult[] = []
 
@@ -43,10 +45,11 @@ export default defineEventHandler(async (event) => {
     const start = Date.now()
     try {
       console.log('[Cron] Starting artist matching...')
-      const result = await matchPendingArtists(limit)
+      const result = await matchPendingArtists(limit, maxCalls)
       const stats = await getMatchingStats()
 
-      if (result.processed > 0) {
+      // Also when nothing got done, so a run stopped by errors or the quota is not silent
+      if (result.processed > 0 || result.songsRepicked > 0 || result.errors > 0 || result.rateLimited) {
         const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live'
         await notifyArtistMatchingResults({
           processed: result.processed,
@@ -55,6 +58,10 @@ export default defineEventHandler(async (event) => {
           noMatch: result.noMatch,
           errors: result.errors,
           rateLimited: result.rateLimited,
+          songsRepicked: result.songsRepicked,
+          repickedEmpty: result.repickedEmpty,
+          calls: result.calls,
+          budgetReached: result.budgetReached,
           adminUrl: `${baseUrl}/admin/spotify`,
         })
       }
