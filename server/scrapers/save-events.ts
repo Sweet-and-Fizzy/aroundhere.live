@@ -14,6 +14,7 @@ import {
   normalizeForComparison,
 } from '../utils/html'
 import { cleanScrapedDescription } from './utils/sanitize'
+import { isClosureNotice, titleWithoutStatus } from './utils/closure-notice'
 import { notifyScraperAnomaly } from '../services/notifications'
 import { similarityScore } from './dedup'
 
@@ -323,6 +324,59 @@ function isValidEventDate(startsAt: Date): { valid: boolean; reason?: string; co
   return { valid: false, reason: 'past event' }
 }
 
+/** Whether a scraped title is a notice, as scraped or as it would be saved. */
+function isNotice(scrapedTitle: string): boolean {
+  const shown = decodeHtmlEntities(scrapedTitle)
+  return isClosureNotice(shown) || isClosureNotice(cleanEventTitle(shown))
+}
+
+/**
+ * A listing turned into a notice ("Trivia Night" is now "Trivia Night CANCELLED"):
+ * take the saved event down and give it the notice's title and ID. A saved event
+ * whose title is already a notice is left alone, so a moderator who restores one
+ * is not overruled by the next scrape. Returns whether an event was taken down.
+ */
+async function takeDownForNotice(
+  prisma: PrismaClient,
+  notice: ScrapedEvent,
+  sourceEventId: string,
+  venueId: string,
+  sourceId: string
+): Promise<boolean> {
+  // Title cleaning drops a leading "(CANCELED)". Keep it, so the saved title says why the event is down.
+  const shown = decodeHtmlEntities(notice.title).trim()
+  const cleaned = cleanEventTitle(shown)
+  const title = isClosureNotice(cleaned) ? cleaned : shown
+  let saved = await prisma.event.findFirst({
+    where: { sourceId, venueId, sourceEventId },
+    select: { id: true, title: true, isCancelled: true },
+  })
+
+  // A scraper without its own IDs keys events by title, so the notice has a new
+  // ID. Find the event it is about on the same day.
+  const about = titleWithoutStatus(notice.title)
+  if (!saved && about) {
+    const { startOfDay, endOfDay } = localDay(notice.startsAt)
+    const sameDay = await prisma.event.findMany({
+      where: { sourceId, venueId, isCancelled: false, startsAt: { gte: startOfDay, lte: endOfDay } },
+      select: { id: true, title: true, isCancelled: true, startsAt: true },
+    })
+    // Closest start time first, so the notice for the 7pm showing does not take down the matinee
+    const distance = (e: { startsAt: Date }) => Math.abs(e.startsAt.getTime() - notice.startsAt.getTime())
+    saved = sameDay
+      .filter(e => similarityScore(cleanEventTitle(e.title), about) >= 0.8)
+      .sort((a, b) => distance(a) - distance(b))[0] ?? null
+  }
+
+  // A live event whose saved title is already a notice was restored by a moderator
+  if (!saved || saved.isCancelled || isClosureNotice(saved.title)) return false
+  await prisma.event.update({
+    where: { id: saved.id },
+    data: { isCancelled: true, title, sourceEventId, updatedAt: new Date() },
+  })
+  return true
+}
+
 /**
  * Mark events as canceled if they're no longer listed by their source.
  * Only affects future events from this specific source. Events whose own page
@@ -395,6 +449,8 @@ export async function saveScrapedEvents(
   skipped: number
   updated: number
   filtered: number
+  /** Listings that say the venue is closed or an event is off. Never saved as events. */
+  notices: number
   canceled: number
   accepted: number
   scrapedStarts: ReadonlyMap<string, Date>
@@ -403,6 +459,7 @@ export async function saveScrapedEvents(
   let skipped = 0
   let updated = 0
   let filtered = 0
+  let notices = 0
   let errored = 0
 
   // Track sourceEventIds for cancellation detection
@@ -433,6 +490,16 @@ export async function saveScrapedEvents(
       // by allowing exact ID matching which is more reliable.
       const sourceEventId =
         eventWithCorrectedDate.sourceEventId || generateCompositeKey(venue.id, eventWithCorrectedDate)
+
+      // "CLOSED FOR CHRISTMAS DAY" and "Trivia Night CANCELLED" are notices, not events.
+      // The listing is still on the calendar, so it counts as scraped.
+      if (isNotice(event.title)) {
+        const tookDown = await takeDownForNotice(prisma, eventWithCorrectedDate, sourceEventId, venue.id, source.id)
+        console.log(`[SaveEvent] "${event.title}" is a closure notice${tookDown ? ', took its event down' : ''}`)
+        scrapedSourceEventIds.push(sourceEventId)
+        notices++
+        continue
+      }
 
       // Track the sourceEventId for cancellation detection
       scrapedSourceEventIds.push(sourceEventId)
@@ -482,8 +549,9 @@ export async function saveScrapedEvents(
     console.log(`[SaveEvent] Skipping cancellation check - only ${scrapedSourceEventIds.length} events scraped (below threshold)`)
   }
 
-  console.log(`[SaveEvent] Summary: saved=${saved}, updated=${updated}, skipped=${skipped}, filtered=${filtered}, canceled=${canceled}`)
-  return { saved, skipped, updated, filtered, canceled, accepted: saved + updated + skipped - errored, scrapedStarts }
+  console.log(`[SaveEvent] Summary: saved=${saved}, updated=${updated}, skipped=${skipped}, filtered=${filtered}, notices=${notices}, canceled=${canceled}`)
+  // A notice is the scraper reading the calendar correctly, so it counts as accepted
+  return { saved, skipped, updated, filtered, notices, canceled, accepted: saved + updated + skipped - errored + notices, scrapedStarts }
 }
 
 /**
