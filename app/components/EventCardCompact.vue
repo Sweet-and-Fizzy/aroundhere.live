@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { compactTimeLabel } from '~/lib/compactTime'
 
 const props = defineProps<{
   event: Event
@@ -87,11 +88,12 @@ const genreBadgeClass = computed(() => {
 // Get timezone from event's venue region, fallback to default
 const eventTimezone = computed(() => props.event.venue?.region?.timezone || 'America/New_York')
 
-const formattedTime = computed(() => {
-  // Don't show timezone in compact view to save space
-  if (props.event.startTimeUnknown) return 'Time not confirmed'
-  return formatTime(props.event.startsAt, eventTimezone.value, { includeTimezone: 'never' })
-})
+// Don't show timezone in compact view to save space
+const time = computed(() =>
+  compactTimeLabel(props.event, () =>
+    formatTime(props.event.startsAt, eventTimezone.value, { includeTimezone: 'never' })
+  )
+)
 
 // Get first genre for display
 const primaryGenre = computed(() => {
@@ -132,11 +134,10 @@ const eventTypeLabel = computed(() => {
   <tr class="group hover:bg-gray-50 transition-colors border-b border-gray-200 last:border-0">
     <!-- Time Column -->
     <td class="py-1 px-2 sm:px-3 text-xs sm:text-sm text-gray-900 whitespace-nowrap">
-      <span v-if="formattedTime">{{ formattedTime }}</span>
       <span
-        v-else
-        class="text-gray-500"
-      >TBA</span>
+        :class="{ 'text-gray-500': time.text === 'TBA' }"
+        :title="time.hint"
+      >{{ time.text }}</span>
     </td>
 
     <!-- Title with badges -->
