@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { SpotifyRateLimitError } from '../types'
+import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from '../types'
 
 interface Artist {
   id: string
@@ -150,6 +150,21 @@ describe('matching pending artists on Spotify', () => {
     })
   })
 
+  it('saves a new match with the songs found so far when the releases lookup is refused', async () => {
+    artists = [artist('Katie Porter', true, true)]
+    matchArtist.mockImplementation(sameName)
+    getPopularTracks.mockRejectedValue(new SpotifyReleasesUnavailableError([{ trackId: 't', name: 'Timebending', uri: 'own-song', durationMs: 1 }]))
+    const result = await matchPendingArtists(10)
+    expect(result).toMatchObject({ autoMatched: 1, songsWaiting: 1, errors: 0, rateLimited: false })
+    // Not marked complete, so the nightly re-pick fills the rest in
+    expect(update.mock.calls[0]![0].data).toMatchObject({
+      spotifyMatchStatus: 'AUTO_MATCHED',
+      spotifyPopularTracks: [{ uri: 'own-song' }],
+      spotifyTracksById: false,
+      spotifyTracksUpdatedAt: null,
+    })
+  })
+
   it('sends a tribute act to review even when the name is the same', async () => {
     artists = [artist('Crush', true)]
     matchArtist.mockImplementation(sameName)
@@ -213,6 +228,36 @@ describe('re-picking songs that were chosen by name', () => {
     expect(order).toEqual(['match New And Playing Friday', 'songs In Playlist', 'match Backlog'])
   })
 
+  it('carries on past artists whose songs need the refused releases lookup', async () => {
+    matched = [approved('Needs Releases', true), approved('Search Is Enough', true)]
+    getPopularTracks
+      .mockRejectedValueOnce(new SpotifyReleasesUnavailableError([]))
+      .mockImplementationOnce(async () => [{ uri: 'own-song' }])
+    const result = await matchPendingArtists(10)
+    expect(result).toMatchObject({ songsRepicked: 1, songsWaiting: 1, errors: 0, rateLimited: false })
+  })
+
+  it('dates the attempt for a waiting artist without touching its songs, so it goes to the back of the queue', async () => {
+    matched = [approved('Needs Releases', true)]
+    getPopularTracks.mockRejectedValueOnce(new SpotifyReleasesUnavailableError([]))
+    await matchPendingArtists(10)
+    expect(update).toHaveBeenCalledTimes(1)
+    const { data } = update.mock.calls[0]![0]
+    expect(data.spotifyTracksUpdatedAt).toBeInstanceOf(Date)
+    expect(data).not.toHaveProperty('spotifyPopularTracks')
+    expect(data).not.toHaveProperty('spotifyTracksById')
+  })
+
+  it('keeps the songs found so far, and leaves the artist queued for the rest', async () => {
+    matched = [approved('Half Found', true)]
+    getPopularTracks.mockRejectedValueOnce(new SpotifyReleasesUnavailableError([{ trackId: 't', name: 'One', uri: 'own-song', durationMs: 1 }]))
+    const result = await matchPendingArtists(10)
+    expect(result).toMatchObject({ songsRepicked: 0, songsWaiting: 1 })
+    const { data } = update.mock.calls[0]![0]
+    expect(data).toMatchObject({ spotifyPopularTracks: [{ uri: 'own-song' }], spotifyTracksById: false })
+    expect(data.spotifyTracksUpdatedAt).toBeInstanceOf(Date)
+  })
+
   it('leaves the stored songs alone when Spotify fails, and carries on', async () => {
     matched = [approved('Fails', true), approved('Works', true)]
     getPopularTracks.mockRejectedValueOnce(new Error('timeout'))
@@ -265,6 +310,19 @@ describe('the weekly song refresh', () => {
     vi.clearAllMocks()
     getPopularTracks.mockImplementation(async () => [{ uri: 'own-song' }])
     matched = [approved('One', true), approved('Two', true), approved('Three', true)]
+  })
+
+  it('skips artists whose songs need the refused releases lookup, and carries on', async () => {
+    getPopularTracks
+      .mockRejectedValueOnce(new SpotifyReleasesUnavailableError([{ trackId: 't', name: 'One', uri: 'own-song', durationMs: 1 }]))
+      .mockImplementation(async () => [{ uri: 'own-song' }])
+    const result = await refreshPopularTracks(30, 10)
+    expect(result).toMatchObject({ updated: 2, waiting: 1, errors: 0, rateLimited: false })
+    // A full set of songs is not replaced by a partial one; the attempt is dated so the artist goes to the back
+    const first = update.mock.calls[0]![0]
+    expect(first.where.id).toBe('One')
+    expect(first.data).not.toHaveProperty('spotifyPopularTracks')
+    expect(first.data.spotifyTracksUpdatedAt).toBeInstanceOf(Date)
   })
 
   it('stops at a rate limit', async () => {

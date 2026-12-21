@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { SpotifyRateLimitError } from '../types'
+import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from '../types'
 
 const show = (id: string, isCancelled: boolean) => ({
   id,
@@ -19,6 +19,7 @@ const show = (id: string, isCancelled: boolean) => ({
 })
 let shows = [show('on', false), show('off', true)]
 const replacePlaylistTracks = vi.fn()
+const artistUpdate = vi.fn<(args: unknown) => Promise<unknown>>(async () => ({}))
 const getPopularTracks = vi.fn(async () => [{ uri: 'fetched' }])
 const withSongs = (id: string, spotifyPopularTracks: unknown[], spotifyTracksUpdatedAt: Date | null) => {
   const s = show(id, false)
@@ -37,7 +38,7 @@ vi.mock('../../../utils/prisma', () => ({
         shows.filter(s => where.isCancelled === undefined || s.isCancelled === where.isCancelled),
     },
     spotifyPlaylistTrack: { findMany: async () => [], createMany: async () => ({}) },
-    artist: { update: async () => ({}) },
+    artist: { update: (args: unknown) => artistUpdate(args) },
   },
 }))
 vi.mock('../index', () => ({
@@ -66,6 +67,26 @@ describe('syncing a playlist', () => {
     getPopularTracks.mockRejectedValue(new SpotifyRateLimitError('quota'))
     await syncPlaylist('p')
     expect(getPopularTracks).toHaveBeenCalledTimes(1)
+    getPopularTracks.mockImplementation(async () => [{ uri: 'fetched' }])
+  })
+
+  it('keeps fetching for other artists when only the releases lookup is refused', async () => {
+    shows = [withSongs('first', [], null), withSongs('second', [], null)]
+    getPopularTracks.mockClear()
+    replacePlaylistTracks.mockClear()
+    getPopularTracks
+      .mockRejectedValueOnce(new SpotifyReleasesUnavailableError([{ trackId: 't', name: 'One', uri: 'partial', durationMs: 1 }]))
+      .mockImplementationOnce(async () => [{ uri: 'fetched' }])
+    artistUpdate.mockClear()
+    await syncPlaylist('p')
+    expect(getPopularTracks).toHaveBeenCalledTimes(2)
+    // Saved as incomplete, so the nightly re-pick fills in the rest
+    expect(artistUpdate.mock.calls[0]![0]).toMatchObject({
+      where: { id: 'artist-first' },
+      data: { spotifyPopularTracks: [{ uri: 'partial' }], spotifyTracksById: false },
+    })
+    // The songs found so far go in the playlist
+    expect(replacePlaylistTracks).toHaveBeenCalledWith('p', ['partial', 'fetched'])
     getPopularTracks.mockImplementation(async () => [{ uri: 'fetched' }])
   })
 

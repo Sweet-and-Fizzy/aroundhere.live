@@ -3,7 +3,7 @@
  * Supports multiple channels: email, webhook, console (for now)
  */
 
-import { spotifyMatchSummary } from '../../utils/spotify-match-summary'
+import { spotifyRunIsNews, spotifyMatchSummary } from '../../utils/spotify-match-summary'
 import type { SpotifyMatchRun } from '../../utils/spotify-match-summary'
 
 // Slack Block Kit types for message formatting
@@ -327,10 +327,9 @@ export async function notifyNewReviews(params: {
  * Notify about artist matching results (when there are artists needing review)
  */
 export async function notifyArtistMatchingResults(params: SpotifyMatchRun & { adminUrl?: string }): Promise<void> {
-  const { needsReview, errors, songsRepicked = 0, adminUrl } = params
+  const { needsReview, errors, adminUrl } = params
 
-  // Only notify if there is something to review, an error, or songs were chosen again
-  if (needsReview === 0 && errors === 0 && songsRepicked === 0) {
+  if (!spotifyRunIsNews(params)) {
     console.log('[Notifications] No artists need review, skipping Slack notification')
     return
   }
