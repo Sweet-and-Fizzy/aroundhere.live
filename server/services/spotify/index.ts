@@ -12,7 +12,7 @@
 import { Buffer } from 'node:buffer'
 import { prisma } from '../../utils/prisma'
 import { nameConfidence } from './name-confidence'
-import { SpotifyRateLimitError } from './types'
+import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
 import type {
   SpotifyArtist,
   SpotifyTrack,
@@ -49,6 +49,7 @@ class SpotifyService {
   private clientCredentialsToken: string | null = null
   private clientCredentialsExpiry: Date | null = null
   private calls = 0
+  private releasesRefusedUntil = 0
 
   constructor() {
     this.clientId = process.env.SPOTIFY_CLIENT_ID || null
@@ -416,17 +417,35 @@ class SpotifyService {
     pick(found.tracks?.items || [])
     if (picked.length >= count) return picked
 
+    // The releases lookup has its own allowance. Once refused, leave it alone until Spotify says to come back.
+    if (Date.now() < this.releasesRefusedUntil) throw new SpotifyReleasesUnavailableError(picked)
+
     const albumList = await this.catalogue(`/artists/${artistId}/albums?include_groups=album,single&limit=10`)
+    if (albumList.status === 429) throw this.releasesRefused(albumList, picked)
     if (!albumList.ok) throw await requestError(albumList, 'Failed to list releases')
     const albumIds = ((await albumList.json()) as { items?: { id: string }[] }).items?.map(a => a.id) || []
     if (albumIds.length === 0) return picked
 
     const albums = await this.catalogue(`/albums?ids=${albumIds.join(',')}`)
+    if (albums.status === 429) throw this.releasesRefused(albums, picked)
     if (!albums.ok) throw await requestError(albums, 'Failed to get releases')
     const releases = (await albums.json()) as { albums?: ({ tracks?: { items: SpotifyTrackSummary[] } } | null)[] }
     for (const album of releases.albums || []) pick(album?.tracks?.items || [])
 
     return picked
+  }
+
+  /**
+   * Note how long Spotify asked us to stay away from the releases lookup: an
+   * hour if it did not say, and never more than twelve. A refusal at 5:01 with a
+   * day's wait would otherwise still be in force when the next night's job starts.
+   */
+  private releasesRefused(response: Response, picked: PopularTrack[]): SpotifyReleasesUnavailableError {
+    const asked = Number(response.headers.get('retry-after'))
+    const seconds = Math.min(asked > 0 ? asked : 3600, 12 * 3600)
+    this.releasesRefusedUntil = Date.now() + seconds * 1000
+    console.warn(`[Spotify] Releases lookup refused until ${new Date(this.releasesRefusedUntil).toISOString()}`)
+    return new SpotifyReleasesUnavailableError(picked)
   }
 
   // ============================================

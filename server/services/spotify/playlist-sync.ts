@@ -11,7 +11,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
-import { SpotifyRateLimitError } from './types'
+import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
 import type { PopularTrack } from './types'
 import { sendSlackNotification } from '../notifications'
 import { playlistSyncChange } from '../../utils/cron-runs'
@@ -157,9 +157,20 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
             },
           })
         } catch (err) {
-          refused = err instanceof SpotifyRateLimitError
-          errors.push(`Failed to get tracks for ${artist.name}: ${err}`)
-          continue
+          if (err instanceof SpotifyReleasesUnavailableError) {
+            // Only the releases lookup is refused. Use the songs found so far; the nightly re-pick completes them.
+            tracks = err.partial
+            if (tracks.length > 0) {
+              await prisma.artist.update({
+                where: { id: artist.id },
+                data: { spotifyPopularTracks: tracks as unknown as Prisma.InputJsonValue, spotifyTracksById: false },
+              })
+            }
+          } else {
+            refused = err instanceof SpotifyRateLimitError
+            errors.push(`Failed to get tracks for ${artist.name}: ${err}`)
+            continue
+          }
         }
       }
 

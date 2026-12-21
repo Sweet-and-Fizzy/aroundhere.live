@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
 vi.mock('../../../utils/prisma', () => ({ prisma: {} }))
 vi.stubEnv('SPOTIFY_CLIENT_ID', 'id')
 vi.stubEnv('SPOTIFY_CLIENT_SECRET', 'secret')
 const { spotifyService } = await import('../index')
+const { SpotifyReleasesUnavailableError } = await import('../types')
 
 const KATIE = 'katie-clarinet'
 const NARRATOR = 'katie-narrator'
@@ -76,6 +77,95 @@ describe('picking an artist’s songs', () => {
   it('gives no songs to an artist with none of their own', async () => {
     spotifyHas({ search: [track('Chapter 104', NARRATOR)] })
     expect(await spotifyService.getPopularTracks(KATIE, 4, 'Katie Porter')).toEqual([])
+  })
+
+  describe('when Spotify refuses the releases lookup', () => {
+    /** Track search works; the artist's releases are refused for `retryAfter` seconds */
+    function releasesRefused(search: ReturnType<typeof track>[], retryAfter: string | null = '3600') {
+      const requests: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+        const url = decodeURIComponent(input)
+        if (url.includes('/api/token')) return Response.json({ access_token: 't', expires_in: 3600 })
+        requests.push(url)
+        if (url.includes('/search?')) return Response.json({ tracks: { items: search } })
+        return new Response('{"error":{"status":429,"reason":"QUOTA_EXCEEDED"}}', {
+          status: 429,
+          headers: retryAfter ? { 'Retry-After': retryAfter } : {},
+        })
+      }))
+      return requests
+    }
+    const attempt = () => spotifyService.getPopularTracks(KATIE, 4, 'Katie Porter').then(() => null, (e: unknown) => e)
+
+    // The service remembers a refusal. Each test runs on its own day, all in the
+    // past, so no refusal reaches the next test or the ones outside this block.
+    let day = Date.now() - 30 * 86_400_000
+    beforeEach(() => {
+      day += 2 * 86_400_000
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(day)
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it('says the songs are incomplete and hands back the ones it found', async () => {
+      releasesRefused([track('Timebending', KATIE), track('Chapter 104', NARRATOR)])
+      const error = await attempt()
+      expect(error).toBeInstanceOf(SpotifyReleasesUnavailableError)
+      expect((error as InstanceType<typeof SpotifyReleasesUnavailableError>).partial.map(t => t.name)).toEqual(['Timebending'])
+    })
+
+    it('does not ask for releases again until the refusal has passed', async () => {
+      const requests = releasesRefused([track('Timebending', KATIE)], '3600')
+      await attempt()
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(1)
+
+      vi.setSystemTime(Date.now() + 30 * 60_000)
+      expect(await attempt()).toBeInstanceOf(SpotifyReleasesUnavailableError)
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(1)
+
+      vi.setSystemTime(Date.now() + 31 * 60_000)
+      await attempt()
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(2)
+    })
+
+    it('still answers from the search alone when that finds enough', async () => {
+      releasesRefused([track('Timebending', KATIE)])
+      await attempt()
+      releasesRefused(['A', 'B', 'C', 'D'].map(name => track(name, KATIE)))
+      expect(await spotifyService.getPopularTracks(KATIE, 4, 'Katie Porter')).toHaveLength(4)
+    })
+
+    it('checks again after twelve hours however long Spotify says, so a day-long wait cannot swallow the next night', async () => {
+      const requests = releasesRefused([track('Timebending', KATIE)], String(24 * 3600 + 120))
+      await attempt()
+      vi.setSystemTime(Date.now() + 11 * 3_600_000)
+      await attempt()
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(1)
+      vi.setSystemTime(Date.now() + 2 * 3_600_000)
+      await attempt()
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(2)
+    })
+
+    it('treats a refusal of the second releases request the same way', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+        const url = decodeURIComponent(input)
+        if (url.includes('/api/token')) return Response.json({ access_token: 't', expires_in: 3600 })
+        if (url.includes('/search?')) return Response.json({ tracks: { items: [track('Timebending', KATIE)] } })
+        if (url.includes(`/artists/${KATIE}/albums`)) return Response.json({ items: [{ id: 'a1' }] })
+        return new Response('refused', { status: 429, headers: { 'Retry-After': '600' } })
+      }))
+      const error = await attempt()
+      expect(error).toBeInstanceOf(SpotifyReleasesUnavailableError)
+      expect((error as InstanceType<typeof SpotifyReleasesUnavailableError>).partial).toHaveLength(1)
+    })
+
+    it('waits an hour when Spotify does not say how long', async () => {
+      const requests = releasesRefused([track('Timebending', KATIE)], null)
+      await attempt()
+      vi.setSystemTime(Date.now() + 59 * 60_000)
+      await attempt()
+      expect(requests.filter(r => r.includes('/albums'))).toHaveLength(1)
+    })
   })
 
   it('counts each request it makes', async () => {

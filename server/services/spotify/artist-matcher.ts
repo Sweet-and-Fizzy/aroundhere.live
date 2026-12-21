@@ -11,7 +11,7 @@
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
 import { looksLikeTribute } from './tribute'
-import { SpotifyRateLimitError } from './types'
+import { SpotifyRateLimitError, SpotifyReleasesUnavailableError, type PopularTrack } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
 
 // Confidence thresholds
@@ -31,6 +31,7 @@ export interface MatchResult {
   confidence?: number
   error?: string
   rateLimited?: boolean
+  songsWaiting?: boolean // Matched, but the songs need the releases lookup Spotify is refusing
 }
 
 export interface MatchJobResult {
@@ -42,6 +43,7 @@ export interface MatchJobResult {
   rateLimited: boolean  // Stopped early; the remaining artists stay pending for the next run
   songsRepicked: number // Approved artists whose songs were chosen again, by artist ID
   repickedEmpty: number // Of those, how many have no songs of their own, so drop out of the playlists
+  songsWaiting: number  // Artists whose songs need the releases lookup, which Spotify is refusing for now
   calls: number         // Spotify requests this run made
   budgetReached: boolean
   results: MatchResult[]
@@ -115,6 +117,7 @@ export async function matchPendingArtists(
     rateLimited: false,
     songsRepicked: 0,
     repickedEmpty: 0,
+    songsWaiting: 0,
     calls: 0,
     budgetReached: false,
     results: [],
@@ -151,6 +154,7 @@ export async function matchPendingArtists(
       if (matchResult.error) {
         result.errors++
       }
+      if (matchResult.songsWaiting) result.songsWaiting++
 
       // Every further request would be refused too
       if (matchResult.rateLimited) {
@@ -202,6 +206,22 @@ async function repickSongs(result: MatchJobResult, mayContinue: () => boolean): 
       result.songsRepicked++
       if (tracks.length === 0) result.repickedEmpty++
     } catch (err) {
+      if (err instanceof SpotifyReleasesUnavailableError) {
+        // Keep the songs found so far. The artist stays queued for the rest, and the attempt is
+        // dated so it goes to the back and the artists behind it get their turn.
+        result.songsWaiting++
+        await prisma.artist.update({
+          where: { id: artist.id },
+          data: {
+            spotifyTracksUpdatedAt: new Date(),
+            ...(err.partial.length > 0
+              ? { spotifyPopularTracks: JSON.parse(JSON.stringify(err.partial)), spotifyTracksById: false }
+              : {}),
+          },
+        })
+        await sleep(DELAY_BETWEEN_ARTISTS_MS)
+        continue
+      }
       // The stored songs stay until a later run succeeds
       console.error(`Failed to re-pick songs for ${artist.name}:`, err)
       result.errors++
@@ -251,12 +271,17 @@ export async function matchSingleArtist(
 
     // For auto-matched or needs-review, fetch popular tracks
     let popularTracks = null
+    let partialTracks: PopularTrack[] = []
+    let songsWaiting = false
     if (status === 'AUTO_MATCHED' || status === 'NEEDS_REVIEW') {
       try {
         popularTracks = await spotifyService.getPopularTracks(match.artist.id, 4, match.artist.name)
       } catch (err) {
         if (err instanceof SpotifyRateLimitError) throw err
-        console.warn(`Failed to get tracks for ${artistName}:`, err)
+        if (err instanceof SpotifyReleasesUnavailableError) {
+          partialTracks = err.partial
+          songsWaiting = true
+        } else console.warn(`Failed to get tracks for ${artistName}:`, err)
       }
     }
 
@@ -268,8 +293,9 @@ export async function matchSingleArtist(
         spotifyName: match.artist.name,
         spotifyMatchConfidence: match.confidence,
         spotifyMatchStatus: status,
-        // Without songs for this match, clear any left from an earlier one; the playlist sync fetches them
-        spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : [],
+        // Without the full set of songs for this match, clear any left from an earlier one and
+        // keep what was found. Not marked complete, so the sync or the nightly re-pick finishes it.
+        spotifyPopularTracks: JSON.parse(JSON.stringify(popularTracks ?? partialTracks)),
         spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
         spotifyTracksById: !!popularTracks,
       },
@@ -282,6 +308,7 @@ export async function matchSingleArtist(
       spotifyId: match.artist.id,
       spotifyName: match.artist.name,
       confidence: match.confidence,
+      songsWaiting,
     }
   } catch (err) {
     console.error(`Error matching artist ${artistName}:`, err)
@@ -438,7 +465,7 @@ export async function refreshPopularTracks(
   olderThanDays = 30,
   limit = 100,
   maxCalls = REFRESH_CALL_BUDGET
-): Promise<{ updated: number; errors: number; rateLimited: boolean }> {
+): Promise<{ updated: number; waiting: number; errors: number; rateLimited: boolean }> {
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - olderThanDays)
 
@@ -457,6 +484,7 @@ export async function refreshPopularTracks(
   })
 
   let updated = 0
+  let waiting = 0
   let errors = 0
   const callsAtStart = spotifyService.callCount
 
@@ -476,17 +504,25 @@ export async function refreshPopularTracks(
 
       updated++
     } catch (err) {
+      if (err instanceof SpotifyReleasesUnavailableError) {
+        // Only the releases lookup is refused. Keep this artist's songs as they are, and date the
+        // attempt so the same artists are not first in line every week.
+        waiting++
+        await noteFailedSongAttempt(artist.id)
+        await sleep(DELAY_BETWEEN_ARTISTS_MS)
+        continue
+      }
       console.error(`Failed to refresh tracks for ${artist.name}:`, err)
       errors++
       // Every further request would be refused too
-      if (err instanceof SpotifyRateLimitError) return { updated, errors, rateLimited: true }
+      if (err instanceof SpotifyRateLimitError) return { updated, waiting, errors, rateLimited: true }
       await noteFailedSongAttempt(artist.id)
     }
 
     await sleep(DELAY_BETWEEN_ARTISTS_MS)
   }
 
-  return { updated, errors, rateLimited: false }
+  return { updated, waiting, errors, rateLimited: false }
 }
 
 function sleep(ms: number): Promise<void> {

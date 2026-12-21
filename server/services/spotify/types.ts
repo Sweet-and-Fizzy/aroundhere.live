@@ -97,3 +97,14 @@ export interface PopularTrack {
 
 /** Spotify refused the request because of a rate limit or used-up quota */
 export class SpotifyRateLimitError extends Error {}
+
+/**
+ * Spotify is refusing the releases lookup, which has its own small daily
+ * allowance, so an artist's songs could not be filled out. Search and other
+ * requests still work. `partial` holds the songs found before the refusal.
+ */
+export class SpotifyReleasesUnavailableError extends Error {
+  constructor(public readonly partial: PopularTrack[]) {
+    super('Spotify is refusing release lookups for now')
+  }
+}
