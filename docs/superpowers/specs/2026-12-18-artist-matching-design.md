@@ -392,6 +392,22 @@ after the dry run.
 - Slack summary after each run adds: accepted by AI, rejected by AI, sent to
   review, confirmed by MusicBrainz, re-checked.
 
+## Changes made while building the AI check (2026-12-22)
+
+These replace what the sections above say where they differ.
+
+Release evidence comes from catalogue search under each candidate's own name. The per-artist releases lookup allows only about 100 calls a day and the song picker needs it, so it fills in only candidates search found fewer than three releases for, at most 20 times a run.
+
+A candidate judged without that fill-in is marked as having incomplete evidence. An AI "none" reached on incomplete evidence does not remove anything: an automatic match stays in the playlists and is flagged, an artist in review keeps its candidate, and a new artist goes to review. In each case the artist is left unchecked so that it is judged again later. For a new artist or one in review the rule applies when any candidate weighed was incomplete; for an automatic match, only when the matched artist was. Because new artists and song re-picks use the lookups first, an artist can get the same answer week after week; it stays in the review list with the reason, where a person can settle it.
+
+A failed attempt never becomes a verdict, however many nights it repeats. When the AI answers but not usably (cut off, declined or unreadable after one retry), and in the incomplete-evidence cases above, the attempt only records its date in `spotifyMatchTriedAt`. Both queues take artists never tried first and then the longest since tried, and leave an artist tried in the last seven days alone, so artists that keep failing cost one try a week each. When the AI cannot be reached nothing is written at all, and the artist is first in line the next night.
+
+The run stops matching and re-checking after three failures to reach the AI in a row, or five unusable answers in a row. Any answer, usable or not, shows the AI is reachable and resets the first count; only a usable answer resets the second. Song re-picks continue after a stop.
+
+Known gaps: three artists whose AI call throws every night (not an unusable answer, an error for that input) would sit first in line and stop every run until a person settles them, which Slack reports nightly. The Pending count in the admin includes artists on the seven-day wait.
+
+A re-check keeps an unsure automatic match public only when the stored Spotify artist was among those the AI weighed.
+
 ## Testing
 
 Unit tests with mocked HTTP and a mocked AI call, built from the real cases:

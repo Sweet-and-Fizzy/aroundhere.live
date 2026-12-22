@@ -5,6 +5,7 @@ ALTER TABLE "artists"
   ADD COLUMN "spotifyMatchSource" TEXT,
   ADD COLUMN "spotifyMatchNote" TEXT,
   ADD COLUMN "spotifyMatchCheckedAt" TIMESTAMP(3),
+  ADD COLUMN "spotifyMatchTriedAt" TIMESTAMP(3),
   ADD COLUMN "spotifyMatchFlagged" BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN "musicbrainzName" TEXT,
   ADD COLUMN "musicbrainzSpotifyId" TEXT,

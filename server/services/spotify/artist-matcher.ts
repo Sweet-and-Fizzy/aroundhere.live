@@ -33,7 +33,8 @@ export interface MatchResult {
   rateLimited?: boolean
   songsWaiting?: boolean // Matched, but the songs need the releases lookup Spotify is refusing
   written?: boolean      // False when the artist had changed since the run read it, so nothing was saved
-  aiFailed?: boolean     // The AI check could not be reached; nothing was written
+  aiFailed?: boolean     // The AI check failed; the match was not settled
+  aiUnusable?: boolean   // It failed by answering unusably, not by being out of reach
   decidedBy?: 'name' | 'ai' | 'musicbrainz'
 }
 
@@ -70,6 +71,23 @@ export const NIGHTLY_CALL_BUDGET = 200
 const REFRESH_CALL_BUDGET = 300
 const APPROVED: SpotifyMatchStatus[] = ['AUTO_MATCHED', 'VERIFIED']
 
+const THIN_EVIDENCE = 'Judged without the full list of releases for'
+/**
+ * An attempt that settles nothing for a reason that may be the artist's own
+ * (an unusable AI answer, or too little evidence) only dates itself. Both
+ * queues take artists never tried first, then the longest since tried, and
+ * leave one tried lately alone, or the same ones would fill every night.
+ * An AI that cannot be reached is the night's fault: nothing is dated, and
+ * the artist is first in line the next night.
+ */
+const NEVER_TRIED_FIRST = { spotifyMatchTriedAt: { sort: 'asc', nulls: 'first' } } as const
+const TRY_AGAIN_AFTER_DAYS = 7
+const notTriedLately = (): Prisma.ArtistWhereInput => ({
+  OR: [{ spotifyMatchTriedAt: null }, { spotifyMatchTriedAt: { lt: new Date(Date.now() - TRY_AGAIN_AFTER_DAYS * 86_400_000) } }],
+})
+// Five unusable answers with no usable one between them is the night, not the artists
+const UNUSABLE_ANSWERS_BEFORE_STOPPING = 5
+
 /**
  * Pending artists with a music event. Comedians, authors and others who only
  * appear at non-music events are never looked up.
@@ -79,10 +97,11 @@ function findPendingMusicians(take: number, event: Prisma.EventWhereInput, exclu
     where: {
       spotifyMatchStatus: 'PENDING',
       id: { notIn: excludeIds },
+      AND: [notTriedLately()],
       eventArtists: { some: { event: { ...event, isMusic: true } } },
     },
     take,
-    orderBy: { createdAt: 'asc' },
+    orderBy: [NEVER_TRIED_FIRST, { createdAt: 'asc' }],
   })
 }
 
@@ -167,11 +186,16 @@ export async function matchPendingArtists(
     return !result.rateLimited && !result.budgetReached
   }
   const stopped = () => result.rateLimited || result.budgetReached || result.aiStopped
-  let aiFailuresInARow = 0
-  const noteAi = (failed: boolean) => {
-    aiFailuresInARow = failed ? aiFailuresInARow + 1 : 0
+  // An unusable answer is as likely the artist as the night, so it takes more of them in a
+  // row to stop the run than failures to reach the AI. Any answer shows the AI is reachable.
+  let unreachableInARow = 0
+  let unusableInARow = 0
+  const noteAi = (failed: boolean, unusable = false) => {
     if (failed) result.aiFailures++
-    if (aiFailuresInARow >= AI_FAILURES_BEFORE_STOPPING) result.aiStopped = true
+    unreachableInARow = failed && !unusable ? unreachableInARow + 1 : 0
+    if (!failed) unusableInARow = 0
+    else if (unusable) unusableInARow++
+    if (unreachableInARow >= AI_FAILURES_BEFORE_STOPPING || unusableInARow >= UNUSABLE_ANSWERS_BEFORE_STOPPING) result.aiStopped = true
   }
 
   const match = async (pendingArtists: { id: string; name: string }[]) => {
@@ -198,7 +222,7 @@ export async function matchPendingArtists(
       if (matchResult.error) {
         result.errors++
       }
-      if (matchResult.aiFailed) noteAi(true)
+      if (matchResult.aiFailed) noteAi(true, matchResult.aiUnusable)
       else if (matchResult.decidedBy === 'ai') noteAi(false)
       if (matchResult.songsWaiting) result.songsWaiting++
       if (matchResult.decidedBy === 'musicbrainz') result.confirmedByMusicbrainz++
@@ -245,14 +269,15 @@ const UPCOMING_MUSIC = (): Prisma.EventWhereInput => ({ isMusic: true, isCancell
 function findUnchecked(where: Prisma.ArtistWhereInput, excludeIds: string[] = []) {
   return prisma.artist.findMany({
     where: {
+      ...where,
       spotifyMatchCheckedAt: null,
       spotifyMatchStatus: { in: ['AUTO_MATCHED', 'NEEDS_REVIEW'] },
       id: { notIn: excludeIds },
-      ...where,
+      AND: [notTriedLately()],
     },
     take: RECHECK_BATCH,
     // The status enum lists AUTO_MATCHED before NEEDS_REVIEW
-    orderBy: [{ spotifyMatchStatus: 'asc' }, { createdAt: 'asc' }],
+    orderBy: [NEVER_TRIED_FIRST, { spotifyMatchStatus: 'asc' }, { createdAt: 'asc' }],
     select: { id: true, name: true, spotifyId: true, spotifyName: true, spotifyMatchStatus: true },
   })
 }
@@ -267,7 +292,7 @@ async function recheck(
   result: MatchJobResult,
   lookups: { remaining: number },
   mayContinue: () => boolean,
-  noteAi: (failed: boolean) => void
+  noteAi: (failed: boolean, unusable?: boolean) => void
 ): Promise<void> {
   for (const artist of artists) {
     if (!mayContinue()) return
@@ -293,6 +318,10 @@ async function recheck(
           // Stays in review with the candidate already there, now with a reason
           written = await write(looked)
           count = 'recheckStillInReview'
+        } else if (decision.outcome === 'none' && decision.incomplete.length > 0) {
+          // Not enough to drop the candidate: it stays, unchecked, for a night with lookups to spare
+          written = await write({ spotifyMatchNote: `${decision.note} ${THIN_EVIDENCE} every Spotify artist weighed, so it stays in review.`, spotifyMatchTriedAt: new Date() })
+          count = 'recheckStillInReview'
         } else {
           // The candidate that was in review is about to be replaced or removed, so the note keeps it
           const was = decision.outcome === 'none' && artist.spotifyId
@@ -311,10 +340,11 @@ async function recheck(
       } else if (decision.outcome === 'none' && artist.spotifyId && decision.incomplete.includes(artist.spotifyId)) {
         // "Nobody fits" was reached without the matched artist's full releases, which is how a
         // correct match gets rejected. Not enough to take the songs out of the playlists.
+        // Left unchecked, so it is judged again on a night with lookups to spare.
         written = await write({
-          ...looked,
-          spotifyMatchNote: `${decision.note} Judged without the full list of releases for the matched artist, so the match stays for now.`,
+          spotifyMatchNote: `${decision.note} ${THIN_EVIDENCE} the matched Spotify artist, so the match stays for now.`,
           spotifyMatchFlagged: true,
+          spotifyMatchTriedAt: new Date(),
         })
         count = 'recheckFlagged'
       } else {
@@ -337,7 +367,11 @@ async function recheck(
       console.error(`Failed to re-check ${artist.name}:`, err)
       result.errors++
       if (err instanceof SpotifyRateLimitError) result.rateLimited = true
-      if (err instanceof AiCheckError) noteAi(true)
+      if (err instanceof AiCheckError) {
+        noteAi(true, err.unusable)
+        // Nothing is settled; the date only keeps the artist from being first again tomorrow
+        if (err.unusable) await write({ spotifyMatchTriedAt: new Date() }).catch(e => console.error(`Failed to date the attempt for ${artist.name}:`, e))
+      }
     }
     await sleep(DELAY_BETWEEN_ARTISTS_MS)
   }
@@ -405,12 +439,30 @@ export async function matchSingleArtist(
   artistName: string,
   lookups: { remaining: number } = { remaining: RELEASE_LOOKUPS_PER_RUN }
 ): Promise<MatchResult> {
+  // Only while still pending: a person may have settled the artist since the run read its list
+  const stillPending = { id: artistId, spotifyMatchStatus: 'PENDING' } as const
   try {
     const decision = await decideSpotifyMatch({ id: artistId, name: artistName }, lookups)
-    // Only while still pending: a person may have settled the artist since the run read its list
-    return await saveDecision(artistId, artistName, decision, { id: artistId, spotifyMatchStatus: 'PENDING' })
+    if (decision.outcome === 'none' && decision.candidate && decision.incomplete.length > 0) {
+      // "Nobody fits" without a candidate's full releases is how a correct match gets rejected.
+      // It goes to review unchecked, so it is judged again on a night with lookups to spare.
+      const thin: Decision = {
+        outcome: 'unsure',
+        candidate: decision.candidate,
+        note: `${decision.note} ${THIN_EVIDENCE} every Spotify artist weighed, so a person should look.`,
+        byAi: true,
+        considered: decision.considered,
+      }
+      return await saveDecision(artistId, artistName, thin, stillPending, false)
+    }
+    return await saveDecision(artistId, artistName, decision, stillPending)
   } catch (err) {
     console.error(`Error matching artist ${artistName}:`, err)
+    if (err instanceof AiCheckError && err.unusable) {
+      // Nothing is settled; the date only keeps the artist from being first again tomorrow
+      await prisma.artist.updateMany({ where: stillPending, data: { spotifyMatchTriedAt: new Date() } })
+        .catch(e => console.error(`Failed to date the attempt for ${artistName}:`, e))
+    }
 
     return {
       artistId,
@@ -419,6 +471,7 @@ export async function matchSingleArtist(
       error: err instanceof Error ? err.message : 'Unknown error',
       rateLimited: err instanceof SpotifyRateLimitError,
       aiFailed: err instanceof AiCheckError,
+      aiUnusable: err instanceof AiCheckError && err.unusable,
     }
   }
 }
@@ -431,13 +484,15 @@ async function saveDecision(
   artistId: string,
   artistName: string,
   decision: Decision,
-  only: Prisma.ArtistWhereInput
+  only: Prisma.ArtistWhereInput,
+  settled = true
 ): Promise<MatchResult & { written: boolean }> {
   const decidedBy = decision.outcome === 'accept' ? decision.source : decision.byAi ? 'ai' : 'name'
   const looked = {
     spotifyMatchSource: decidedBy,
     spotifyMatchNote: decision.note,
-    spotifyMatchCheckedAt: new Date(),
+    // Unsettled: left unchecked and dated, so the re-check comes back to it
+    ...(settled ? { spotifyMatchCheckedAt: new Date() } : { spotifyMatchCheckedAt: null, spotifyMatchTriedAt: new Date() }),
     spotifyMatchFlagged: false,
   }
 
@@ -611,6 +666,7 @@ export async function resetArtistMatch(artistId: string): Promise<void> {
       spotifyMatchSource: null,
       spotifyMatchNote: null,
       spotifyMatchCheckedAt: null,
+      spotifyMatchTriedAt: null,
       spotifyMatchFlagged: false,
     },
   })

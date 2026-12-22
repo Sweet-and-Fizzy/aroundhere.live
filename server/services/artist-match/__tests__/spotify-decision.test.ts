@@ -30,7 +30,8 @@ const searchCatalogue = vi.fn(async () => [])
 const getArtistReleases = vi.fn(async () => [])
 vi.mock('../../spotify/index', () => ({ spotifyService: { searchArtist, searchCatalogue, getArtistReleases } }))
 const judgeMatch = vi.fn(async (_input: unknown) => ({ verdict: 'unsure', reason: 'Hard to say.' }))
-vi.mock('../judge', () => ({ judgeMatch: (input: unknown) => judgeMatch(input) }))
+class UnusableAnswerError extends Error {}
+vi.mock('../judge', () => ({ UnusableAnswerError, judgeMatch: (input: unknown) => judgeMatch(input) }))
 const reportModelFailure = vi.fn()
 vi.mock('../../llm', () => ({ reportModelFailure }))
 vi.mock('../../alerting', () => ({ reportProviderFailure: vi.fn() }))
@@ -111,6 +112,11 @@ describe('deciding a Spotify match for one of our artists', () => {
     searchArtist.mockResolvedValueOnce([{ id: 'a', name: 'Lori McKenna' }, { id: 'b', name: 'Lori McKenna' }])
     artistRow = { musicbrainzMatchStatus: 'AUTO_MATCHED', musicbrainzMatchCheckedAt: new Date(), musicbrainzSpotifyId: 'b' }
     expect(await decideSpotifyMatch({ id: 'x', name: 'Lori McKenna' }, budget())).toMatchObject({ outcome: 'accept', source: 'musicbrainz', candidate: { id: 'b' } })
+  })
+
+  it('marks an unusable answer as that kind of failure the first time', async () => {
+    judgeMatch.mockRejectedValueOnce(new UnusableAnswerError('cut off'))
+    await expect(decideSpotifyMatch(OMEGA, budget())).rejects.toMatchObject({ unusable: true })
   })
 
   it('reports an AI failure and marks it as one, so nothing is written', async () => {

@@ -26,6 +26,7 @@ interface Unchecked {
 interface Where {
   spotifyMatchCheckedAt?: null
   spotifyMatchStatus?: unknown
+  AND?: unknown
   id?: { notIn: string[] }
   spotifyTracksById?: boolean
   spotifyPlaylistTracks?: unknown
@@ -37,6 +38,8 @@ let artists: Artist[] = []
 let matched: Matched[] = []
 let unchecked: Unchecked[] = []
 let guardRejects = false
+let queries: { where: Where; orderBy?: unknown }[] = []
+const unusable = () => Object.assign(new AiCheckError('cut off'), { unusable: true })
 let calls = 0
 let events: { title: string; description: string | null }[] = []
 const matchArtist = vi.fn<(name: string) => Promise<unknown>>(async () => null)
@@ -49,6 +52,7 @@ const update = vi.fn<(args: {
     spotifyMatchSource?: string | null
     spotifyMatchNote?: string | null
     spotifyMatchCheckedAt?: Date | null
+    spotifyMatchTriedAt?: Date | null
     spotifyMatchFlagged?: boolean
     spotifyTracksById?: boolean
     spotifyPopularTracks?: unknown
@@ -71,7 +75,9 @@ const byName = async (artist: { name: string }): Promise<Decision> => {
     : { outcome: 'unsure', candidate, note: 'Name is close.', byAi: false, considered: [candidate.id] }
 }
 const decide = vi.fn<(artist: { id: string; name: string }, budget: { remaining: number }) => Promise<Decision>>(byName)
-class AiCheckError extends Error {}
+class AiCheckError extends Error {
+  unusable = false
+}
 vi.mock('../../artist-match/spotify-decision', () => ({
   AiCheckError,
   decideSpotifyMatch: (artist: { id: string; name: string }, budget: { remaining: number }) => (calls++, decide(artist, budget)),
@@ -84,7 +90,8 @@ const noneByAi = (id: string): Decision => ({ outcome: 'none', candidate: cand(i
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
     artist: {
-      findMany: async ({ where, take }: { where: Where; take: number }) => {
+      findMany: async ({ where, take, orderBy }: { where: Where; take: number; orderBy?: unknown }) => {
+        queries.push({ where, orderBy })
         if (where.OR) return matched.slice(0, take)
         if (where.spotifyMatchCheckedAt === null) {
           return unchecked
@@ -105,7 +112,7 @@ vi.mock('../../../utils/prisma', () => ({
           .slice(0, take)
       },
       update,
-      updateMany: (args: Parameters<typeof update>[0]) => (update(args), { count: guardRejects ? 0 : 1 }),
+      updateMany: async (args: Parameters<typeof update>[0]) => (update(args), { count: guardRejects ? 0 : 1 }),
       findUnique: async () => ({ id: 'omega', name: 'Omega' }),
     },
     event: { findMany: async () => events },
@@ -381,7 +388,7 @@ describe('what a new artist’s decision saves', () => {
     expect(result).toMatchObject({ needsReview: 1, unsureByAi: 1 })
   })
 
-  it('writes nothing when the AI cannot be reached, and counts it', async () => {
+  it('settles nothing when the AI cannot be reached, and counts it', async () => {
     decide.mockRejectedValue(new AiCheckError('overloaded'))
     const result = await matchPendingArtists(10)
     expect(update).not.toHaveBeenCalled()
@@ -413,6 +420,79 @@ describe('what a new artist’s decision saves', () => {
     guardRejects = false
     expect(update.mock.calls[0]![0].where).toEqual({ id: 'Omega', spotifyMatchStatus: 'PENDING' })
     expect(result).toMatchObject({ processed: 0, noMatch: 0, rejectedByAi: 0, results: [] })
+  })
+
+  it('only dates the attempt when the AI gives no usable answer, so one bad night decides nobody', async () => {
+    decide.mockRejectedValue(unusable())
+    const result = await matchPendingArtists(10)
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update.mock.calls[0]![0]).toEqual({ where: { id: 'Omega', spotifyMatchStatus: 'PENDING' }, data: { spotifyMatchTriedAt: expect.any(Date) } })
+    expect(result).toMatchObject({ aiFailures: 1, autoMatched: 0, needsReview: 0, noMatch: 0 })
+  })
+
+  it('writes nothing when the AI cannot be reached, so the artist is first in line the next night', async () => {
+    decide.mockRejectedValue(new AiCheckError('overloaded'))
+    await matchPendingArtists(10)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('does not stop the run for a few unusable answers: artists the AI always fumbles must not block the rest', async () => {
+    artists = ['A', 'B', 'C', 'D', 'E'].map(n => artist(n, true, true))
+    decide.mockImplementation(byName)
+    decide.mockRejectedValueOnce(unusable()).mockRejectedValueOnce(unusable()).mockRejectedValueOnce(unusable()).mockRejectedValueOnce(unusable())
+    const result = await matchPendingArtists(10)
+    expect(decide).toHaveBeenCalledTimes(5)
+    expect(result).toMatchObject({ aiStopped: false, aiFailures: 4 })
+  }, 30_000)
+
+  it('stops after five unusable answers in a row, since that is the night and not the artists', async () => {
+    artists = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(n => artist(n, true, true))
+    decide.mockRejectedValue(unusable())
+    const result = await matchPendingArtists(10)
+    expect(decide).toHaveBeenCalledTimes(5)
+    expect(result).toMatchObject({ aiStopped: true, aiFailures: 5 })
+  }, 30_000)
+
+  it('does not count the AI as unreachable across an answer of any kind, usable or not', async () => {
+    artists = ['A', 'B', 'C', 'D', 'E', 'F'].map(n => artist(n, true, true))
+    const down = () => new AiCheckError('overloaded')
+    decide.mockImplementation(byName)
+    decide.mockRejectedValueOnce(down()).mockRejectedValueOnce(down()).mockRejectedValueOnce(unusable()).mockRejectedValueOnce(down()).mockRejectedValueOnce(down())
+    const result = await matchPendingArtists(10)
+    expect(decide).toHaveBeenCalledTimes(6)
+    expect(result).toMatchObject({ aiStopped: false, aiFailures: 5 })
+  }, 30_000)
+
+  it('takes new artists never tried first, then the longest since tried', async () => {
+    queries = []
+    await matchPendingArtists(10)
+    const pending = queries.find(q => q.where.eventArtists && q.where.spotifyMatchCheckedAt === undefined && !q.where.OR)!
+    expect(pending.orderBy).toEqual([{ spotifyMatchTriedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }])
+  })
+
+  it('leaves a new artist tried in the last week alone, so ones the AI always fumbles cost one try a week', async () => {
+    queries = []
+    await matchPendingArtists(10)
+    const pending = queries.find(q => q.where.eventArtists && q.where.spotifyMatchCheckedAt === undefined && !q.where.OR)!
+    const [{ OR: [never, before] }] = pending.where.AND as [{ OR: [unknown, { spotifyMatchTriedAt: { lt: Date } }] }]
+    expect(never).toEqual({ spotifyMatchTriedAt: null })
+    expect((Date.now() - before.spotifyMatchTriedAt.lt.getTime()) / 86_400_000).toBeCloseTo(7, 1)
+  })
+
+  it('sends a new artist to review, not to no match, when the AI found nobody on incomplete releases', async () => {
+    decide.mockResolvedValue({ outcome: 'none', candidate: cand('thin'), note: 'Shared name. Only a soundtrack.', byAi: true, considered: ['thin'], incomplete: ['thin'] })
+    const result = await matchPendingArtists(10)
+    expect(update.mock.calls[0]![0].data).toMatchObject({ spotifyMatchStatus: 'NEEDS_REVIEW', spotifyId: 'thin' })
+    expect(update.mock.calls[0]![0].data.spotifyMatchNote).toMatch(/without the full list of releases/i)
+    expect(result).toMatchObject({ needsReview: 1, noMatch: 0, rejectedByAi: 0 })
+  })
+
+  it('leaves that artist unchecked and dated, so it is judged again when lookups are available', async () => {
+    decide.mockResolvedValue({ outcome: 'none', candidate: cand('best'), note: 'Shared name.', byAi: true, considered: ['best', 'other'], incomplete: ['other'] })
+    await matchPendingArtists(10)
+    const data = update.mock.calls[0]![0].data
+    expect(data).toMatchObject({ spotifyMatchStatus: 'NEEDS_REVIEW', spotifyMatchCheckedAt: null })
+    expect(data.spotifyMatchTriedAt).toBeInstanceOf(Date)
   })
 
   it('does not stop for failures with successes between them', async () => {
@@ -492,6 +572,65 @@ describe('re-checking matches made before the AI check', () => {
     expect(result).toMatchObject({ rechecked: 1, recheckFlagged: 1, recheckToReview: 0 })
   })
 
+  it('leaves a match kept on incomplete releases unchecked, so it is looked at again when lookups are available', async () => {
+    decide.mockResolvedValue({ outcome: 'none', candidate: cand('sp-Omega'), note: 'Shared name. All reggaeton.', byAi: true, considered: ['sp-Omega'], incomplete: ['sp-Omega'] })
+    await matchPendingArtists(10)
+    expect(saved()).not.toHaveProperty('spotifyMatchCheckedAt')
+    expect(saved()).not.toHaveProperty('spotifyMatchSource')
+    expect(saved().spotifyMatchTriedAt).toBeInstanceOf(Date)
+  })
+
+  it('keeps an artist in review, unchecked, when the AI found nobody on incomplete releases for its candidate', async () => {
+    unchecked = [existing('Omega', 'NEEDS_REVIEW')]
+    decide.mockResolvedValue({ outcome: 'none', candidate: cand('sp-Omega'), note: 'Shared name. All reggaeton.', byAi: true, considered: ['sp-Omega'], incomplete: ['sp-Omega'] })
+    const result = await matchPendingArtists(10)
+    expect(saved()).not.toHaveProperty('spotifyMatchStatus')
+    expect(saved()).not.toHaveProperty('spotifyId')
+    expect(saved()).not.toHaveProperty('spotifyMatchCheckedAt')
+    expect(saved()).not.toHaveProperty('spotifyMatchSource')
+    expect(saved().spotifyMatchTriedAt).toBeInstanceOf(Date)
+    expect(result).toMatchObject({ recheckStillInReview: 1, recheckRejected: 0 })
+  })
+
+  it('only dates the attempt on a re-checked artist when the AI gives no usable answer', async () => {
+    decide.mockRejectedValue(unusable())
+    const result = await matchPendingArtists(10)
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update.mock.calls[0]![0]).toEqual({
+      where: { id: 'Omega', spotifyMatchStatus: 'AUTO_MATCHED', spotifyMatchCheckedAt: null },
+      data: { spotifyMatchTriedAt: expect.any(Date) },
+    })
+    expect(result).toMatchObject({ rechecked: 0, aiFailures: 1 })
+  })
+
+  it('writes nothing on a re-checked artist when the AI cannot be reached', async () => {
+    decide.mockRejectedValue(new AiCheckError('overloaded'))
+    const result = await matchPendingArtists(10)
+    expect(update).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ rechecked: 0, aiFailures: 1 })
+  })
+
+  it('keeps an artist in review when the AI found nobody and any candidate it weighed had incomplete releases', async () => {
+    unchecked = [existing('Omega', 'NEEDS_REVIEW')]
+    decide.mockResolvedValue({ outcome: 'none', candidate: cand('sp-Omega'), note: 'Shared name.', byAi: true, considered: ['sp-Omega', 'other'], incomplete: ['other'] })
+    const result = await matchPendingArtists(10)
+    expect(saved()).not.toHaveProperty('spotifyMatchStatus')
+    expect(saved().spotifyMatchNote).toMatch(/without the full list of releases for every Spotify artist weighed/i)
+    expect(result).toMatchObject({ recheckStillInReview: 1, recheckRejected: 0 })
+  })
+
+  it('re-checks artists never tried first, and leaves one tried in the last week alone, so waiting artists cannot hold up the rest', async () => {
+    queries = []
+    await matchPendingArtists(10)
+    const queue = queries.find(q => q.where.spotifyMatchCheckedAt === null)!
+    expect(queue.orderBy).toEqual([{ spotifyMatchTriedAt: { sort: 'asc', nulls: 'first' } }, { spotifyMatchStatus: 'asc' }, { createdAt: 'asc' }])
+    const [{ OR: [never, before] }] = queue.where.AND as [{ OR: [unknown, { spotifyMatchTriedAt: { lt: Date } }] }]
+    expect(never).toEqual({ spotifyMatchTriedAt: null })
+    const daysAgo = (Date.now() - before.spotifyMatchTriedAt.lt.getTime()) / 86_400_000
+    expect(daysAgo).toBeGreaterThan(6.9)
+    expect(daysAgo).toBeLessThan(7.1)
+  })
+
   it('moves a match to review when the AI is unsure among candidates that do not include the stored artist', async () => {
     decide.mockResolvedValue(unsureByAi('a', ['a', 'b']))
     const result = await matchPendingArtists(10)
@@ -521,13 +660,6 @@ describe('re-checking matches made before the AI check', () => {
     await matchPendingArtists(10)
     expect(saved()).toMatchObject({ spotifyMatchStatus: 'NEEDS_REVIEW', spotifyMatchNote: 'Shared name. All reggaeton.' })
     expect(saved()).not.toHaveProperty('spotifyId')
-  })
-
-  it('writes nothing when the AI cannot be reached, so the artist is tried again', async () => {
-    decide.mockRejectedValue(new AiCheckError('overloaded'))
-    const result = await matchPendingArtists(10)
-    expect(update).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ rechecked: 0, aiFailures: 1 })
   })
 
   it('writes nothing and stops when Spotify refuses', async () => {

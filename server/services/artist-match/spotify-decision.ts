@@ -8,10 +8,13 @@ import { spotifyService } from '../spotify/index'
 import { looksLikeTribute } from '../spotify/tribute'
 import { MODELS } from '../llm/models'
 import { decideMatch, type Decision } from './decide'
-import { judgeMatch, type EventEvidence } from './judge'
+import { judgeMatch, UnusableAnswerError, type EventEvidence } from './judge'
 
 /** The AI check could not be reached. Nothing should be written for the artist. */
-export class AiCheckError extends Error {}
+export class AiCheckError extends Error {
+  /** The AI answered but not usably, as opposed to not being reachable */
+  unusable = false
+}
 
 /** The first characters of a text, never cutting an emoji in half */
 const start = (text: string | null, length: number) => (text ? Array.from(text).slice(0, length).join('') : null)
@@ -83,7 +86,9 @@ export async function decideSpotifyMatch(
           const [{ reportModelFailure }, { reportProviderFailure }] = await Promise.all([import('../llm'), import('../alerting')])
           await reportModelFailure(err, MODELS.artistMatch, 'artist matching')
           await reportProviderFailure('anthropic', 'artist matching', err)
-          throw new AiCheckError(err instanceof Error ? err.message : 'The AI check failed')
+          const failure = new AiCheckError(err instanceof Error ? err.message : 'The AI check failed')
+          failure.unusable = err instanceof UnusableAnswerError
+          throw failure
         }
       },
     }

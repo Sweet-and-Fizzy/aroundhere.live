@@ -47,7 +47,7 @@ export function spotifyMatchSummary(run: SpotifyMatchRun): string {
     run.rechecked
       ? [
           `*Existing matches re-checked:* ${run.rechecked}`,
-          `  Automatic matches: ${run.recheckKept ?? 0} confirmed, ${run.recheckFlagged ?? 0} unsure (flagged, still in playlists), ${run.recheckToReview ?? 0} moved to review`,
+          `  Automatic matches: ${run.recheckKept ?? 0} confirmed, ${run.recheckFlagged ?? 0} flagged (unsure or judged on thin evidence, still in playlists), ${run.recheckToReview ?? 0} moved to review`,
           `  In review: ${run.recheckAccepted ?? 0} now matched, ${run.recheckRejected ?? 0} not on Spotify, ${run.recheckStillInReview ?? 0} still in review`,
         ].join('\n')
       : null,

@@ -49,7 +49,7 @@ describe('the nightly Spotify message about the AI check and re-checks', () => {
       ...run, rechecked: 12, recheckKept: 6, recheckFlagged: 2, recheckToReview: 1, recheckAccepted: 1, recheckRejected: 1, recheckStillInReview: 1,
     })
     expect(text).toContain('*Existing matches re-checked:* 12')
-    expect(text).toContain('Automatic matches: 6 confirmed, 2 unsure (flagged, still in playlists), 1 moved to review')
+    expect(text).toContain('Automatic matches: 6 confirmed, 2 flagged (unsure or judged on thin evidence, still in playlists), 1 moved to review')
     expect(text).toContain('In review: 1 now matched, 1 not on Spotify, 1 still in review')
   })
 

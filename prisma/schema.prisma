@@ -138,6 +138,7 @@ model Artist {
   spotifyMatchSource     String?              // What decided the match: name, ai, musicbrainz or manual
   spotifyMatchNote       String?              // The reason, for a person reviewing matches
   spotifyMatchCheckedAt  DateTime?            // When the match rules last looked at this artist; null = not yet re-checked
+  spotifyMatchTriedAt    DateTime?            // Last attempt that settled nothing (AI failure, or too little evidence); orders the queues
   spotifyMatchFlagged    Boolean              @default(false) // A re-check was unsure: the match stands but needs a look
   spotifyGenres          String[]             // Spotify's genre taxonomy
   spotifyFetchedAt       DateTime?            // When Spotify data was last fetched

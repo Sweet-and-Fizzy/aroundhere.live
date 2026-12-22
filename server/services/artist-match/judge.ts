@@ -79,44 +79,49 @@ A tribute or cover act is not the artist it covers. For a tribute act, accept on
 
 The reason is one plain sentence a person reviewing matches will read. Say what decided it.`
 
+/**
+ * Outside text on one line with no angle brackets, so it cannot start a line
+ * of its own (a made-up candidate, say) or close the section it sits in.
+ */
+const plain = (text: string) => text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
+
 function eventLines(e: EventEvidence): string {
-  const where = [e.venue, e.town].filter(Boolean).join(', ')
+  const where = [e.venue, e.town].filter(Boolean).map(w => plain(w!)).join(', ')
   return [
-    `- ${e.date}: "${e.title}"${where ? ` at ${where}` : ''}`,
-    e.genres.length ? `  Genres: ${e.genres.join(', ')}` : '',
-    e.otherActs.length ? `  Also on the bill: ${e.otherActs.join(', ')}` : '',
-    e.about ? `  About: ${e.about}` : '',
+    `- ${plain(e.date)}: "${plain(e.title)}"${where ? ` at ${where}` : ''}`,
+    e.genres.length ? `  Genres: ${e.genres.map(plain).join(', ')}` : '',
+    e.otherActs.length ? `  Also on the bill: ${e.otherActs.map(plain).join(', ')}` : '',
+    e.about ? `  About: ${plain(e.about)}` : '',
   ].filter(Boolean).join('\n')
 }
 
 function candidateLines(c: CandidateEvidence): string {
   const releases = c.releases.length
-    ? c.releases.map(r => `${r.name} (${[r.year, r.type].filter(Boolean).join(', ')})`).join('; ')
+    ? c.releases.map(r => `${plain(r.name)} (${[r.year, r.type].filter(Boolean).map(d => plain(d!)).join(', ')})`).join('; ')
     : 'none turned up in a search by name'
   return [
-    `[${c.id}] ${c.name}`,
+    `[${c.id}] ${plain(c.name)}`,
     `  ${c.url}`,
     `  Releases: ${releases}`,
-    c.songs.length ? `  Songs: ${c.songs.join('; ')}` : '',
+    c.songs.length ? `  Songs: ${c.songs.map(plain).join('; ')}` : '',
   ].filter(Boolean).join('\n')
 }
 
 function musicbrainzLines(mb: MusicBrainzEvidence): string {
-  const details = [mb.type, mb.area, mb.disambiguation].filter(Boolean).join('; ')
+  const details = [mb.type, mb.area, mb.disambiguation].filter(Boolean).map(d => plain(d!)).join('; ')
   return [
-    `MusicBrainz, a music encyclopedia, has an entry we matched to this act: ${mb.name}${details ? ` (${details})` : ''}.`,
-    mb.tags.length ? `Its tags: ${mb.tags.join(', ')}.` : '',
-    mb.spotifyCandidateId ? `It links to candidate [${mb.spotifyCandidateId}].` : '',
+    `MusicBrainz, a music encyclopedia, has an entry we matched to this act: ${plain(mb.name)}${details ? ` (${details})` : ''}.`,
+    mb.tags.length ? `Its tags: ${mb.tags.map(plain).join(', ')}.` : '',
+    mb.spotifyCandidateId ? `It links to candidate [${plain(mb.spotifyCandidateId)}].` : '',
     'That match was made by name too, so treat it as a hint.',
   ].filter(Boolean).join(' ')
 }
 
-/** Outside text keeps no angle brackets, so it cannot close the section it sits in or open another */
-const fenced = (tag: string, body: string) => `<${tag}>\n${body.replace(/[<>]/g, '')}\n</${tag}>`
+const fenced = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`
 
 export function buildJudgePrompt(input: JudgeInput): string {
   return [
-    `Act: ${input.artistName.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()}`,
+    `Act: ${plain(input.artistName)}`,
     fenced('shows', input.events.length ? input.events.map(eventLines).join('\n') : 'None on record.'),
     fenced('spotify_candidates', input.candidates.map(candidateLines).join('\n')),
     input.musicbrainz ? musicbrainzLines(input.musicbrainz) : '',
@@ -158,12 +163,13 @@ const defaultCreate: CreateMessage = async params =>
 
 const ATTEMPTS = 2
 
+/** The AI answered, twice, but with nothing usable: cut off, declined, or not in the form asked for */
+export class UnusableAnswerError extends Error {}
+
 /**
- * Ask the AI. Throws when the AI cannot be reached, so the caller can leave
- * the artist as it was and try again another night. When it answers twice
- * without a usable answer (cut off, declined, or not in the form asked for)
- * the verdict is "unsure": asking again tomorrow would likely go the same way,
- * and an artist that fails every night would hold up the ones behind it.
+ * Ask the AI. Throws when the AI cannot be reached or gives no usable answer,
+ * so that a bad night is never saved as a verdict. The caller decides what an
+ * artist that keeps failing becomes.
  */
 export async function judgeMatch(
   input: JudgeInput,
@@ -182,5 +188,5 @@ export async function judgeMatch(
     const verdict = parseVerdict(text, input.candidates.map(c => c.id))
     if (verdict) return verdict
   }
-  return unsure('The AI check gave no usable answer.')
+  throw new UnusableAnswerError('The AI check gave no usable answer.')
 }
