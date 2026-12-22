@@ -50,3 +50,9 @@ function levenshteinDistance(a: string, b: string): number {
   }
   return previous[b.length]!
 }
+
+/** Words in a name, ignoring a leading "The" and a trailing "Band": "The Omega" is one word. */
+export function nameWordCount(name: string): number {
+  const core = coreName(normalize(name))
+  return core ? core.split(' ').length : 0
+}

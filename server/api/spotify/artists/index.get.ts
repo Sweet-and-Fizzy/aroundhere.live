@@ -9,7 +9,7 @@
  *   offset: number (default 0)
  */
 
-import { Prisma } from '@prisma/client'
+import { spotifyArtistListWhere } from '../../../utils/spotify-artist-list'
 import { prisma } from '../../../utils/prisma'
 import type { SpotifyMatchStatus } from '@prisma/client'
 
@@ -37,16 +37,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const where: Prisma.ArtistWhereInput = {}
-  if (status) {
-    where.spotifyMatchStatus = status
-  }
-  if (search) {
-    where.name = {
-      contains: search,
-      mode: 'insensitive',
-    }
-  }
+  const where = spotifyArtistListWhere(status, search)
 
   const [artists, total] = await Promise.all([
     prisma.artist.findMany({
@@ -61,6 +52,9 @@ export default defineEventHandler(async (event) => {
         spotifyMatchStatus: true,
         spotifyPopularTracks: true,
         spotifyTracksUpdatedAt: true,
+        spotifyMatchSource: true,
+        spotifyMatchNote: true,
+        spotifyMatchFlagged: true,
         _count: {
           select: {
             eventArtists: true,

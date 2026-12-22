@@ -12,6 +12,9 @@ interface Artist {
   spotifyMatchConfidence: number | null
   spotifyMatchStatus: 'PENDING' | 'AUTO_MATCHED' | 'NEEDS_REVIEW' | 'VERIFIED' | 'NO_MATCH'
   spotifyPopularTracks: any // Can be array or other JsonValue types from Prisma serialization
+  spotifyMatchSource: string | null
+  spotifyMatchNote: string | null
+  spotifyMatchFlagged: boolean
   eventCount: number
   nextEvent: {
     id: string
@@ -101,6 +104,10 @@ const searching = ref(false)
 
 // Actions
 const saving = ref<string | null>(null)
+
+function matchSourceLabel(source: string) {
+  return { name: 'name', ai: 'the AI check', musicbrainz: 'MusicBrainz', manual: 'a person' }[source] ?? source
+}
 
 async function openSearchModal(artist: Artist) {
   searchingArtist.value = artist
@@ -630,7 +637,7 @@ useSeoMeta({
           class="pb-3 font-medium"
           @click="activeTab = 'review'"
         >
-          Needs Review ({{ stats?.needsReview || 0 }})
+          Needs Review ({{ (stats?.needsReview || 0) + (stats?.flagged || 0) }})
         </button>
         <button
           :class="activeTab === 'verified'
@@ -714,6 +721,19 @@ useSeoMeta({
               </div>
               <div class="text-sm text-gray-500">
                 {{ artist.eventCount }} event{{ artist.eventCount === 1 ? '' : 's' }}
+              </div>
+              <div
+                v-if="artist.spotifyMatchFlagged"
+                class="mt-1 text-xs font-medium text-amber-700"
+              >
+                Unsure on re-check. Still in playlists.
+              </div>
+              <div
+                v-if="artist.spotifyMatchNote || artist.spotifyMatchSource"
+                class="mt-1 text-xs text-gray-500 max-w-md"
+              >
+                <span v-if="artist.spotifyMatchSource">Decided by {{ matchSourceLabel(artist.spotifyMatchSource) }}.</span>
+                {{ artist.spotifyMatchNote }}
               </div>
               <div
                 v-if="artist.nextEvent"
@@ -830,6 +850,17 @@ useSeoMeta({
                     square
                     title="Change match"
                     @click="openSearchModal(artist)"
+                  />
+                  <UButton
+                    v-if="artist.spotifyMatchFlagged"
+                    :disabled="saving === artist.id"
+                    color="error"
+                    variant="solid"
+                    size="xs"
+                    icon="i-heroicons-x-circle"
+                    square
+                    title="Mark as no match"
+                    @click="markNoMatch(artist.id)"
                   />
                 </template>
 

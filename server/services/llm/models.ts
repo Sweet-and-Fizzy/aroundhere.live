@@ -10,6 +10,7 @@ export const MODELS = {
   curator: 'claude-haiku-4-5-20251001',
   reviews: 'claude-haiku-4-5-20251001',
   clustering: 'claude-haiku-4-5-20251001',
+  artistMatch: 'claude-haiku-5-5',
 } as const
 
 export function registeredModels(extra: Array<string | undefined> = []): string[] {

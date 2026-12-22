@@ -11,7 +11,9 @@
 
 import { Buffer } from 'node:buffer'
 import { prisma } from '../../utils/prisma'
-import { nameConfidence } from './name-confidence'
+import { nameConfidence } from '../artist-match/name-confidence'
+import type { CatalogueHit } from '../artist-match/evidence'
+import type { Release } from '../artist-match/judge'
 import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
 import type {
   SpotifyArtist,
@@ -41,6 +43,16 @@ const OAUTH_SCOPES = [
 async function requestError(response: Response, what: string): Promise<Error> {
   const message = `${what}: ${await response.text()}`
   return response.status === 429 ? new SpotifyRateLimitError(message) : new Error(message)
+}
+
+/** The most results Spotify's search gives per request */
+const SEARCH_PAGE = 10
+
+interface SearchAlbum {
+  name: string
+  album_type?: string
+  release_date?: string
+  artists?: { id: string }[]
 }
 
 class SpotifyService {
@@ -433,6 +445,53 @@ class SpotifyService {
     for (const album of releases.albums || []) pick(album?.tracks?.items || [])
 
     return picked
+  }
+
+  /**
+   * One page of albums and songs for an artist name, most popular first. The
+   * search is loose about the name, so callers match on the artist IDs.
+   */
+  async searchCatalogue(artistName: string, page: number): Promise<CatalogueHit[]> {
+    const params = new URLSearchParams({
+      q: `artist:"${artistName.replace(/"/g, '')}"`,
+      type: 'album,track',
+      limit: String(SEARCH_PAGE),
+      offset: String(page * SEARCH_PAGE),
+    })
+    const response = await this.catalogue(`/search?${params.toString()}`)
+    if (!response.ok) throw await requestError(response, 'Failed to search the catalogue')
+    const found = await response.json() as {
+      albums?: { items: (SearchAlbum | null)[] }
+      tracks?: { items: ({ name: string; artists: { id: string }[]; album?: SearchAlbum } | null)[] }
+    }
+    const release = (album: SearchAlbum) => ({
+      release: album.name,
+      year: album.release_date?.slice(0, 4) ?? null,
+      type: album.album_type ?? 'album',
+    })
+    const hits: CatalogueHit[] = []
+    for (const album of found.albums?.items ?? []) {
+      if (album) hits.push({ artistIds: (album.artists ?? []).map(a => a.id), ...release(album), song: null })
+    }
+    for (const track of found.tracks?.items ?? []) {
+      if (track?.album) hits.push({ artistIds: track.artists.map(a => a.id), ...release(track.album), song: track.name })
+    }
+    return hits
+  }
+
+  /**
+   * Up to ten of an artist's albums and singles. This is the lookup with the
+   * small daily allowance: throws SpotifyReleasesUnavailableError when refused.
+   */
+  async getArtistReleases(artistId: string): Promise<Release[]> {
+    if (Date.now() < this.releasesRefusedUntil) throw new SpotifyReleasesUnavailableError([])
+    const response = await this.catalogue(`/artists/${artistId}/albums?include_groups=album,single&limit=${SEARCH_PAGE}`)
+    if (response.status === 429) throw this.releasesRefused(response, [])
+    if (!response.ok) throw await requestError(response, 'Failed to list releases')
+    const found = await response.json() as { items?: (SearchAlbum | null)[] }
+    return (found.items ?? []).flatMap(album => album
+      ? [{ name: album.name, year: album.release_date?.slice(0, 4) ?? null, type: album.album_type ?? 'album' }]
+      : [])
   }
 
   /**

@@ -1,26 +1,26 @@
 /**
  * Artist Matcher Service
  *
- * Processes artists with PENDING Spotify status:
- * - Searches Spotify for matches
- * - Calculates confidence scores
- * - Updates status to AUTO_MATCHED, NEEDS_REVIEW, or NO_MATCH (tribute acts always go to review)
- * - Fetches popular tracks for matched artists
+ * The nightly job: decides a Spotify match for pending artists (name rules,
+ * then the AI check for doubtful ones), chooses songs for accepted matches,
+ * and looks again at matches made before the AI check.
  */
 
 import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
-import { looksLikeTribute } from './tribute'
+import { decideSpotifyMatch, AiCheckError } from '../artist-match/spotify-decision'
+import type { Decision } from '../artist-match/decide'
 import { SpotifyRateLimitError, SpotifyReleasesUnavailableError, type PopularTrack } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
-
-// Confidence thresholds
-const AUTO_MATCH_THRESHOLD = 0.9  // >= 0.9 = auto-matched
-const REVIEW_THRESHOLD = 0.5      // 0.5-0.9 = needs review, < 0.5 = no match
 
 // Rate limiting
 const DELAY_BETWEEN_ARTISTS_MS = 500  // Avoid hitting Spotify rate limits
 const REPICK_BATCH = 200
+const RECHECK_BATCH = 100
+// The releases lookup allows about 100 requests a day and the song picker needs most of them
+const RELEASE_LOOKUPS_PER_RUN = 20
+// One bad answer is bad luck; three in a row is an outage, and every further artist would cost Spotify requests for nothing
+const AI_FAILURES_BEFORE_STOPPING = 3
 
 export interface MatchResult {
   artistId: string
@@ -32,6 +32,9 @@ export interface MatchResult {
   error?: string
   rateLimited?: boolean
   songsWaiting?: boolean // Matched, but the songs need the releases lookup Spotify is refusing
+  written?: boolean      // False when the artist had changed since the run read it, so nothing was saved
+  aiFailed?: boolean     // The AI check could not be reached; nothing was written
+  decidedBy?: 'name' | 'ai' | 'musicbrainz'
 }
 
 export interface MatchJobResult {
@@ -46,6 +49,19 @@ export interface MatchJobResult {
   songsWaiting: number  // Artists whose songs need the releases lookup, which Spotify is refusing for now
   calls: number         // Spotify requests this run made
   budgetReached: boolean
+  acceptedByAi: number  // New artists the AI check matched
+  rejectedByAi: number  // New artists the AI check found nobody for
+  unsureByAi: number    // New artists the AI check could not settle, now in review
+  confirmedByMusicbrainz: number
+  aiFailures: number    // Artists left as they were because the AI check could not be reached
+  aiStopped: boolean    // The run stopped early after repeated AI failures
+  rechecked: number     // Existing matches looked at again
+  recheckKept: number
+  recheckFlagged: number     // Unsure: still in playlists, flagged for a look
+  recheckToReview: number    // Automatic matches moved to review
+  recheckAccepted: number    // Artists in review the re-check matched
+  recheckRejected: number    // Artists in review the re-check found nobody for
+  recheckStillInReview: number
   results: MatchResult[]
 }
 
@@ -120,22 +136,50 @@ export async function matchPendingArtists(
     songsWaiting: 0,
     calls: 0,
     budgetReached: false,
+    acceptedByAi: 0,
+    rejectedByAi: 0,
+    unsureByAi: 0,
+    confirmedByMusicbrainz: 0,
+    aiFailures: 0,
+    aiStopped: false,
+    rechecked: 0,
+    recheckKept: 0,
+    recheckFlagged: 0,
+    recheckToReview: 0,
+    recheckAccepted: 0,
+    recheckRejected: 0,
+    recheckStillInReview: 0,
     results: [],
   }
+  const lookups = { remaining: RELEASE_LOOKUPS_PER_RUN }
 
   const callsAtStart = spotifyService.callCount
   /** Whether another artist may be started. Call it only with an artist waiting, since it records a stop. */
   const mayContinue = () => {
     result.calls = spotifyService.callCount - callsAtStart
     if (result.calls >= maxCalls) result.budgetReached = true
+    return !result.rateLimited && !result.budgetReached && !result.aiStopped
+  }
+  /** The same, for work that needs no AI and so carries on through an AI outage */
+  const mayContinueWithoutAi = () => {
+    result.calls = spotifyService.callCount - callsAtStart
+    if (result.calls >= maxCalls) result.budgetReached = true
     return !result.rateLimited && !result.budgetReached
   }
-  const stopped = () => result.rateLimited || result.budgetReached
+  const stopped = () => result.rateLimited || result.budgetReached || result.aiStopped
+  let aiFailuresInARow = 0
+  const noteAi = (failed: boolean) => {
+    aiFailuresInARow = failed ? aiFailuresInARow + 1 : 0
+    if (failed) result.aiFailures++
+    if (aiFailuresInARow >= AI_FAILURES_BEFORE_STOPPING) result.aiStopped = true
+  }
 
   const match = async (pendingArtists: { id: string; name: string }[]) => {
     for (const artist of pendingArtists) {
       if (!mayContinue()) return
-      const matchResult = await matchSingleArtist(artist.id, artist.name)
+      const matchResult = await matchSingleArtist(artist.id, artist.name, lookups)
+      // A person settled this artist while the run was working: their decision stands
+      if (matchResult.written === false) continue
       result.results.push(matchResult)
       result.processed++
 
@@ -154,7 +198,15 @@ export async function matchPendingArtists(
       if (matchResult.error) {
         result.errors++
       }
+      if (matchResult.aiFailed) noteAi(true)
+      else if (matchResult.decidedBy === 'ai') noteAi(false)
       if (matchResult.songsWaiting) result.songsWaiting++
+      if (matchResult.decidedBy === 'musicbrainz') result.confirmedByMusicbrainz++
+      if (matchResult.decidedBy === 'ai') {
+        if (matchResult.status === 'AUTO_MATCHED') result.acceptedByAi++
+        if (matchResult.status === 'NO_MATCH') result.rejectedByAi++
+        if (matchResult.status === 'NEEDS_REVIEW') result.unsureByAi++
+      }
 
       // Every further request would be refused too
       if (matchResult.rateLimited) {
@@ -169,14 +221,126 @@ export async function matchPendingArtists(
   const upcoming = await findPendingMusicians(limit, { startsAt: { gte: new Date() } })
   await match(upcoming)
 
-  if (!stopped()) await repickSongs(result, mayContinue)
+  if (!result.rateLimited && !result.budgetReached) await repickSongs(result, mayContinueWithoutAi)
+
+  // Matches made before the AI check: those feeding the playlists first
+  const playingSoon = stopped() ? [] : await findUnchecked({ eventArtists: { some: { event: UPCOMING_MUSIC() } } })
+  await recheck(playingSoon, result, lookups, mayContinue, noteAi)
 
   if (!stopped() && upcoming.length < limit) {
     await match(await findPendingMusicians(limit - upcoming.length, {}, upcoming.map(a => a.id)))
   }
 
+  if (!stopped()) {
+    await recheck(await findUnchecked({}, playingSoon.map(a => a.id)), result, lookups, mayContinue, noteAi)
+  }
+
   result.calls = spotifyService.callCount - callsAtStart
   return result
+}
+
+const UPCOMING_MUSIC = (): Prisma.EventWhereInput => ({ isMusic: true, isCancelled: false, startsAt: { gte: new Date() } })
+
+/** Matches not yet looked at under the current rules. Automatic ones first, then those in review. */
+function findUnchecked(where: Prisma.ArtistWhereInput, excludeIds: string[] = []) {
+  return prisma.artist.findMany({
+    where: {
+      spotifyMatchCheckedAt: null,
+      spotifyMatchStatus: { in: ['AUTO_MATCHED', 'NEEDS_REVIEW'] },
+      id: { notIn: excludeIds },
+      ...where,
+    },
+    take: RECHECK_BATCH,
+    // The status enum lists AUTO_MATCHED before NEEDS_REVIEW
+    orderBy: [{ spotifyMatchStatus: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, name: true, spotifyId: true, spotifyName: true, spotifyMatchStatus: true },
+  })
+}
+
+/**
+ * Look again at existing matches. An automatic match that is confirmed, or
+ * that the AI is only unsure about, keeps its place in the playlists; one the
+ * decision does not support goes to a person. A failure writes nothing.
+ */
+async function recheck(
+  artists: { id: string; name: string; spotifyId: string | null; spotifyName: string | null; spotifyMatchStatus: SpotifyMatchStatus }[],
+  result: MatchJobResult,
+  lookups: { remaining: number },
+  mayContinue: () => boolean,
+  noteAi: (failed: boolean) => void
+): Promise<void> {
+  for (const artist of artists) {
+    if (!mayContinue()) return
+    // Write only if the artist is still as this run read it: a person may have decided meanwhile
+    const unchanged = { id: artist.id, spotifyMatchStatus: artist.spotifyMatchStatus, spotifyMatchCheckedAt: null }
+    const write = async (data: Prisma.ArtistUpdateManyMutationInput) =>
+      (await prisma.artist.updateMany({ where: unchanged, data })).count > 0
+
+    try {
+      const decision = await decideSpotifyMatch(artist, lookups)
+      const byAi = decision.outcome === 'accept' ? decision.source === 'ai' : decision.byAi
+      if (byAi) noteAi(false)
+      const looked = {
+        spotifyMatchSource: decision.outcome === 'accept' ? decision.source : byAi ? 'ai' : 'name',
+        spotifyMatchNote: decision.note,
+        spotifyMatchCheckedAt: new Date(),
+      }
+      let written: boolean
+      let count: 'recheckKept' | 'recheckFlagged' | 'recheckToReview' | 'recheckAccepted' | 'recheckRejected' | 'recheckStillInReview'
+
+      if (artist.spotifyMatchStatus === 'NEEDS_REVIEW') {
+        if (decision.outcome === 'unsure') {
+          // Stays in review with the candidate already there, now with a reason
+          written = await write(looked)
+          count = 'recheckStillInReview'
+        } else {
+          // The candidate that was in review is about to be replaced or removed, so the note keeps it
+          const was = decision.outcome === 'none' && artist.spotifyId
+            ? ` Was in review against ${artist.spotifyName ?? 'Spotify artist'} (${artist.spotifyId}).`
+            : ''
+          written = (await saveDecision(artist.id, artist.name, { ...decision, note: decision.note + was }, unchanged)).written
+          count = decision.outcome === 'accept' ? 'recheckAccepted' : 'recheckRejected'
+        }
+      } else if (decision.outcome === 'accept' && decision.candidate.id === artist.spotifyId) {
+        written = await write({ ...looked, spotifyMatchFlagged: false })
+        count = 'recheckKept'
+      } else if (decision.outcome === 'unsure' && decision.byAi && artist.spotifyId && decision.considered.includes(artist.spotifyId)) {
+        // The matched artist is one of those the AI could not choose between
+        written = await write({ ...looked, spotifyMatchFlagged: true })
+        count = 'recheckFlagged'
+      } else if (decision.outcome === 'none' && artist.spotifyId && decision.incomplete.includes(artist.spotifyId)) {
+        // "Nobody fits" was reached without the matched artist's full releases, which is how a
+        // correct match gets rejected. Not enough to take the songs out of the playlists.
+        written = await write({
+          ...looked,
+          spotifyMatchNote: `${decision.note} Judged without the full list of releases for the matched artist, so the match stays for now.`,
+          spotifyMatchFlagged: true,
+        })
+        count = 'recheckFlagged'
+      } else {
+        // Nothing supports the match as it stands: the decision picked a different artist or
+        // nobody, or never weighed the matched one. It overturns an earlier decision, so a
+        // person sees it. The stored Spotify artist is left for them to compare.
+        const note = decision.outcome === 'accept'
+          ? `Re-check picked a different Spotify artist: ${decision.candidate.name} (${decision.candidate.id}). ${decision.note}`
+          : decision.outcome === 'unsure' && decision.byAi
+            ? `The matched Spotify artist was not among those weighed on re-check. ${decision.note}`
+            : decision.note
+        written = await write({ ...looked, spotifyMatchNote: note, spotifyMatchStatus: 'NEEDS_REVIEW', spotifyMatchFlagged: false })
+        count = 'recheckToReview'
+      }
+      if (written) {
+        result.rechecked++
+        result[count]++
+      }
+    } catch (err) {
+      console.error(`Failed to re-check ${artist.name}:`, err)
+      result.errors++
+      if (err instanceof SpotifyRateLimitError) result.rateLimited = true
+      if (err instanceof AiCheckError) noteAi(true)
+    }
+    await sleep(DELAY_BETWEEN_ARTISTS_MS)
+  }
 }
 
 /**
@@ -233,103 +397,123 @@ async function repickSongs(result: MatchJobResult, mayContinue: () => boolean): 
 }
 
 /**
- * Match a single artist by ID
+ * Decide and save the Spotify match for one artist. `lookups` is the run's
+ * shared allowance of release lookups.
  */
 export async function matchSingleArtist(
   artistId: string,
-  artistName: string
+  artistName: string,
+  lookups: { remaining: number } = { remaining: RELEASE_LOOKUPS_PER_RUN }
 ): Promise<MatchResult> {
   try {
-    const match = await spotifyService.matchArtist(artistName)
-
-    if (!match) {
-      // No match found
-      await prisma.artist.update({
-        where: { id: artistId },
-        data: {
-          spotifyMatchStatus: 'NO_MATCH',
-          spotifyMatchConfidence: 0,
-        },
-      })
-
-      return {
-        artistId,
-        artistName,
-        status: 'NO_MATCH',
-      }
-    }
-
-    // Determine status based on confidence
-    let status: SpotifyMatchStatus
-    if (match.confidence >= AUTO_MATCH_THRESHOLD) {
-      status = (await isTributeAct(artistId)) ? 'NEEDS_REVIEW' : 'AUTO_MATCHED'
-    } else if (match.confidence >= REVIEW_THRESHOLD) {
-      status = 'NEEDS_REVIEW'
-    } else {
-      status = 'NO_MATCH'
-    }
-
-    // For auto-matched or needs-review, fetch popular tracks
-    let popularTracks = null
-    let partialTracks: PopularTrack[] = []
-    let songsWaiting = false
-    if (status === 'AUTO_MATCHED' || status === 'NEEDS_REVIEW') {
-      try {
-        popularTracks = await spotifyService.getPopularTracks(match.artist.id, 4, match.artist.name)
-      } catch (err) {
-        if (err instanceof SpotifyRateLimitError) throw err
-        if (err instanceof SpotifyReleasesUnavailableError) {
-          partialTracks = err.partial
-          songsWaiting = true
-        } else console.warn(`Failed to get tracks for ${artistName}:`, err)
-      }
-    }
-
-    // Update artist record
-    await prisma.artist.update({
-      where: { id: artistId },
-      data: {
-        spotifyId: match.artist.id,
-        spotifyName: match.artist.name,
-        spotifyMatchConfidence: match.confidence,
-        spotifyMatchStatus: status,
-        // Without the full set of songs for this match, clear any left from an earlier one and
-        // keep what was found. Not marked complete, so the sync or the nightly re-pick finishes it.
-        spotifyPopularTracks: JSON.parse(JSON.stringify(popularTracks ?? partialTracks)),
-        spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
-        spotifyTracksById: !!popularTracks,
-      },
-    })
-
-    return {
-      artistId,
-      artistName,
-      status,
-      spotifyId: match.artist.id,
-      spotifyName: match.artist.name,
-      confidence: match.confidence,
-      songsWaiting,
-    }
+    const decision = await decideSpotifyMatch({ id: artistId, name: artistName }, lookups)
+    // Only while still pending: a person may have settled the artist since the run read its list
+    return await saveDecision(artistId, artistName, decision, { id: artistId, spotifyMatchStatus: 'PENDING' })
   } catch (err) {
     console.error(`Error matching artist ${artistName}:`, err)
 
     return {
       artistId,
       artistName,
-      status: 'PENDING',  // Keep pending on error to retry later
+      status: 'PENDING',  // Nothing was written, so the artist is tried again later
       error: err instanceof Error ? err.message : 'Unknown error',
       rateLimited: err instanceof SpotifyRateLimitError,
+      aiFailed: err instanceof AiCheckError,
     }
   }
 }
 
-async function isTributeAct(artistId: string): Promise<boolean> {
-  const events = await prisma.event.findMany({
-    where: { isMusic: true, eventArtists: { some: { artistId } } },
-    select: { title: true, description: true },
+/**
+ * Save a decision as the artist's match: accepted, in review, or not on
+ * Spotify. Writes only to the artist matching `only`, and says whether it did.
+ */
+async function saveDecision(
+  artistId: string,
+  artistName: string,
+  decision: Decision,
+  only: Prisma.ArtistWhereInput
+): Promise<MatchResult & { written: boolean }> {
+  const decidedBy = decision.outcome === 'accept' ? decision.source : decision.byAi ? 'ai' : 'name'
+  const looked = {
+    spotifyMatchSource: decidedBy,
+    spotifyMatchNote: decision.note,
+    spotifyMatchCheckedAt: new Date(),
+    spotifyMatchFlagged: false,
+  }
+
+  if (decision.outcome === 'none') {
+    const { count } = await prisma.artist.updateMany({
+      where: only,
+      data: {
+        ...looked,
+        spotifyId: null,
+        spotifyName: null,
+        spotifyMatchStatus: 'NO_MATCH',
+        spotifyMatchConfidence: decision.candidate?.confidence ?? 0,
+        spotifyPopularTracks: [],
+        spotifyTracksUpdatedAt: null,
+        spotifyTracksById: false,
+      },
+    })
+    return { artistId, artistName, status: 'NO_MATCH', decidedBy, written: count > 0 }
+  }
+
+  const { candidate } = decision
+  const status: SpotifyMatchStatus = decision.outcome === 'accept' ? 'AUTO_MATCHED' : 'NEEDS_REVIEW'
+
+  // Songs only for an accepted match. One in review is not public, and the
+  // playlist sync fetches songs for a match a person later approves.
+  let popularTracks = null
+  let partialTracks: PopularTrack[] = []
+  let songsWaiting = false
+  if (status === 'AUTO_MATCHED') {
+    try {
+      popularTracks = await spotifyService.getPopularTracks(candidate.id, 4, candidate.name)
+    } catch (err) {
+      if (err instanceof SpotifyRateLimitError) throw err
+      if (err instanceof SpotifyReleasesUnavailableError) {
+        partialTracks = err.partial
+        songsWaiting = true
+      } else console.warn(`Failed to get tracks for ${artistName}:`, err)
+    }
+  }
+
+  const { count } = await prisma.artist.updateMany({
+    where: only,
+    data: {
+      ...looked,
+      spotifyId: candidate.id,
+      spotifyName: candidate.name,
+      spotifyMatchConfidence: candidate.confidence,
+      spotifyMatchStatus: status,
+      // Without the full set of songs for this match, clear any left from an earlier one and
+      // keep what was found. Not marked complete, so the sync or the nightly re-pick finishes it.
+      spotifyPopularTracks: JSON.parse(JSON.stringify(popularTracks ?? partialTracks)),
+      spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
+      spotifyTracksById: !!popularTracks,
+    },
   })
-  return events.some(looksLikeTribute)
+
+  return {
+    artistId,
+    artistName,
+    status,
+    spotifyId: candidate.id,
+    spotifyName: candidate.name,
+    confidence: candidate.confidence,
+    songsWaiting,
+    decidedBy,
+    written: count > 0,
+  }
 }
+
+/** A person's decision replaces any earlier reason or flag, and is not re-checked. */
+const DECIDED_BY_A_PERSON = () => ({
+  spotifyMatchSource: 'manual',
+  spotifyMatchNote: null,
+  spotifyMatchCheckedAt: new Date(),
+  spotifyMatchFlagged: false,
+})
 
 /**
  * Manually set an artist's Spotify match
@@ -369,6 +553,7 @@ export async function manuallyMatchArtist(
         spotifyName: spotifyArtist.name,
         spotifyMatchConfidence: 1.0,  // Manual = 100% confidence
         spotifyMatchStatus: 'VERIFIED',
+        ...DECIDED_BY_A_PERSON(),
         // Without songs for this match, clear any left from an earlier one; the playlist sync fetches them
         spotifyPopularTracks: popularTracks ? JSON.parse(JSON.stringify(popularTracks)) : [],
         spotifyTracksUpdatedAt: popularTracks ? new Date() : null,
@@ -404,6 +589,7 @@ export async function markArtistNoMatch(artistId: string): Promise<void> {
       spotifyMatchStatus: 'NO_MATCH',
       spotifyPopularTracks: undefined,
       spotifyTracksUpdatedAt: null,
+      ...DECIDED_BY_A_PERSON(),
     },
   })
 }
@@ -421,6 +607,11 @@ export async function resetArtistMatch(artistId: string): Promise<void> {
       spotifyMatchStatus: 'PENDING',
       spotifyPopularTracks: undefined,
       spotifyTracksUpdatedAt: null,
+      // Nothing of the old decision is left, so the artist is matched afresh
+      spotifyMatchSource: null,
+      spotifyMatchNote: null,
+      spotifyMatchCheckedAt: null,
+      spotifyMatchFlagged: false,
     },
   })
 }
@@ -434,9 +625,10 @@ export async function getMatchingStats(): Promise<{
   needsReview: number
   verified: number
   noMatch: number
+  flagged: number
   total: number
 }> {
-  const [pending, autoMatched, needsReview, verified, noMatch] =
+  const [pending, autoMatched, needsReview, verified, noMatch, flagged] =
     await Promise.all([
       prisma.artist.count({
         where: { spotifyMatchStatus: 'PENDING', eventArtists: { some: { event: { isMusic: true } } } },
@@ -445,6 +637,8 @@ export async function getMatchingStats(): Promise<{
       prisma.artist.count({ where: { spotifyMatchStatus: 'NEEDS_REVIEW' } }),
       prisma.artist.count({ where: { spotifyMatchStatus: 'VERIFIED' } }),
       prisma.artist.count({ where: { spotifyMatchStatus: 'NO_MATCH' } }),
+      // Automatic matches a re-check was unsure about: still in playlists, shown in the review list
+      prisma.artist.count({ where: { spotifyMatchStatus: 'AUTO_MATCHED', spotifyMatchFlagged: true } }),
     ])
 
   return {
@@ -453,6 +647,7 @@ export async function getMatchingStats(): Promise<{
     needsReview,
     verified,
     noMatch,
+    flagged,
     total: pending + autoMatched + needsReview + verified + noMatch,
   }
 }

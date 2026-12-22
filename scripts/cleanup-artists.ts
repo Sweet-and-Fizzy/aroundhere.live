@@ -17,7 +17,7 @@ import { MODELS } from '../server/services/llm/models'
 import { ARTIST_RULES, PERFORMER_RULES } from '../server/services/classifier/prompts'
 import { artistsInListing, canHaveArtists } from '../server/services/classifier/artists'
 import type { EventType } from '../server/services/classifier/types'
-import { nameConfidence } from '../server/services/spotify/name-confidence'
+import { nameConfidence } from '../server/services/artist-match/name-confidence'
 import { slugify } from '../server/utils/html'
 import { artistSlugVariants, pickKnownArtist } from '../server/utils/artist-linking'
 
