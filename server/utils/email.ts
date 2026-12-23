@@ -3,7 +3,7 @@ import { Resend } from 'resend'
 import { createCheckedSend } from './email-send'
 import { reportEmailFailure } from '../services/alerting'
 import { eventLocationName, eventLocationCity } from '../../shared/utils/eventLocation'
-import { firstEmailIntro, interestsNoteText, regionNoteText, weeklyEmailBlocks } from './email-weekly-blocks'
+import { firstEmailIntro, interestsNoteText, pickDetailLine, regionNoteText, weeklyEmailBlocks } from './email-weekly-blocks'
 import { createUnsubscribeToken } from './unsubscribe-token'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -1153,10 +1153,8 @@ function generateRecommendationPlainText(
           timeZone: 'America/New_York',
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
-        const details: string[] = []
-        if (item.event.summary) details.push(item.event.summary)
-        if (item.explanation) details.push(item.explanation)
-        const detailStr = details.length > 0 ? `\n    ${details.join('\n    ')}` : ''
+        const detail = pickDetailLine(item.explanation, item.event.summary)
+        const detailStr = detail ? `\n    ${detail}` : ''
         return `  - ${item.event.title}\n    ${date} @ ${venue}${detailStr}\n    ${baseUrl}/events/${item.event.slug}`
       })
       .join('\n\n')
@@ -1173,10 +1171,8 @@ function generateRecommendationPlainText(
           timeZone: 'America/New_York',
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
-        const details: string[] = []
-        if (item.event.summary) details.push(item.event.summary)
-        if (item.explanation) details.push(item.explanation)
-        const detailStr = details.length > 0 ? `\n    ${details.join('\n    ')}` : ''
+        const detail = pickDetailLine(item.explanation, item.event.summary)
+        const detailStr = detail ? `\n    ${detail}` : ''
         return `  - ${item.event.title}\n    ${date} @ ${venue}${detailStr}\n    ${baseUrl}/events/${item.event.slug}`
       })
       .join('\n\n')

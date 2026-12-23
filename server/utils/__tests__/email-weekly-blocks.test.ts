@@ -9,6 +9,7 @@ import {
   renderRegionNote,
   weeklyEmailBlocks,
   weeklyRecipientWhere,
+  pickDetailLine,
 } from '../email-weekly-blocks'
 
 const base = 'https://x.test'
@@ -108,5 +109,16 @@ describe('weeklyEmailBlocks', () => {
   it('leaves the region out of the intro when there are no listings', () => {
     const { intro } = weeklyEmailBlocks({ isFirstEmail: true, listingRegionName: 'Western MA', hasTasteProfile: true }, false, base)
     expect(intro).toContain('live music picks based on what you like')
+  })
+})
+
+describe('pickDetailLine', () => {
+  it('uses the note when there is one, so the text email does not say the same thing twice', () => {
+    expect(pickDetailLine('Four songwriters in the round.', 'Four songwriters trade songs at this seated show.')).toBe('Four songwriters in the round.')
+  })
+
+  it('falls back to the event summary when there is no note', () => {
+    expect(pickDetailLine('', 'A seated show.')).toBe('A seated show.')
+    expect(pickDetailLine(undefined, null)).toBe('')
   })
 })
