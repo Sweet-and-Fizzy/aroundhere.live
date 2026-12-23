@@ -150,7 +150,7 @@ export async function runScraper(scraper: BaseScraper): Promise<RunnerResult> {
 
   if (result.success && result.events.length > 0) {
     // Get the venue for this scraper
-    const venue = await prisma.venue.findFirst({
+    const venue = await prisma.venue.findUnique({
       where: { slug: scraper.config.venueSlug },
       include: { region: true },
     })

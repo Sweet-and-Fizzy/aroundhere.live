@@ -10,6 +10,7 @@ import { geocodeAddress, buildFullAddress } from '../../services/geocoding'
 import { createPrismaRegionStore } from '../../services/regions/store'
 import { llmService } from '../../services/llm'
 import { resolveRegionForVenue } from '../../services/regions/resolve'
+import { freeVenueSlug, venueSlugBase } from '../../utils/venue-slug'
 import { notifyScraperApproved, notifyVenueApproved } from '../../services/notifications'
 
 // Type for venue data stored in session JSON
@@ -113,35 +114,8 @@ export default defineEventHandler(async (event) => {
 
         // Generate slug if not provided
         const venueName = venueData.name ?? 'unnamed-venue'
-        let slug = venueSlug || venueName.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-
-        // Check if slug already exists and make it unique if needed
-        const existingVenue = await tx.venue.findUnique({
-          where: {
-            regionId_slug: {
-              regionId,
-              slug,
-            },
-          },
-        })
-
-        if (existingVenue) {
-          // Append a number to make it unique
-          let counter = 1
-          let uniqueSlug = `${slug}-${counter}`
-          while (await tx.venue.findUnique({
-            where: {
-              regionId_slug: {
-                regionId,
-                slug: uniqueSlug,
-              },
-            },
-          })) {
-            counter++
-            uniqueSlug = `${slug}-${counter}`
-          }
-          slug = uniqueSlug
-        }
+        // Unique across the whole site, so a new city's venue never takes an address in use
+        const slug = await freeVenueSlug(tx, venueSlug || venueSlugBase(venueName))
 
         venue = await tx.venue.create({
           data: {

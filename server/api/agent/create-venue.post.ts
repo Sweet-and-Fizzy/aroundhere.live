@@ -3,13 +3,7 @@ import { createPrismaRegionStore } from '../../services/regions/store'
 import { llmService } from '../../services/llm'
 import { resolveRegionForVenue } from '../../services/regions/resolve'
 import { geocodeAddress, buildFullAddress } from '../../services/geocoding'
-
-function generateSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-}
+import { freeVenueSlug, venueSlugBase } from '../../utils/venue-slug'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -39,14 +33,8 @@ export default defineEventHandler(async (event) => {
   )
   const region = { id: regionId }
 
-  // Generate unique slug
-  let slug = generateSlug(venueData.name)
-  const existingVenue = await prisma.venue.findFirst({
-    where: { slug, regionId: region.id },
-  })
-  if (existingVenue) {
-    slug = `${slug}-${Date.now()}`
-  }
+  // Unique across the whole site, not only within the venue's region
+  const slug = await freeVenueSlug(prisma, venueSlugBase(venueData.name))
 
   // Create venue
   const venue = await prisma.venue.create({

@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Get venue from database
-  const venue = await prisma.venue.findFirst({
+  const venue = await prisma.venue.findUnique({
     where: { slug: venueSlug },
     include: { region: true },
   })
