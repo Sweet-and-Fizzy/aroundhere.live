@@ -1,3 +1,5 @@
+import { requiresAdmin } from '../utils/admin-routes'
+
 export default defineEventHandler(async (event) => {
   // Skip auth check for public routes
   const publicRoutes = [
@@ -10,15 +12,8 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  // Admin routes require ADMIN or MODERATOR role
-  const adminRoutes = [
-    '/api/admin',
-    '/api/agent',
-  ]
-
-  const requiresAdmin = adminRoutes.some(route => event.path.startsWith(route))
-
-  if (requiresAdmin) {
+  // Admin and moderator routes; the list lives in server/utils/admin-routes.ts
+  if (requiresAdmin(event.method, event.path)) {
     const session = await getUserSession(event)
 
     if (!session?.user) {
