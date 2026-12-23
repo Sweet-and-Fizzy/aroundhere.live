@@ -121,3 +121,23 @@ export function checkProposal(input: CheckProposalInput): CheckProposalResult {
   }
   return errors.length ? { ok: false, errors } : { ok: true, regions }
 }
+
+/**
+ * Whether each new region starts public. Venues that are public today stay
+ * public after a split and hidden ones stay hidden; a new region that would
+ * hold both is refused.
+ */
+export function newRegionVisibility(
+  plan: PartitionPlan,
+  publicRegionIds: Set<string>,
+): { ok: true; isPublic: boolean[] } | { ok: false; mixed: string[] } {
+  const mixed: string[] = []
+  const isPublic = plan.newRegions.map((region, index) => {
+    const sources = plan.venueMoves
+      .filter(m => 'newIndex' in m.region && m.region.newIndex === index)
+      .map(m => publicRegionIds.has(m.fromRegionId))
+    if (sources.includes(true) && sources.includes(false)) mixed.push(region.name)
+    return sources.includes(true)
+  })
+  return mixed.length ? { ok: false, mixed } : { ok: true, isPublic }
+}

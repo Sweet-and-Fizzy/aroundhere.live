@@ -3,7 +3,7 @@ import { resolveRegionForVenue, type LlmClient } from '../resolve'
 import type { NewTownRow, RegionStore } from '../store'
 import type { RegionSummary } from '../types'
 
-const ns: RegionSummary = { id: 'ns', name: 'the North Shore', centroidLat: 42.52, centroidLng: -70.9, towns: ['salem|ma'] }
+const ns: RegionSummary = { id: 'ns', name: 'the North Shore', centroidLat: 42.52, centroidLng: -70.9, towns: ['salem|ma'], isPublic: true }
 const beverly = { city: 'Beverly', state: 'MA', latitude: 42.558, longitude: -70.88 }
 
 function setup(opts: { towns?: Record<string, string>; regions?: RegionSummary[]; llmReply?: string | Error; insertConflictWith?: string } = {}) {
@@ -77,5 +77,37 @@ describe('resolveRegionForVenue', () => {
   it('re-reads the stored row when a concurrent insert wins the unique townKey', async () => {
     const { deps } = setup({ insertConflictWith: 'ns-from-other-request' })
     expect(await resolveRegionForVenue(deps, beverly)).toEqual({ regionId: 'ns-from-other-request', via: 'mapped' })
+  })
+})
+
+describe('placement never crosses between hidden and public regions', () => {
+  // Boston's centroid is about 16 miles from Beverly, the North Shore's about 3
+  const boston: RegionSummary = { id: 'boston', name: 'Boston', centroidLat: 42.36, centroidLng: -71.06, towns: ['boston|ma'], isPublic: false }
+  const cambridge = { city: 'Cambridge', state: 'MA', latitude: 42.373, longitude: -71.11 }
+
+  it('offers only public regions to a town whose nearest region is public', async () => {
+    const { deps, llmCalls } = setup({ regions: [ns, boston] })
+    await resolveRegionForVenue(deps, beverly)
+    expect(llmCalls[0]).toContain('id "ns"')
+    expect(llmCalls[0]).not.toContain('id "boston"')
+  })
+
+  it('holds a town near a public region when the answer names a hidden one', async () => {
+    const { deps, inserted } = setup({ regions: [ns, boston], llmReply: '{"regionId":"boston"}' })
+    expect(await resolveRegionForVenue(deps, beverly)).toEqual({ regionId: 'holding', via: 'holding' })
+    expect(inserted).toHaveLength(0)
+  })
+
+  it('offers only hidden regions to a town whose nearest region is hidden', async () => {
+    const { deps, llmCalls } = setup({ regions: [ns, boston], llmReply: '{"regionId":"boston"}' })
+    expect(await resolveRegionForVenue(deps, cambridge)).toEqual({ regionId: 'boston', via: 'llm' })
+    expect(llmCalls[0]).toContain('id "boston"')
+    expect(llmCalls[0]).not.toContain('id "ns"')
+  })
+
+  it('never puts a town near a hidden region into a public one', async () => {
+    const { deps, inserted } = setup({ regions: [ns, boston], llmReply: '{"regionId":"ns"}' })
+    expect(await resolveRegionForVenue(deps, cambridge)).toEqual({ regionId: 'holding', via: 'holding' })
+    expect(inserted).toHaveLength(0)
   })
 })

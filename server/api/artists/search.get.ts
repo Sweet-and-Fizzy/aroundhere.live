@@ -6,6 +6,7 @@
  */
 
 import { prisma } from '../../utils/prisma'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -17,12 +18,14 @@ export default defineEventHandler(async (event) => {
   }
 
   // Search by name (case-insensitive contains)
+  const access = await regionAccess(event)
   const artists = await prisma.artist.findMany({
     where: {
       name: {
         contains: q,
         mode: 'insensitive',
       },
+      ...access.artist,
     },
     select: {
       id: true,

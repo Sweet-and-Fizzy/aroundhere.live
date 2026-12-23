@@ -101,6 +101,7 @@ async function main() {
       slug: 'western-ma',
       timezone: 'America/New_York',
       defaultRadius: 30,
+      isPublic: true,
     },
   })
   console.log(`Created region: ${region.name}`)

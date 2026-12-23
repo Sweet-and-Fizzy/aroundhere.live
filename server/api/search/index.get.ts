@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -46,6 +47,8 @@ export default defineEventHandler(async (event) => {
     regionIds = regionRecords.map(r => r.id)
   }
 
+  const access = await regionAccess(event)
+
   // Base where clause (date range, status, text search)
   const baseWhere: Prisma.EventWhereInput = {
     startsAt: {
@@ -54,6 +57,7 @@ export default defineEventHandler(async (event) => {
     },
     reviewStatus: 'APPROVED',
     isCancelled: false,
+    ...access.event,
     // Text search - match title, description, venue name, or artist name
     OR: [
       { title: { contains: q, mode: 'insensitive' } },
@@ -170,6 +174,7 @@ export default defineEventHandler(async (event) => {
     prisma.artist.findMany({
       where: {
         name: { contains: q, mode: 'insensitive' },
+        ...access.artist,
       },
       take: 5,
     }),
@@ -179,6 +184,7 @@ export default defineEventHandler(async (event) => {
       where: {
         isActive: true,
         ...(regionId && { regionId }),
+        ...access.venue,
         name: { contains: q, mode: 'insensitive' },
       },
       take: 5,

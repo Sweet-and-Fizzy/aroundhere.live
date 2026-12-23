@@ -34,9 +34,9 @@ export function createPrismaRegionStore(prisma: PrismaClient): RegionStore {
     async listRegionsWithCentroids() {
       const regions = await prisma.region.findMany({
         where: { slug: { not: HOLDING_REGION_SLUG }, centroidLat: { not: null }, centroidLng: { not: null } },
-        select: { id: true, name: true, centroidLat: true, centroidLng: true, towns: { select: { townKey: true }, take: 25, orderBy: { createdAt: 'asc' } } },
+        select: { id: true, name: true, isPublic: true, centroidLat: true, centroidLng: true, towns: { select: { townKey: true }, take: 25, orderBy: { createdAt: 'asc' } } },
       })
-      return regions.map(r => ({ id: r.id, name: r.name, centroidLat: r.centroidLat!, centroidLng: r.centroidLng!, towns: r.towns.map(t => t.townKey) }))
+      return regions.map(r => ({ id: r.id, name: r.name, isPublic: r.isPublic, centroidLat: r.centroidLat!, centroidLng: r.centroidLng!, towns: r.towns.map(t => t.townKey) }))
     },
     async getHoldingRegionId() {
       const region = await prisma.region.upsert({

@@ -107,3 +107,27 @@ describe('eventFilterConditions', () => {
     expect(city).not.toContainEqual({ regionId: { in: ['r1'] } })
   })
 })
+
+describe('hidden regions in the events list', () => {
+  const PUBLIC_REGIONS = { region: { isPublic: true } }
+
+  it('leaves out events in hidden regions unless told otherwise', () => {
+    expect(eventFilterConditions(filters())).toContainEqual(PUBLIC_REGIONS)
+    expect(eventFilterConditions(filters({ regionIds: ['hidden-region'] }))).toContainEqual(PUBLIC_REGIONS)
+    expect(eventFilterConditions(filters({ venueId: 'v1' }))).toContainEqual(PUBLIC_REGIONS)
+  })
+
+  it.each(['venue', 'genre', 'type', 'city'] as const)('leaves them out of the %s counts too', (facet) => {
+    expect(eventFilterConditions(filters(), facet)).toContainEqual(PUBLIC_REGIONS)
+  })
+
+  it('includes them for someone allowed to see hidden regions', () => {
+    expect(eventFilterConditions(filters({ includeHidden: true }))).not.toContainEqual(PUBLIC_REGIONS)
+  })
+
+  it('cannot be switched on from the address', () => {
+    const parsed = parseEventListQuery({ includeHidden: 'true' }, 'America/New_York')
+    expect(parsed.includeHidden).toBeUndefined()
+    expect(eventFilterConditions(parsed)).toContainEqual(PUBLIC_REGIONS)
+  })
+})

@@ -12,6 +12,7 @@
 
 import { prisma } from '../../utils/prisma'
 import { similarityScore } from '../../scrapers/dedup'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -33,8 +34,10 @@ export default defineEventHandler(async (event) => {
   const firstChars = nameLower.substring(0, 3)
 
   // Get candidates: exact prefix match, or contains the name, or name contains them
+  const access = await regionAccess(event)
   const candidates = await prisma.artist.findMany({
     where: {
+      AND: [access.artist],
       OR: [
         // Starts with same characters
         { name: { startsWith: firstChars, mode: 'insensitive' } },

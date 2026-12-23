@@ -6,6 +6,7 @@
 
 import prisma from '../../../utils/prisma'
 import type { EventAttendanceStatus } from '@prisma/client'
+import { regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -38,8 +39,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Verify event exists
-  const eventRecord = await prisma.event.findUnique({
-    where: { id: eventId },
+  const access = await regionAccess(event)
+  const eventRecord = await prisma.event.findFirst({
+    where: { id: eventId, ...access.event },
     select: { id: true },
   })
 

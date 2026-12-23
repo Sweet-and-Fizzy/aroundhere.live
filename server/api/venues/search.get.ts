@@ -6,6 +6,7 @@
  */
 
 import { prisma } from '../../utils/prisma'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -17,9 +18,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // Search by name (case-insensitive contains)
+  const access = await regionAccess(event)
   const venues = await prisma.venue.findMany({
     where: {
       isActive: true,
+      ...access.venue,
       name: {
         contains: q,
         mode: 'insensitive',

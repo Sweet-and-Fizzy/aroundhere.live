@@ -1,4 +1,5 @@
 import prisma from '../../../utils/prisma'
+import { regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -21,8 +22,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Verify venue exists
-  const venue = await prisma.venue.findUnique({
-    where: { id: body.venueId },
+  const access = await regionAccess(event)
+  const venue = await prisma.venue.findFirst({
+    where: { id: body.venueId, ...access.venue },
     select: { id: true, name: true, slug: true },
   })
 

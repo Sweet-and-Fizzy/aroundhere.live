@@ -4,13 +4,30 @@ definePageMeta({
 })
 
 type Town = { id: string; townKey: string; city: string; state: string; source: 'SEED' | 'LLM' | 'ADMIN' }
-type Region = { id: string; name: string; slug: string; isActive: boolean; venueCount: number; towns: Town[] }
+type Region = { id: string; name: string; slug: string; isActive: boolean; isPublic: boolean; venueCount: number; towns: Town[] }
 
 const toast = useToast()
 const { data, refresh } = await useFetch<{ regions: Region[] }>('/api/admin/regions')
 const regions = computed(() => data.value?.regions ?? [])
 const regionItems = computed(() => regions.value.filter(r => r.slug !== 'other').map(r => ({ label: r.name, value: r.id })))
 const savingId = ref<string | null>(null)
+// Changing who can see a region takes two presses
+const confirmingId = ref<string | null>(null)
+
+async function setPublic(region: Region, isPublic: boolean) {
+  if (confirmingId.value !== region.id) {
+    confirmingId.value = region.id
+    return
+  }
+  confirmingId.value = null
+  try {
+    await $fetch(`/api/admin/regions/${region.id}`, { method: 'PATCH', body: { isPublic } })
+    toast.add({ title: isPublic ? `${region.name} is now public` : `${region.name} is now hidden`, color: 'success' })
+  } catch (error: any) {
+    toast.add({ title: 'Could not change the region', description: error.data?.message || 'Unknown error', color: 'error' })
+  }
+  await refresh()
+}
 
 async function reassign(town: Town, regionId: string) {
   savingId.value = town.id
@@ -50,7 +67,29 @@ useSeoMeta({ title: 'Admin - Regions' })
             >
               {{ region.isActive ? 'active' : 'inactive' }}
             </UBadge>
+            <UBadge
+              :color="region.isPublic ? 'success' : 'warning'"
+              variant="soft"
+              size="sm"
+            >
+              {{ region.isPublic ? 'public' : 'hidden' }}
+            </UBadge>
             <span class="ml-auto text-sm text-gray-500">{{ region.venueCount }} venues, {{ region.towns.length }} towns</span>
+            <UButton
+              v-if="region.slug !== 'other'"
+              size="xs"
+              variant="soft"
+              :color="confirmingId === region.id ? 'error' : 'neutral'"
+              @click="setPublic(region, !region.isPublic)"
+              @blur="confirmingId === region.id && (confirmingId = null)"
+            >
+              <template v-if="confirmingId === region.id">
+                {{ region.isPublic ? 'Hide from everyone?' : 'Show to everyone?' }}
+              </template>
+              <template v-else>
+                {{ region.isPublic ? 'Hide' : 'Make public' }}
+              </template>
+            </UButton>
           </div>
         </template>
         <p

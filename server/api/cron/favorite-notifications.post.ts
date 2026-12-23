@@ -16,6 +16,7 @@
 import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendFavoriteNotificationEmail } from '../../utils/email'
 import { prisma } from '../../utils/prisma'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 interface MatchedEvent {
   id: string
@@ -105,6 +106,8 @@ export default defineEventHandler(async (event) => {
             reviewStatus: 'APPROVED',
             startsAt: { gte: now }, // Only future events
             createdAt: { gte: sinceDate }, // Only recently added events
+            // Never alert about a region that is still hidden
+            ...PUBLIC_ONLY.event,
             // Skip events from sources with paused notifications
             source: {
               notificationsPaused: false,

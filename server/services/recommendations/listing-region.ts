@@ -5,10 +5,12 @@ export type RegionSummary = { id: string; name: string; timezone: string }
 export type ListingRegion = RegionSummary & { source: 'user' | 'activity' | 'fallback' }
 
 const REGION_SUMMARY = { id: true, name: true, timezone: true } as const
-const ELIGIBLE_REGION = { isActive: true, slug: { not: HOLDING_REGION_SLUG } }
+const ELIGIBLE_REGION = { isActive: true, isPublic: true, slug: { not: HOLDING_REGION_SLUG } }
 
 /** Events that belong in the weekly listings, before region and date filters. */
 export const listableEventWhere: Prisma.EventWhereInput = {
+  // Never list a hidden region, even for an account that points at one
+  region: { isPublic: true },
   isCancelled: false,
   reviewStatus: 'APPROVED',
   // Only include music events

@@ -1,6 +1,7 @@
 import prisma from '../../../utils/prisma'
 import { setCacheHeaders } from '../../../utils/cache'
 import { publicArtist } from '../../../utils/artist-public'
+import { regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   setCacheHeaders(event)
@@ -14,8 +15,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // An artist who only plays hidden regions is not found; one who plays both
+  // shows their public dates only
+  const access = await regionAccess(event)
   const artist = await prisma.artist.findFirst({
-    where: { slug },
+    where: { slug, ...access.artist },
     include: {
       artistReviews: {
         include: {
@@ -57,6 +61,7 @@ export default defineEventHandler(async (event) => {
       },
       startsAt: { gte: new Date() },
       reviewStatus: 'APPROVED',
+      ...access.event,
     },
     include: {
       venue: {
@@ -99,6 +104,7 @@ export default defineEventHandler(async (event) => {
       },
       startsAt: { lt: new Date() },
       reviewStatus: 'APPROVED',
+      ...access.event,
     },
   })
 

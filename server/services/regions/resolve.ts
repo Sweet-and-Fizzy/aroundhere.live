@@ -26,6 +26,8 @@ function isUniqueViolation(e: unknown): boolean {
 /**
  * Region for a venue: stored town mapping, else an LLM pick among nearby
  * existing regions (persisted), else the holding region (nothing persisted).
+ * A stored mapping is followed whichever side it is on, which is why a new
+ * city's towns are seeded before its venues.
  * Never call inside a Prisma transaction: it may make a network call.
  */
 export async function resolveRegionForVenue(deps: ResolveDeps, venue: VenueLocation): Promise<ResolveResult> {
@@ -40,7 +42,11 @@ export async function resolveRegionForVenue(deps: ResolveDeps, venue: VenueLocat
 
   if (venue.latitude == null || venue.longitude == null) return holding()
 
-  const candidates = selectCandidateRegions(await store.listRegionsWithCentroids(), venue.latitude, venue.longitude)
+  // A town is only ever offered regions on its nearest region's side of the
+  // hidden/public line, so a venue near a public region can't vanish into a
+  // hidden one and a hidden city's venue can't appear in a public region.
+  const nearby = selectCandidateRegions(await store.listRegionsWithCentroids(), venue.latitude, venue.longitude)
+  const candidates = nearby.filter(r => r.isPublic === nearby[0]!.isPublic)
   if (candidates.length === 0) return holding()
 
   const town = { townKey, city: cleanTownCity(venue.city, venue.state)!, state: normalizeStateCode(venue.state)!.toUpperCase(), lat: venue.latitude, lng: venue.longitude }

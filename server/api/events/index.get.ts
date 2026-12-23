@@ -4,6 +4,7 @@ import { setCacheHeaders } from '../../utils/cache'
 import { fromZonedTime } from 'date-fns-tz'
 import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../services/recommendations'
 import { parseEventListQuery, eventFilterConditions } from '../../utils/event-query'
+import { regionAccess } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -36,6 +37,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const filters = parseEventListQuery(query, timezone)
+  filters.includeHidden = (await regionAccess(event)).seesHidden
   const { startDate, endDate } = filters
   const limit = Math.min(parseInt(query.limit as string) || 50, 100)
   const offset = parseInt(query.offset as string) || 0

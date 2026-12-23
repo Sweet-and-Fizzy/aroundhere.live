@@ -18,7 +18,7 @@ import { HOLDING_REGION_SLUG, haversineDistance, selectCandidateRegions } from '
 import { cleanTownCity, normalizeStateCode, normalizeTownKey } from '../server/services/regions/town-key'
 import { buildPartitionPrompt } from '../server/services/regions/prompts'
 import { validatePartition } from '../server/services/regions/validate'
-import { checkProposal, findNameCollisions, planPartitionWrite } from '../server/services/regions/partition-plan'
+import { checkProposal, findNameCollisions, planPartitionWrite, newRegionVisibility } from '../server/services/regions/partition-plan'
 import { createPrismaRegionStore } from '../server/services/regions/store'
 import type { CandidateRegion, PartitionRegion, TownInput } from '../server/services/regions/types'
 
@@ -166,9 +166,16 @@ async function write(proposal: PartitionRegion[], towns: Map<string, TownInput>)
     process.exit(1)
   }
   const plan = await buildPlan(proposal, towns)
+  // Venues that are public today stay public, hidden ones stay hidden
+  const publicIds = new Set((await prisma.region.findMany({ where: { isPublic: true }, select: { id: true } })).map(r => r.id))
+  const visibility = newRegionVisibility(plan, publicIds)
+  if (!visibility.ok) {
+    console.error(`Refusing to write: these new regions would mix venues from public and hidden regions: ${visibility.mixed.join(', ')}.`)
+    process.exit(1)
+  }
   const touched = await prisma.$transaction(async (tx) => {
     const created: { id: string }[] = []
-    for (const r of plan.newRegions) created.push(await tx.region.create({ data: { name: r.name, slug: r.slug, isActive: true }, select: { id: true } }))
+    for (const [i, r] of plan.newRegions.entries()) created.push(await tx.region.create({ data: { name: r.name, slug: r.slug, isActive: true, isPublic: visibility.isPublic[i] }, select: { id: true } }))
     const idOf = (ref: { existingId: string } | { newIndex: number }) => ('existingId' in ref ? ref.existingId : created[ref.newIndex]!.id)
     for (const u of plan.townUpserts) {
       const regionId = idOf(u.region)

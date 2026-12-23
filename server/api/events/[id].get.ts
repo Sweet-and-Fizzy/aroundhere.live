@@ -1,5 +1,6 @@
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   setCacheHeaders(event)
@@ -13,8 +14,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const eventData = await prisma.event.findUnique({
-    where: { id },
+  const access = await regionAccess(event)
+  const eventData = await prisma.event.findFirst({
+    where: { id, ...access.event },
     include: {
       venue: true,
       region: {

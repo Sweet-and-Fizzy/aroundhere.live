@@ -2,6 +2,7 @@ import { getRequestIP } from 'h3'
 import { prisma } from '../../../utils/prisma'
 import { checkRateLimit } from '../../../utils/rate-limit'
 import { notifyEventReport } from '../../../services/notifications'
+import { regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -30,8 +31,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Verify event exists
-  const eventRecord = await prisma.event.findUnique({
-    where: { id },
+  const access = await regionAccess(event)
+  const eventRecord = await prisma.event.findFirst({
+    where: { id, ...access.event },
     select: { id: true, title: true, slug: true },
   })
 
