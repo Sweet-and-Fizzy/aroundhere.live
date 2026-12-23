@@ -4,6 +4,7 @@
  */
 
 import prisma from '../../../utils/prisma'
+import { PUBLIC_ONLY, regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -14,6 +15,17 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       message: 'Event ID is required',
+    })
+  }
+
+  // A hidden event has no related list for visitors, and related lists never
+  // include hidden regions, whoever asks
+  const access = await regionAccess(event)
+  const visible = await prisma.event.findFirst({ where: { id, ...access.event }, select: { id: true } })
+  if (!visible) {
+    throw createError({
+      statusCode: 404,
+      message: 'Event not found',
     })
   }
 
@@ -47,6 +59,7 @@ export default defineEventHandler(async (event) => {
         isCancelled: false,
         isMusic: true,
         reviewStatus: 'APPROVED',
+        ...PUBLIC_ONLY.event,
       },
       select: {
         id: true,
@@ -117,6 +130,7 @@ export default defineEventHandler(async (event) => {
       AND e."isMusic" = true
       AND e."reviewStatus" = 'APPROVED'
       AND e.embedding IS NOT NULL
+      AND e."regionId" IN (SELECT id FROM regions WHERE "isPublic")
     ORDER BY e.embedding <=> source.embedding
     LIMIT $2`,
     id,

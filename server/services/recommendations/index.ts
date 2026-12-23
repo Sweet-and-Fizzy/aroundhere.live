@@ -67,6 +67,7 @@
  */
 
 import { prisma } from '../../utils/prisma'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // Minimum confidence to include in recommendations
 export const MIN_CONFIDENCE_THRESHOLD = 0.6
@@ -274,6 +275,7 @@ export async function findCandidateEvents(
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
         AND embedding IS NOT NULL
+        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
         AND id != ALL(${excludeEventIds})
       ORDER BY "startsAt" ASC
     `
@@ -287,6 +289,7 @@ export async function findCandidateEvents(
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
         AND embedding IS NOT NULL
+        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
       ORDER BY "startsAt" ASC
     `
   } else if (excludeEventIds.length > 0) {
@@ -298,6 +301,7 @@ export async function findCandidateEvents(
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
         AND embedding IS NOT NULL
+        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
         AND id != ALL(${excludeEventIds})
       ORDER BY "startsAt" ASC
     `
@@ -310,6 +314,7 @@ export async function findCandidateEvents(
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
         AND embedding IS NOT NULL
+        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
       ORDER BY "startsAt" ASC
     `
   }
@@ -734,6 +739,7 @@ export async function findFavoriteArtistEvents(
     },
     isCancelled: false,
     isMusic: true,
+    ...PUBLIC_ONLY.event,
     eventArtists: {
       some: {
         artistId: { in: favoriteArtistIds },

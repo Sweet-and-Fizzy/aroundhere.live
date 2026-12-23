@@ -31,7 +31,8 @@ describe('Event Attendance API', () => {
     })
 
     it('verifies event exists before setting attendance', () => {
-      expect(postFile).toContain('prisma.event.findUnique')
+      expect(postFile).toContain('prisma.event.findFirst')
+      expect(postFile).toContain('...access.event')
       expect(postFile).toContain('Event not found')
       expect(postFile).toContain('statusCode: 404')
     })

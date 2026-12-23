@@ -1,5 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import prisma from '../../../../utils/prisma'
+import { regionAccess } from '../../../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -16,8 +17,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const access = await regionAccess(event)
   const eventData = await prisma.event.findFirst({
-    where: { slug },
+    where: { slug, ...access.event },
     include: {
       venue: {
         select: {

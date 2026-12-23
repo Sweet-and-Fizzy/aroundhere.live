@@ -1,5 +1,6 @@
 import prisma from '../../utils/prisma'
 import { buildUserTasteProfile } from '../../services/artist-profile'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -47,6 +48,19 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body.regionId !== undefined) {
+    // Only a region this person can see may be chosen. The one already stored
+    // is left alone, so other settings still save if it has since been hidden.
+    const current = await prisma.user.findUnique({ where: { id: userId }, select: { regionId: true } })
+    if (body.regionId && body.regionId !== current?.regionId) {
+      const access = await regionAccess(event)
+      const region = await prisma.region.findFirst({
+        where: { id: String(body.regionId), isActive: true, ...access.region },
+        select: { id: true },
+      })
+      if (!region) {
+        throw createError({ statusCode: 400, message: 'Unknown region' })
+      }
+    }
     updateData.regionId = body.regionId || null
   }
 

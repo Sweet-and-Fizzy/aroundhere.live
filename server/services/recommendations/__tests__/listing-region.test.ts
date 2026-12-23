@@ -63,8 +63,8 @@ describe('resolveListingRegion', () => {
     expect(countEvents.mock.calls[0]?.[0].where).toMatchObject({ regionId: 'r2', startsAt: { gte: week.from, lte: week.to } })
   })
 
-  it('ignores activity in the holding region and inactive regions', async () => {
-    const eligible = { isActive: true, slug: { not: HOLDING_REGION_SLUG } }
+  it('ignores activity in the holding region and in inactive or hidden regions', async () => {
+    const eligible = { isActive: true, isPublic: true, slug: { not: HOLDING_REGION_SLUG } }
     expect(await resolveListingRegion(prisma, { id: 'u', region: null }, busiest, week)).toEqual({ ...busiest, source: 'fallback' })
     expect(favorites.mock.calls[0]?.[0].where.venue.region).toEqual(eligible)
     expect(attendance.mock.calls[0]?.[0].where.event.region).toEqual(eligible)
@@ -79,12 +79,12 @@ describe('findBusiestRegion', () => {
   const from = new Date('2026-11-11T13:00:00Z')
   const to = new Date('2026-11-18T23:59:59Z')
 
-  it('returns the region with the most events, skipping holding', async () => {
+  it('returns the region with the most events, skipping holding and hidden ones', async () => {
     groupBy.mockResolvedValue([{ regionId: 'r9' }])
     findRegion.mockResolvedValue(busiest)
     expect(await findBusiestRegion(prisma, from, to)).toEqual(busiest)
     const args = groupBy.mock.calls[0]?.[0]
-    expect(args.where.region).toEqual({ isActive: true, slug: { not: HOLDING_REGION_SLUG } })
+    expect(args.where.region).toEqual({ isActive: true, isPublic: true, slug: { not: HOLDING_REGION_SLUG } })
     expect(args.where.startsAt).toEqual({ gte: from, lte: to })
     expect(args.orderBy).toEqual({ _count: { regionId: 'desc' } })
   })

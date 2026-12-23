@@ -4,6 +4,7 @@
  */
 
 import { prisma } from '../../../../utils/prisma'
+import { regionAccess } from '../../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const eventId = getRouterParam(event, 'id')
@@ -14,8 +15,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const eventRecord = await prisma.event.findUnique({
-    where: { id: eventId },
+  const access = await regionAccess(event)
+  const eventRecord = await prisma.event.findFirst({
+    where: { id: eventId, ...access.event },
     select: {
       id: true,
       title: true,

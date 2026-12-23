@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
 import { parseEventListQuery, eventFilterConditions, type EventFacet } from '../../utils/event-query'
+import { regionAccess } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -16,6 +17,7 @@ export default defineEventHandler(async (event) => {
 
   // Same filters as the events list, so the counts match what each option shows
   const filters = parseEventListQuery(query, DEFAULT_TIMEZONE)
+  filters.includeHidden = (await regionAccess(event)).seesHidden
   if (filters.regions?.length) {
     const regionRecords = await prisma.region.findMany({
       where: { slug: { in: filters.regions } },

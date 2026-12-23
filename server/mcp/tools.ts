@@ -12,6 +12,7 @@ import {
   scoreEventsForUser,
   rankRecommendations,
 } from '../services/recommendations'
+import { PUBLIC_ONLY } from '../utils/region-visibility'
 
 // Default timezone for displaying dates to users
 const DEFAULT_TIMEZONE = 'America/New_York'
@@ -385,6 +386,7 @@ export function createChatTools(userId?: string) {
         where: {
           startsAt: { gte: now },
           isCancelled: false,
+          ...PUBLIC_ONLY.event,
           OR: conditions,
         },
         include: {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { planPartitionWrite, findNameCollisions, checkProposal, type PartitionPlanInput } from '../partition-plan'
+import { newRegionVisibility } from '../partition-plan'
 
 const t = (townKey: string) => [townKey, { townKey, city: townKey.split('|')[0]!, state: 'MA', lat: 42.5, lng: -70.9 }] as const
 
@@ -117,5 +118,25 @@ describe('findNameCollisions', () => {
 
   it('returns nothing when there are no collisions', () => {
     expect(findNameCollisions(proposal, ['Western Massachusetts'])).toEqual([])
+  })
+})
+
+describe('whether a region made by a split starts public', () => {
+  const plan = (moves: Array<[string, number]>) => ({
+    newRegions: [{ name: 'North', slug: 'north' }, { name: 'South', slug: 'south' }],
+    townUpserts: [],
+    venueMoves: moves.map(([fromRegionId, newIndex], i) => ({ venueId: `v${i}`, fromRegionId, region: { newIndex }, newSlug: null })),
+  })
+
+  it('keeps venues from a public region public', () => {
+    expect(newRegionVisibility(plan([['pub', 0], ['pub', 0]]), new Set(['pub']))).toEqual({ ok: true, isPublic: [true, false] })
+  })
+
+  it('keeps venues from a hidden region hidden, and an empty new region hidden', () => {
+    expect(newRegionVisibility(plan([['hid', 1]]), new Set(['pub']))).toEqual({ ok: true, isPublic: [false, false] })
+  })
+
+  it('refuses a new region that would mix public and hidden venues', () => {
+    expect(newRegionVisibility(plan([['pub', 0], ['hid', 0]]), new Set(['pub']))).toEqual({ ok: false, mixed: ['North'] })
   })
 })

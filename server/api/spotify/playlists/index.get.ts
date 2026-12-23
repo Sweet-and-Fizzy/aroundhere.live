@@ -4,9 +4,13 @@
  */
 
 import { prisma } from '../../../utils/prisma'
+import { regionAccess } from '../../../utils/region-visibility'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  // A hidden region's playlist is hidden with it; site-wide playlists have no region
+  const access = await regionAccess(event)
   const playlists = await prisma.spotifyPlaylist.findMany({
+    where: access.seesHidden ? {} : { OR: [{ regionId: null }, { region: access.region }] },
     include: {
       region: {
         select: { id: true, name: true, slug: true },

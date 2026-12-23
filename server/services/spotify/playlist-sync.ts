@@ -15,6 +15,7 @@ import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
 import type { PopularTrack } from './types'
 import { sendSlackNotification } from '../notifications'
 import { playlistSyncChange } from '../../utils/cron-runs'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // How many tracks to include based on days until event
 function getTrackCount(daysUntilEvent: number): number {
@@ -90,8 +91,9 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
       // Only include music events
       isMusic: true,
       isCancelled: false,
-      // Filter by region if playlist has a regionId set
-      ...(playlist.regionId ? { regionId: playlist.regionId } : {}),
+      // A region's playlist takes that region; a site-wide one takes every
+      // public region and never a hidden one
+      ...(playlist.regionId ? { regionId: playlist.regionId } : PUBLIC_ONLY.event),
     },
     include: {
       eventArtists: {

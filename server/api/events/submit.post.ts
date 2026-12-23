@@ -13,6 +13,7 @@ import { notifyEventSubmission } from '../../services/notifications'
 import { sendEventSubmissionAdminEmail, sendVenueModeratorSubmissionEmail } from '../../utils/email'
 import { fromZonedTime } from 'date-fns-tz'
 import { addDays } from 'date-fns'
+import { regionAccess } from '../../utils/region-visibility'
 
 async function linkArtistsToEvent(eventId: string, artistEntries: Array<{ id?: string; name: string }>) {
   for (let i = 0; i < artistEntries.length; i++) {
@@ -88,8 +89,9 @@ export default defineEventHandler(async (event) => {
 
   if (venueId) {
     // Verify venue exists
-    const venue = await prisma.venue.findUnique({
-      where: { id: venueId },
+    const access = await regionAccess(event)
+    const venue = await prisma.venue.findFirst({
+      where: { id: venueId, ...access.venue },
       select: { id: true, regionId: true, region: { select: { timezone: true } } },
     })
     if (!venue) {
@@ -136,7 +138,7 @@ export default defineEventHandler(async (event) => {
       regionId = resolved.regionId
     } else {
       const nearest = eventLocationLat != null && eventLocationLng != null
-        ? await findNearestRegion(prisma, eventLocationLat, eventLocationLng)
+        ? await findNearestRegion(prisma, eventLocationLat, eventLocationLng, { includeHidden: true })
         : null
       regionId = nearest && nearest.distance <= 25 ? nearest.region.id : await regionStore.getHoldingRegionId()
     }

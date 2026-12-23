@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { fromZonedTime } from 'date-fns-tz'
+import { PUBLIC_ONLY } from './region-visibility'
 
 /**
  * Filters shared by the events list and the filter facet counts, so the counts
@@ -25,6 +26,9 @@ export interface EventListFilters {
   favoriteArtistIds?: string[]
   favoriteVenueIds?: string[]
   favoriteGenres?: string[]
+  // Set by the handler from regionAccess(), never from the address: events in
+  // hidden regions are left out unless this is true
+  includeHidden?: boolean
   // A favorites switch is on; with no favorites given the list is empty
   favoritesOnly?: boolean
 }
@@ -92,6 +96,7 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
     { reviewStatus: 'APPROVED' },
     { isCancelled: false },
   ]
+  if (!filters.includeHidden) conditions.push(PUBLIC_ONLY.event)
 
   // Specific types replace the music/non-music filter; type counts cover every
   // classified event

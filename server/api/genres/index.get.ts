@@ -1,6 +1,7 @@
 import prisma from '../../utils/prisma'
 
 import { CANONICAL_GENRES } from '../../services/classifier/types'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // Human-readable labels for display
 const GENRE_LABELS: Record<string, string> = {
@@ -41,6 +42,7 @@ export default defineEventHandler(async () => {
       reviewStatus: 'APPROVED',
       isCancelled: false,
       isMusic: true, // Only music events have meaningful genres
+      ...PUBLIC_ONLY.event,
     },
   })
 

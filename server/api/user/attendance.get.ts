@@ -9,6 +9,7 @@
 import { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import type { EventAttendanceStatus } from '@prisma/client'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -26,7 +27,11 @@ export default defineEventHandler(async (event) => {
   const upcoming = query.upcoming === 'true'
 
   // Build where clause
-  const where: Prisma.UserEventAttendanceWhereInput = { userId }
+  const access = await regionAccess(event)
+  const where: Prisma.UserEventAttendanceWhereInput = {
+    userId,
+    ...(!access.seesHidden && { event: access.event }),
+  }
 
   if (status && ['INTERESTED', 'GOING'].includes(status)) {
     where.status = status
@@ -34,6 +39,7 @@ export default defineEventHandler(async (event) => {
 
   if (upcoming) {
     where.event = {
+      ...access.event,
       startsAt: { gte: new Date() },
       isCancelled: false,
     }

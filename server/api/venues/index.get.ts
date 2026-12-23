@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { venueListPaging, venueListPagination } from '../../utils/venue-list-paging'
+import { regionAccess } from '../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -9,8 +10,10 @@ export default defineEventHandler(async (event) => {
   const venueType = query.venueType as string | undefined
   const paging = venueListPaging(query)
 
+  const access = await regionAccess(event)
   const where: Prisma.VenueWhereInput = {
     isActive: true,
+    ...access.venue,
     ...(regionId && { regionId }),
     ...(venueType && { venueType: venueType as Prisma.EnumVenueTypeFilter }),
   }

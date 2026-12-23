@@ -1,5 +1,6 @@
 import prisma from '../../../utils/prisma'
 import { buildUserTasteProfile } from '../../../services/artist-profile'
+import { regionAccess } from '../../../utils/region-visibility'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -22,8 +23,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Verify artist exists
-  const artist = await prisma.artist.findUnique({
-    where: { id: body.artistId },
+  const access = await regionAccess(event)
+  const artist = await prisma.artist.findFirst({
+    where: { id: body.artistId, ...access.artist },
     select: { id: true, name: true, slug: true },
   })
 

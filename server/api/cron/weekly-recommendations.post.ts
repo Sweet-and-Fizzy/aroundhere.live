@@ -29,6 +29,7 @@ import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendRecommendationEmail } from '../../utils/email'
 import { describeRun, pauseBetweenSends, weeklyRecipientWhere } from '../../utils/email-weekly-blocks'
 import { prisma } from '../../utils/prisma'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 import {
   getUserProfile,
   findCandidateEvents,
@@ -239,6 +240,7 @@ export default defineEventHandler(async (event) => {
             event: {
               startsAt: { gte: todayStart },
               isCancelled: false,
+              ...PUBLIC_ONLY.event,
             },
           },
           select: {

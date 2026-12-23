@@ -4,7 +4,14 @@ import { normalizeTownKey } from '../../../services/regions/town-key'
 import { planTownReassign } from '../../../services/regions/reassign-plan'
 import { createPrismaRegionStore } from '../../../services/regions/store'
 
+// Admins only: moving a town takes its venues and events with it, across the
+// hidden/public line if the regions differ
 export default defineEventHandler(async (event) => {
+  const session = await getUserSession(event)
+  if (session?.user?.role !== 'ADMIN') {
+    throw createError({ statusCode: 403, message: 'Admin access required' })
+  }
+
   const id = getRouterParam(event, 'id')!
   const { regionId } = await readBody<{ regionId?: string }>(event)
   if (!regionId) throw createError({ statusCode: 400, message: 'regionId is required' })
@@ -24,10 +31,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const venueIds = venues.map(v => v.id)
+  // Events held at a named place in this town, with no venue, move with it
+  const placed = await prisma.event.findMany({
+    where: { venueId: null, regionId: town.regionId, locationCity: { not: null } },
+    select: { id: true, locationCity: true, locationState: true },
+  })
+  const placedIds = placed.filter(e => normalizeTownKey(e.locationCity, e.locationState) === town.townKey).map(e => e.id)
   await prisma.$transaction([
     prisma.regionTown.update({ where: { id }, data: { regionId, source: 'ADMIN' } }),
     prisma.venue.updateMany({ where: { id: { in: venueIds } }, data: { regionId } }),
     prisma.event.updateMany({ where: { venueId: { in: venueIds } }, data: { regionId } }),
+    prisma.event.updateMany({ where: { id: { in: placedIds } }, data: { regionId } }),
   ])
   await createPrismaRegionStore(prisma).recomputeRegionStats([town.regionId, regionId])
   return { success: true, movedVenues: venueIds.length }
