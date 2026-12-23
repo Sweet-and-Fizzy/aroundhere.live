@@ -62,7 +62,7 @@ async function main() {
     const existing = await prisma.venue.findFirst({
       where: {
         OR: [
-          { slug: v.slug, regionId: region.id },
+          { slug: v.slug },
           { name: v.name, regionId: region.id },
         ],
       },

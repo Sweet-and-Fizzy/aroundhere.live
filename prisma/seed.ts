@@ -277,7 +277,7 @@ async function main() {
 
   for (const venueData of venues) {
     await prisma.venue.upsert({
-      where: { regionId_slug: { regionId: region.id, slug: venueData.slug } },
+      where: { slug: venueData.slug },
       update: venueData,
       create: {
         ...venueData,

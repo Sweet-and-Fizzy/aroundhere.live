@@ -20,7 +20,8 @@ import type { BaseScraper, ScrapedEvent } from '../../scrapers/types'
 
 // Import hardcoded scrapers
 import { scrapeFreakscene } from '../../scrapers/reviews/freakscene'
-import { notifyNewReviews, notifyUnclassifiedEvents, notifyScraperFailure } from '../../services/notifications'
+import { notifyNewReviews, notifyUnclassifiedEvents, notifyScraperFailure, sendSlackNotification } from '../../services/notifications'
+import { orderForRun, runWithinLimit, SCRAPER_RUN_LIMIT_MS, type RunCandidate } from '../../utils/scraper-run-plan'
 import { IronHorseScraper } from '../../scrapers/venues/iron-horse'
 import { TheDrakeScraper } from '../../scrapers/venues/the-drake'
 import { NewCityBreweryScraper } from '../../scrapers/venues/new-city-brewery'
@@ -48,6 +49,10 @@ interface ScraperResult {
   duration: number
   error?: string
   consecutiveFailures?: number
+}
+
+interface ScraperJob extends RunCandidate {
+  run: () => Promise<void>
 }
 
 /**
@@ -146,7 +151,7 @@ export default defineEventHandler(async (event) => {
     new QuonkScraper(),
   ]
 
-  for (const scraper of hardcodedScrapers) {
+  const runHardcoded = async (scraper: typeof hardcodedScrapers[number]) => {
     const scraperStart = Date.now()
     try {
       const result = await (scraper as BaseScraper).scrape()
@@ -166,7 +171,7 @@ export default defineEventHandler(async (event) => {
             website: scraper.config.url,
           },
         })
-        const venue = await prisma.venue.findFirst({
+        const venue = await prisma.venue.findUnique({
           where: { slug: scraper.config.venueSlug },
         })
 
@@ -223,23 +228,28 @@ export default defineEventHandler(async (event) => {
 
   console.log(`[Cron] Found ${aiSources.length} AI sources to process`)
 
-  for (const source of aiSources) {
-    const config = source.config as Record<string, unknown> | null
-    if (!config?.generatedCode || !config?.venueId) {
-      console.log(`[Cron] Skipping AI source ${source.name}: missing generatedCode or venueId`)
-      continue
-    }
+  // A scraper is tied to its venue by id. This first read is only for the order of the run
+  const aiVenueIds = aiSources
+    .map(s => (s.config as Record<string, unknown> | null)?.venueId)
+    .filter((id): id is string => typeof id === 'string')
+  const aiVenues = await prisma.venue.findMany({
+    where: { id: { in: aiVenueIds } },
+    include: { region: { select: { timezone: true, isPublic: true } } },
+  })
+  const aiVenuesById = new Map(aiVenues.map(v => [v.id, v]))
 
+  const runAi = async (source: typeof aiSources[number], config: Record<string, unknown>) => {
     console.log(`[Cron] Running AI scraper: ${source.name}`)
     const scraperStart = Date.now()
     try {
+      // Read again now: the venue may have moved region since the run began
       const venue = await prisma.venue.findUnique({
         where: { id: config.venueId as string },
         include: { region: { select: { timezone: true } } },
       })
       if (!venue) {
         console.log(`[Cron] Skipping AI source ${source.name}: venue not found`)
-        continue
+        return
       }
 
       const timezone = venue.region?.timezone || 'America/New_York'
@@ -284,6 +294,64 @@ export default defineEventHandler(async (event) => {
         error: error instanceof Error ? error.message : 'Unknown error',
         consecutiveFailures: failures,
       })
+    }
+  }
+
+  // Public regions first, and nothing started once the time is used
+  const jobs: ScraperJob[] = []
+  for (const scraper of hardcodedScrapers) {
+    const [source, venue] = await Promise.all([
+      prisma.source.findUnique({ where: { slug: scraper.config.id }, select: { lastRunAt: true } }),
+      prisma.venue.findUnique({ where: { slug: scraper.config.venueSlug }, select: { region: { select: { isPublic: true } } } }),
+    ])
+    if (!venue) {
+      // Its events would have nowhere to go. Counted as a failure so it is noticed.
+      console.log(`[Cron] Skipping ${scraper.config.name}: no venue at ${scraper.config.venueSlug}`)
+      const known = await prisma.source.findUnique({ where: { slug: scraper.config.id }, select: { id: true } })
+      results.push({
+        name: scraper.config.name,
+        success: false,
+        eventsFound: 0,
+        eventsSaved: 0,
+        eventsSkipped: 0,
+        eventsCanceled: 0,
+        duration: 0,
+        error: `No venue with the address ${scraper.config.venueSlug}`,
+        consecutiveFailures: known ? await recordScraperFailure(prisma, known.id) : undefined,
+      })
+      continue
+    }
+    jobs.push({
+      name: scraper.config.name,
+      isPublic: venue.region.isPublic,
+      lastRunAt: source?.lastRunAt ?? null,
+      run: () => runHardcoded(scraper),
+    })
+  }
+  for (const source of aiSources) {
+    const config = source.config as Record<string, unknown> | null
+    if (!config?.generatedCode || !config?.venueId) {
+      console.log(`[Cron] Skipping AI source ${source.name}: missing generatedCode or venueId`)
+      continue
+    }
+    const venue = aiVenuesById.get(config.venueId as string)
+    if (!venue) {
+      console.log(`[Cron] Skipping AI source ${source.name}: venue not found`)
+      continue
+    }
+    jobs.push({ name: source.name, isPublic: venue.region.isPublic, lastRunAt: source.lastRunAt, run: () => runAi(source, config) })
+  }
+
+  const leftForNextRun = await runWithinLimit(orderForRun(jobs), job => job.run(), { startedAt: start })
+  if (leftForNextRun.length > 0) {
+    const names = leftForNextRun.map(job => job.name)
+    console.log(`[Cron] Out of time; not started: ${names.join(', ')}`)
+    try {
+      await sendSlackNotification(
+        `:hourglass: Scraper run stopped at its ${SCRAPER_RUN_LIMIT_MS / 60_000}-minute limit. ${names.length} not started this time: ${names.join(', ')}`
+      )
+    } catch (notifyError) {
+      console.error('[Cron] Failed to notify about scrapers left for the next run', notifyError)
     }
   }
 
@@ -371,6 +439,7 @@ export default defineEventHandler(async (event) => {
       eventsSaved: totalSaved,
     },
     reviews: reviewStats,
+    leftForNextRun: leftForNextRun.map(job => job.name),
     results,
   }
 })

@@ -12,6 +12,7 @@ import { decideSpotifyMatch, AiCheckError } from '../artist-match/spotify-decisi
 import type { Decision } from '../artist-match/decide'
 import { SpotifyRateLimitError, SpotifyReleasesUnavailableError, type PopularTrack } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
+import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // Rate limiting
 const DELAY_BETWEEN_ARTISTS_MS = 500  // Avoid hitting Spotify rate limits
@@ -241,8 +242,9 @@ export async function matchPendingArtists(
     }
   }
 
-  // Artists with upcoming shows first, since they feed the playlists
-  const upcoming = await findPendingMusicians(limit, { startsAt: { gte: new Date() } })
+  // Artists with upcoming shows in regions people can see first, since they feed the playlists.
+  // Those of a city still being built wait until the public work below is done.
+  const upcoming = await findPendingMusicians(limit, { ...PUBLIC_ONLY.event, startsAt: { gte: new Date() } })
   await match(upcoming)
 
   if (!result.rateLimited && !result.budgetReached) await repickSongs(result, mayContinueWithoutAi)
@@ -252,7 +254,13 @@ export async function matchPendingArtists(
   await recheck(playingSoon, result, lookups, mayContinue, noteAi)
 
   if (!stopped() && upcoming.length < limit) {
-    await match(await findPendingMusicians(limit - upcoming.length, {}, upcoming.map(a => a.id)))
+    // Upcoming shows in hidden regions, then the backlog
+    const elsewhere = await findPendingMusicians(limit - upcoming.length, { startsAt: { gte: new Date() } }, upcoming.map(a => a.id))
+    await match(elsewhere)
+    const started = [...upcoming, ...elsewhere]
+    if (!stopped() && started.length < limit) {
+      await match(await findPendingMusicians(limit - started.length, {}, started.map(a => a.id)))
+    }
   }
 
   if (!stopped()) {

@@ -6,6 +6,8 @@ interface Artist {
   name: string
   hasMusicEvent: boolean
   hasUpcomingMusicEvent: boolean
+  /** Every event is in a region visitors cannot see yet */
+  hiddenOnly?: boolean
 }
 interface Matched {
   id: string
@@ -31,7 +33,7 @@ interface Where {
   spotifyTracksById?: boolean
   spotifyPlaylistTracks?: unknown
   OR?: unknown
-  eventArtists?: { some: { event: { isMusic: boolean; startsAt?: unknown } } }
+  eventArtists?: { some: { event: { isMusic: boolean; startsAt?: unknown; region?: { isPublic: boolean } } } }
 }
 
 let artists: Artist[] = []
@@ -108,6 +110,7 @@ vi.mock('../../../utils/prisma', () => ({
         const event = where.eventArtists!.some.event
         return artists
           .filter(a => (event.startsAt ? a.hasUpcomingMusicEvent : a.hasMusicEvent))
+          .filter(a => (event.region?.isPublic ? !a.hiddenOnly : true))
           .filter(a => event.isMusic && !where.id?.notIn.includes(a.id))
           .slice(0, take)
       },
@@ -163,6 +166,25 @@ describe('matching pending artists on Spotify', () => {
     artists = [artist('Old One', true), artist('Old Two', true), artist('Playing Friday', true, true)]
     const { results } = await matchPendingArtists(2)
     expect(results.map(r => r.artistName)).toEqual(['Playing Friday', 'Old One'])
+  })
+
+  it('matches artists playing soon in public regions before those only in a hidden one', async () => {
+    const inHiddenCity = (name: string): Artist => ({ ...artist(name, true, true), hiddenOnly: true })
+    artists = [inHiddenCity('Brooklyn One'), inHiddenCity('Brooklyn Two'), artist('Playing Northampton', true, true)]
+    const { results } = await matchPendingArtists(2)
+    expect(results.map(r => r.artistName)).toEqual(['Playing Northampton', 'Brooklyn One'])
+  })
+
+  it('takes upcoming shows in a hidden region before the backlog', async () => {
+    artists = [artist('Old One', true), { ...artist('Brooklyn One', true, true), hiddenOnly: true }, artist('Playing Northampton', true, true)]
+    const { results } = await matchPendingArtists(3)
+    expect(results.map(r => r.artistName)).toEqual(['Playing Northampton', 'Brooklyn One', 'Old One'])
+  })
+
+  it('starts each artist once, and no more than the limit', async () => {
+    artists = [{ ...artist('Brooklyn One', true, true), hiddenOnly: true }, artist('Old One', true), artist('Old Two', true), artist('Playing Northampton', true, true)]
+    const { results } = await matchPendingArtists(3)
+    expect(results.map(r => r.artistName)).toEqual(['Playing Northampton', 'Brooklyn One', 'Old One'])
   })
 
   it('leaves out people who only appear at non-music events', async () => {

@@ -68,7 +68,7 @@ model Venue {
   id         String     @id @default(cuid())
   regionId   String
   name       String
-  slug       String
+  slug       String     @unique // across every region: /venues/<slug> means one place
   address    String?
   city       String?
   state      String?
@@ -97,7 +97,6 @@ model Venue {
   favoritedBy UserFavoriteVenue[]
   moderators  VenueModerator[]
 
-  @@unique([regionId, slug])
   @@index([regionId])
   @@index([latitude, longitude])
   @@map("venues")
