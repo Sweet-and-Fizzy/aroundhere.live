@@ -12,6 +12,7 @@
  */
 
 import { prisma } from '../../../../utils/prisma'
+import { spotifyMatchToCarry } from '../../../../utils/merge-spotify-match'
 
 export default defineEventHandler(async (event) => {
   const sourceArtistId = getRouterParam(event, 'id')
@@ -135,15 +136,7 @@ export default defineEventHandler(async (event) => {
     if (shouldUpdateSpotify && sourceArtist.spotifyId) {
       await tx.artist.update({
         where: { id: targetArtistId },
-        data: {
-          spotifyId: sourceArtist.spotifyId,
-          spotifyName: sourceArtist.spotifyName,
-          spotifyMatchConfidence: sourceArtist.spotifyMatchConfidence,
-          spotifyMatchStatus: sourceArtist.spotifyMatchStatus,
-          spotifyPopularTracks: sourceArtist.spotifyPopularTracks ?? undefined,
-          spotifyTracksUpdatedAt: sourceArtist.spotifyTracksUpdatedAt,
-          spotifyTracksById: sourceArtist.spotifyTracksById,
-        },
+        data: spotifyMatchToCarry(sourceArtist),
       })
     }
 

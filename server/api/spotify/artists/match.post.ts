@@ -17,15 +17,11 @@ export default defineEventHandler(async (event) => {
   const stats = await getMatchingStats()
 
   // Send Slack notification if enabled and there are results worth notifying
-  if (notify && result.processed > 0) {
+  // The job also re-picks songs and re-checks existing matches, so those count as results too
+  if (notify && (result.processed > 0 || result.rechecked > 0 || result.songsRepicked > 0 || result.errors > 0)) {
     const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live'
     await notifyArtistMatchingResults({
-      processed: result.processed,
-      autoMatched: result.autoMatched,
-      needsReview: result.needsReview,
-      noMatch: result.noMatch,
-      errors: result.errors,
-      rateLimited: result.rateLimited,
+      ...result,
       adminUrl: `${baseUrl}/admin/spotify`,
     })
   }
