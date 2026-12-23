@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, toRef } from 'vue'
 import type { DateRange } from 'reka-ui'
-import { isDefaultEventTypes, type EventFilterState } from '~/lib/eventFilters'
+import { DATE_PRESET_LABELS, isDefaultEventTypes, withVenuePicked, type EventFilterState } from '~/lib/eventFilters'
 
 // Import filter sub-components
 import ForYouFilter from '~/components/filters/ForYouFilter.vue'
@@ -178,14 +178,12 @@ function resetFilters() {
 }
 
 // Date preset labels for display
-const datePresetLabels: Record<string, string> = {
-  all: 'All Dates',
-  today: 'Today',
-  tomorrow: 'Tomorrow',
-  weekend: 'This Weekend',
-  week: 'This Week',
-  month: 'This Month',
-  custom: 'Custom',
+const datePresetLabels: Record<string, string> = { ...DATE_PRESET_LABELS, custom: 'Custom' }
+
+// A venue from outside the selected area brings its area along, so it is not hidden
+function pickVenue(venueId: string) {
+  const city = props.venues?.find(v => v.id === venueId)?.city
+  filters.value = withVenuePicked(filters.value, { id: venueId, city }, props.facets?.cityRegions ?? {})
 }
 
 
@@ -361,8 +359,8 @@ watch(customDateRange, (newRange) => {
                   @toggle-region-selection="toggleRegionSelection"
                   @toggle-city="city => expandedCities.has(city) ? expandedCities.delete(city) : expandedCities.add(city)"
                   @toggle-city-selection="toggleCitySelection"
-                  @toggle-venue="venueId => selectedVenueIds.includes(venueId) ? selectedVenueIds.splice(selectedVenueIds.indexOf(venueId), 1) : selectedVenueIds.push(venueId)"
-                  @select-venue="venueId => { if (!selectedVenueIds.includes(venueId)) selectedVenueIds.push(venueId) }"
+                  @toggle-venue="venueId => selectedVenueIds.includes(venueId) ? selectedVenueIds.splice(selectedVenueIds.indexOf(venueId), 1) : pickVenue(venueId)"
+                  @select-venue="pickVenue"
                   @remove-venue="venueId => selectedVenueIds.splice(selectedVenueIds.indexOf(venueId), 1)"
                 />
               </div>

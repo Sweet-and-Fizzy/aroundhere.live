@@ -48,6 +48,17 @@ export function defaultFilterState(): EventFilterState {
   }
 }
 
+// One set of names for the date presets, shared by every filter panel
+export const DATE_PRESET_LABELS: Record<string, string> = {
+  all: 'All Dates',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  weekend: 'This Weekend',
+  week: 'Next 7 Days',
+  month: 'Next 30 Days',
+  custom: 'Custom Range',
+}
+
 export function isDefaultEventTypes(selected: string[]): boolean {
   return selected.length === 0
 }
@@ -133,7 +144,37 @@ export interface FavoritesForFilters {
   genres: string[]
 }
 
-export function toApiFilters(state: EventFilterState, ctx: { mapFilteredVenueIds: string[] | null, favorites: FavoritesForFilters }): EventFilters {
+// Picking a venue keeps the selected area. A venue from outside the selected areas
+// or towns brings its own along, since those filters combine and would hide it.
+export function withVenuePicked(
+  state: EventFilterState,
+  venue: { id: string, city?: string | null },
+  cityRegions: Record<string, string>,
+): EventFilterState {
+  const next = {
+    ...state,
+    selectedVenueIds: state.selectedVenueIds.includes(venue.id) ? [...state.selectedVenueIds] : [...state.selectedVenueIds, venue.id],
+  }
+  if (!venue.city) return next
+  const region = cityRegions[venue.city]
+  if (state.selectedRegions.length > 0 && region && !state.selectedRegions.includes(region)) {
+    next.selectedRegions = [...state.selectedRegions, region]
+  }
+  if (state.selectedCities.length > 0 && !state.selectedCities.includes(venue.city)) {
+    next.selectedCities = [...state.selectedCities, venue.city]
+  }
+  return next
+}
+
+export interface ApiFilterContext {
+  mapFilteredVenueIds: string[] | null
+  favorites: FavoritesForFilters
+  // Signed in with the favorites loaded. Until then the "only from my" switches
+  // are not applied, so a slow load or a signed-out visitor never sees an empty list.
+  favoritesReady?: boolean
+}
+
+export function toApiFilters(state: EventFilterState, ctx: ApiFilterContext): EventFilters {
   const { startDate, endDate } = getDateRange(state.datePreset, state.customDateRange)
   const { mapFilteredVenueIds, favorites } = ctx
 
@@ -159,6 +200,9 @@ export function toApiFilters(state: EventFilterState, ctx: { mapFilteredVenueIds
     favoriteArtistIds: state.filterByFavoriteArtists && favorites.artists.length > 0 ? favorites.artists.map(a => a.id) : undefined,
     favoriteVenueIds: state.filterByFavoriteVenues && favorites.venues.length > 0 ? favorites.venues.map(v => v.id) : undefined,
     favoriteGenres: state.filterByFavoriteGenres && favorites.genres.length > 0 ? [...favorites.genres] : undefined,
+    // Tells the server a switch is on even when nothing of that kind is picked,
+    // so the list is empty instead of unfiltered
+    favoritesOnly: ctx.favoritesReady && (state.filterByFavoriteArtists || state.filterByFavoriteVenues || state.filterByFavoriteGenres) ? true : undefined,
     myEvents: state.recommended ? 'recommended' : (state.myEvents || undefined),
   }
 }
@@ -325,6 +369,15 @@ export function filtersToQuery(state: EventFilterState, venues: { id: string, sl
   if (state.myEvents) query.myEvents = state.myEvents
   if (state.recommended) query.recommended = 'true'
   return query
+}
+
+// The query for a link to hand to someone else: only filters that mean the same for
+// anyone. For you, saved shows and the "only from my" switches depend on the account.
+export function shareableQuery(state: EventFilterState, venues: { id: string, slug: string }[]): { query: Record<string, string>, leftOutPersonal: boolean } {
+  const query = filtersToQuery({ ...state, myEvents: null, recommended: false }, venues)
+  const leftOutPersonal = state.recommended || !!state.myEvents ||
+    state.filterByFavoriteArtists || state.filterByFavoriteVenues || state.filterByFavoriteGenres
+  return { query, leftOutPersonal }
 }
 
 // Replace the filter params in a search string, keeping anything else (utm_* and the like)
