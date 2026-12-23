@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { today, getLocalTimeZone } from '@internationalized/date'
 import type { DateRange } from 'reka-ui'
+import { DATE_PRESET_LABELS } from '~/lib/eventFilters'
 
 type CalendarDateRange = DateRange | undefined
 
@@ -16,15 +17,8 @@ const emit = defineEmits<{
 
 const showCustomCalendar = ref(false)
 
-const datePresets = [
-  { label: 'All Dates', value: 'all' },
-  { label: 'Today', value: 'today' },
-  { label: 'Tomorrow', value: 'tomorrow' },
-  { label: 'This Weekend', value: 'weekend' },
-  { label: 'This Week', value: 'week' },
-  { label: 'This Month', value: 'month' },
-  { label: 'Custom Range', value: 'custom' },
-]
+const datePresets = ['all', 'today', 'tomorrow', 'weekend', 'week', 'month', 'custom']
+  .map(value => ({ label: DATE_PRESET_LABELS[value]!, value }))
 
 function selectPreset(value: string) {
   if (value === 'custom') {

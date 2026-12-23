@@ -238,6 +238,7 @@ const facetParams = computed(() => {
   if (currentFilters.value.favoriteArtistIds?.length) params.favoriteArtistIds = currentFilters.value.favoriteArtistIds.join(',')
   if (currentFilters.value.favoriteVenueIds?.length) params.favoriteVenueIds = currentFilters.value.favoriteVenueIds.join(',')
   if (currentFilters.value.favoriteGenres?.length) params.favoriteGenres = currentFilters.value.favoriteGenres.join(',')
+  if (currentFilters.value.favoritesOnly) params.favoritesOnly = 'true'
   return params
 })
 

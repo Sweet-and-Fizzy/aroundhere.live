@@ -29,6 +29,8 @@ export interface EventListFilters {
   // Set by the handler from regionAccess(), never from the address: events in
   // hidden regions are left out unless this is true
   includeHidden?: boolean
+  // A favorites switch is on; with no favorites given the list is empty
+  favoritesOnly?: boolean
 }
 
 export type EventFacet = 'venue' | 'genre' | 'type' | 'city'
@@ -68,6 +70,7 @@ export function parseEventListQuery(query: Record<string, unknown>, timezone: st
     favoriteArtistIds: list(query.favoriteArtistIds),
     favoriteVenueIds: list(query.favoriteVenueIds),
     favoriteGenres: list(query.favoriteGenres),
+    favoritesOnly: query.favoritesOnly === 'true',
   }
 }
 
@@ -154,6 +157,8 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
   }
   if (favorites.length > 0) {
     conditions.push({ OR: favorites })
+  } else if (filters.favoritesOnly) {
+    conditions.push({ id: { in: [] } })
   }
 
   return conditions

@@ -108,3 +108,9 @@ export function describeRun(input: {
   const region = input.region ? `${input.region.name}/${input.region.source}` : 'none'
   return `taste=${input.hasTaste ? 'yes' : 'no'} ranked=${input.ranked} region=${region} listings=${input.listings}`
 }
+
+// The one line under a pick in the text email. The note describes the show, so
+// it stands in for the event summary instead of following it.
+export function pickDetailLine(note: string | undefined, summary: string | null | undefined): string {
+  return note || summary || ''
+}

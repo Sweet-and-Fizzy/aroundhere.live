@@ -1,7 +1,8 @@
 /**
  * AI Curation Service
  *
- * Uses Claude to select top picks from scored candidates and write personalized explanations.
+ * Selects top picks from scored candidates. The line shown under a pick is the
+ * event's own summary, so nothing new is written about a show here.
  * Quality over quantity - rejects weak matches.
  */
 
@@ -13,6 +14,24 @@ export interface CuratedEvent {
   event: ScoredEvent['event']
   explanation: string
   score: number
+}
+
+// Scoring reasons that are about the reader ("a favorite venue", "an artist you
+// follow") are kept out of the prompt; the score already counts them.
+const ABOUT_THE_READER = /\b(you|your|favorite)\b/i
+
+const LINE_MAX = 160
+
+// The line under a pick: the event's summary, or its first sentence when the
+// summary is long, or a cut at a word when that sentence is long too.
+export function summaryLine(summary: string | null | undefined): string {
+  const text = (summary ?? '').trim().replace(/\s+/g, ' ')
+  if (text.length <= LINE_MAX) return text
+  // A sentence ends at . ! or ? after a word of three or more letters, so "St." and "Dr." do not count
+  const first = text.match(/^.*?[a-z]{3,}[.!?](?=\s)/)?.[0]
+  if (first && first.length <= LINE_MAX) return first
+  const cut = text.slice(0, LINE_MAX - 1)
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,;:]$/, '')}…`
 }
 
 export interface CurationResult {
@@ -68,11 +87,11 @@ export async function curateEvents(
     }
   } catch (error) {
     console.error('[AI Curator] Error calling LLM:', error)
-    // Fallback: return top candidates without AI explanations
+    // Fallback: return top candidates without notes
     return {
       picks: topCandidates.slice(0, maxPicks).map((c) => ({
         event: c.event,
-        explanation: c.reasons.join('. ') || 'Matches your interests',
+        explanation: summaryLine(c.event.summary),
         score: c.score,
       })),
       tokensUsed: 0,
@@ -84,8 +103,6 @@ function buildSystemPrompt(
   userProfile: UserProfile,
   sectionType: 'weekend' | 'coming_up'
 ): string {
-  const favoriteArtistCount = userProfile.favoriteArtistIds.length
-  const favoriteVenueCount = userProfile.favoriteVenueIds.length
   const favoriteGenres = userProfile.favoriteGenres
 
   let sectionContext = ''
@@ -100,29 +117,19 @@ function buildSystemPrompt(
 ${sectionContext}
 
 USER PROFILE:
-- Has ${favoriteArtistCount} favorite artists
-- Has ${favoriteVenueCount} favorite venues
 - Favorite genres: ${favoriteGenres.length > 0 ? favoriteGenres.join(', ') : 'not specified'}
 ${userProfile.interestDescription ? `- Interests: "${userProfile.interestDescription}"` : ''}
 
 YOUR TASK:
 1. Review the scored events and select the BEST matches for this user
-2. Write a brief, personalized 1-sentence explanation for each pick
-3. Be selective - it's better to recommend 2-3 great matches than 5 mediocre ones
-4. Skip events that don't seem like a good fit despite their score
-
-EXPLANATION STYLE:
-- Be direct and matter-of-fact, not enthusiastic or salesy
-- Mention specific reasons (genre match, venue they like, similar to favorite artists)
-- Be specific, not generic (avoid "this looks interesting" or "you'll love this")
-- No exclamation points or hype words like "amazing", "incredible", "perfect"
-- Max 100 characters per explanation
+2. Be selective - it's better to recommend 2-3 great matches than 5 mediocre ones
+3. Skip events that don't seem like a good fit despite their score
 
 OUTPUT FORMAT:
 Respond with a JSON array of selected events:
 [
-  { "eventId": "...", "explanation": "..." },
-  { "eventId": "...", "explanation": "..." }
+  { "eventId": "..." },
+  { "eventId": "..." }
 ]
 
 Only include events you genuinely think the user would enjoy.`
@@ -139,7 +146,7 @@ function buildUserPrompt(candidates: ScoredEvent[], maxPicks: number): string {
         month: 'short',
         day: 'numeric',
       })
-      const reasons = c.reasons.join('; ')
+      const reasons = c.reasons.filter((r) => !ABOUT_THE_READER.test(r)).join('; ')
 
       return `${i + 1}. [ID: ${c.event.id}] "${c.event.title}"
    Artists: ${artists || 'TBA'}
@@ -147,7 +154,7 @@ function buildUserPrompt(candidates: ScoredEvent[], maxPicks: number): string {
    Date: ${date}
    Genres: ${genres}
    Score: ${c.score.toFixed(2)}
-   Why it might fit: ${reasons || 'General interest match'}
+   Why it might fit: ${reasons || 'none given'}
    ${c.event.summary ? `Summary: ${c.event.summary.slice(0, 200)}...` : ''}`
     })
     .join('\n\n')
@@ -177,10 +184,7 @@ function parseAIResponse(
       }
     }
 
-    const parsed = JSON.parse(jsonStr) as Array<{
-      eventId: string
-      explanation: string
-    }>
+    const parsed = JSON.parse(jsonStr) as Array<{ eventId: string }>
 
     if (!Array.isArray(parsed)) {
       throw new Error('Response is not an array')
@@ -195,7 +199,7 @@ function parseAIResponse(
         const candidate = candidateMap.get(item.eventId)!
         return {
           event: candidate.event,
-          explanation: (item.explanation || '').slice(0, 150), // Enforce max length
+          explanation: summaryLine(candidate.event.summary),
           score: candidate.score,
         }
       })
@@ -203,10 +207,10 @@ function parseAIResponse(
     console.error('[AI Curator] Failed to parse AI response:', error)
     console.error('[AI Curator] Raw content:', content.slice(0, 500))
 
-    // Fallback: return top candidates with basic explanations
+    // Fallback: return top candidates without notes
     return candidates.slice(0, 5).map((c) => ({
       event: c.event,
-      explanation: c.reasons.join('. ') || 'Matches your interests',
+      explanation: summaryLine(c.event.summary),
       score: c.score,
     }))
   }

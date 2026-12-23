@@ -27,6 +27,7 @@ describe('parseEventListQuery', () => {
       regions: 'pioneer-valley,berkshires',
       venueIds: 'a,b',
       favoriteGenres: 'jazz',
+      favoritesOnly: 'true',
     }, 'America/New_York')
     expect(parsed).toMatchObject({
       musicOnly: false,
@@ -34,6 +35,7 @@ describe('parseEventListQuery', () => {
       regions: ['pioneer-valley', 'berkshires'],
       venueIds: ['a', 'b'],
       favoriteGenres: ['jazz'],
+      favoritesOnly: true,
     })
   })
 })
@@ -78,6 +80,14 @@ describe('eventFilterConditions', () => {
     expect(conditions).toContainEqual({
       OR: [{ venueId: { in: ['v1'] } }, { canonicalGenres: { hasSome: ['folk'] } }],
     })
+  })
+
+  it('matches nothing when only favorites are wanted and none are given', () => {
+    expect(eventFilterConditions(filters({ favoritesOnly: true }))).toContainEqual({ id: { in: [] } })
+  })
+
+  it('does not add the match-nothing condition when a favorite is given', () => {
+    expect(eventFilterConditions(filters({ favoritesOnly: true, favoriteVenueIds: ['v1'] }))).not.toContainEqual({ id: { in: [] } })
   })
 
   it('leaves out the counted facet', () => {

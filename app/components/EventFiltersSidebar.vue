@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, toRef } from 'vue'
 import type { DateRange } from 'reka-ui'
-import { isDefaultEventTypes, type EventFilterState } from '~/lib/eventFilters'
+import { DATE_PRESET_LABELS, isDefaultEventTypes, withVenuePicked, type EventFilterState } from '~/lib/eventFilters'
 
 // Import filter sub-components
 import FilterSection from '~/components/filters/FilterSection.vue'
@@ -288,10 +288,7 @@ const showEventTypeSection = computed(() => {
 })
 
 const datePresets = [
-  { label: 'Today', value: 'today' },
-  { label: 'Tomorrow', value: 'tomorrow' },
-  { label: 'This Weekend', value: 'weekend' },
-  { label: 'Next 7 Days', value: 'week' },
+  ...['today', 'tomorrow', 'weekend', 'week'].map(value => ({ label: DATE_PRESET_LABELS[value]!, value })),
   { label: 'All Upcoming', value: 'all' },
 ]
 
@@ -390,15 +387,14 @@ const showVenueDropdown = ref(false)
 // Use selectedVenueObjects from composable
 const selectedVenueObjects = locationSelectedVenueObjects
 
+// Picking a venue keeps the selected area, the same as the phone panel
+function pickVenue(venueId: string) {
+  const city = props.venues?.find(v => v.id === venueId)?.city
+  filters.value = withVenuePicked(filters.value, { id: venueId, city }, props.facets?.cityRegions ?? {})
+}
+
 function selectVenueFromSearch(venueId: string) {
-  if (!selectedVenueIds.value.includes(venueId)) {
-    // Adding a venue - clear region/city filters if this is the first venue selection
-    if (selectedVenueIds.value.length === 0) {
-      selectedRegions.value = []
-      selectedCities.value = []
-    }
-    selectedVenueIds.value.push(venueId)
-  }
+  pickVenue(venueId)
   venueSearchQuery.value = ''
   showVenueDropdown.value = false
 }
@@ -414,13 +410,7 @@ function removeVenue(venueId: string) {
 function toggleVenue(venueId: string) {
   const index = selectedVenueIds.value.indexOf(venueId)
   if (index === -1) {
-    // Adding a venue - clear region/city filters if this is the first venue selection
-    // This prevents confusing AND logic where both broad and specific filters are active
-    if (selectedVenueIds.value.length === 0) {
-      selectedRegions.value = []
-      selectedCities.value = []
-    }
-    selectedVenueIds.value.push(venueId)
+    pickVenue(venueId)
   } else {
     selectedVenueIds.value.splice(index, 1)
   }
