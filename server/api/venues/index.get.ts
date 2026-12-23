@@ -1,13 +1,13 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
+import { venueListPaging, venueListPagination } from '../../utils/venue-list-paging'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
 
   const regionId = query.regionId as string | undefined
   const venueType = query.venueType as string | undefined
-  const limit = Math.min(parseInt(query.limit as string) || 50, 100)
-  const offset = parseInt(query.offset as string) || 0
+  const paging = venueListPaging(query)
 
   const where: Prisma.VenueWhereInput = {
     isActive: true,
@@ -40,19 +40,14 @@ export default defineEventHandler(async (event) => {
       orderBy: {
         name: 'asc',
       },
-      take: limit,
-      skip: offset,
+      take: paging.take,
+      skip: paging.skip,
     }),
     prisma.venue.count({ where }),
   ])
 
   return {
     venues,
-    pagination: {
-      total,
-      limit,
-      offset,
-      hasMore: offset + limit < total,
-    },
+    pagination: venueListPagination(paging, total),
   }
 })
