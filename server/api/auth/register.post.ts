@@ -40,23 +40,13 @@ export default defineEventHandler(async (event) => {
     let user
 
     if (existingUser) {
-      // User exists - add password to their account (link auth method)
-      if (existingUser.passwordHash) {
-        throw createError({
-          statusCode: 400,
-          message: 'An account with this email already exists. Please login instead.',
-        })
-      }
-
-      // Add password to existing account
-      user = await prisma.user.update({
-        where: { id: existingUser.id },
-        data: {
-          passwordHash,
-          authMethods: {
-            push: 'password',
-          },
-        },
+      // Never change or sign in to an existing account from here: the caller
+      // has not shown they own the address. Someone whose account has no
+      // password yet adds one through the emailed reset link. The answer is
+      // the same whether or not the account has a password.
+      throw createError({
+        statusCode: 400,
+        message: 'An account with this email already exists. Please login instead, or use "Forgot password" to set a password.',
       })
     } else {
       // Create new user with password
