@@ -34,7 +34,8 @@ export interface MapCenter {
 
 export function useEventFilters() {
   const route = useRoute()
-  const { favorites } = useFavorites()
+  const { favorites, loaded: favoritesLoaded } = useFavorites()
+  const { loggedIn } = useUserSession()
   const { updateRegion } = useCurrentRegion()
 
   const filters = useState<EventFilterState>('event-filters', defaultFilterState)
@@ -48,6 +49,7 @@ export function useEventFilters() {
   const apiFilters = computed(() => toApiFilters(filters.value, {
     mapFilteredVenueIds: mapFilteredVenueIds.value,
     favorites: favorites.value,
+    favoritesReady: loggedIn.value && favoritesLoaded.value,
   }))
 
   // True from the start of restore() until the next tick, so watchers can skip it

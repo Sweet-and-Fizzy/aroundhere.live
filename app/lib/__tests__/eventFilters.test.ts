@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CalendarDate } from '@internationalized/date'
 import {
+  DATE_PRESET_LABELS,
   defaultFilterState,
   eventTypesToApi,
   filtersToQuery,
@@ -9,8 +10,10 @@ import {
   parseFiltersFromQuery,
   parseStoredFilters,
   serializeFilters,
+  shareableQuery,
   toApiFilters,
   venuesWithinRadius,
+  withVenuePicked,
 } from '../eventFilters'
 
 describe('eventTypesToApi', () => {
@@ -56,6 +59,71 @@ describe('toApiFilters', () => {
   it('sends recommended as myEvents', () => {
     const state = { ...defaultFilterState(), recommended: true, myEvents: 'going' }
     expect(toApiFilters(state, { mapFilteredVenueIds: null, favorites: noFavs }).myEvents).toBe('recommended')
+  })
+})
+
+describe('toApiFilters with the "only from my" switches', () => {
+  const none = { artists: [], venues: [], genres: [] }
+  const someVenues = { artists: [], venues: [{ id: 'v1' }], genres: [] }
+  const ctx = (favorites: typeof none | typeof someVenues, favoritesReady = true) => ({ mapFilteredVenueIds: null, favorites, favoritesReady })
+
+  it('asks for favorites only when a switch is on, even with nothing picked of that kind', () => {
+    const state = { ...defaultFilterState(), filterByFavoriteArtists: true }
+    const api = toApiFilters(state, ctx(none))
+    expect(api.favoritesOnly).toBe(true)
+    expect(api.favoriteArtistIds).toBeUndefined()
+  })
+  it('sends the picked favorites of the kinds switched on', () => {
+    const state = { ...defaultFilterState(), filterByFavoriteArtists: true, filterByFavoriteVenues: true }
+    expect(toApiFilters(state, ctx(someVenues))).toMatchObject({ favoritesOnly: true, favoriteVenueIds: ['v1'], favoriteArtistIds: undefined })
+  })
+  it('does not ask for favorites only with every switch off', () => {
+    expect(toApiFilters(defaultFilterState(), ctx(someVenues)).favoritesOnly).toBeUndefined()
+  })
+  it('does not ask for favorites only until the favorites are known', () => {
+    const state = { ...defaultFilterState(), filterByFavoriteArtists: true }
+    expect(toApiFilters(state, ctx(none, false)).favoritesOnly).toBeUndefined()
+    expect(toApiFilters(state, { mapFilteredVenueIds: null, favorites: none }).favoritesOnly).toBeUndefined()
+  })
+})
+
+describe('DATE_PRESET_LABELS', () => {
+  it('names the 7 and 30 day presets for what they cover', () => {
+    expect(DATE_PRESET_LABELS.week).toBe('Next 7 Days')
+    expect(DATE_PRESET_LABELS.month).toBe('Next 30 Days')
+  })
+})
+
+describe('withVenuePicked', () => {
+  const cityRegions = { Northampton: 'pioneer-valley', Pittsfield: 'berkshires' }
+  it('keeps the selected area when the venue is in it', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley'] }
+    expect(withVenuePicked(state, { id: 'v1', city: 'Northampton' }, cityRegions))
+      .toMatchObject({ selectedVenueIds: ['v1'], selectedRegions: ['pioneer-valley'] })
+  })
+  it('adds the area of a venue picked from outside the selected ones', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley'] }
+    expect(withVenuePicked(state, { id: 'v2', city: 'Pittsfield' }, cityRegions).selectedRegions)
+      .toEqual(['pioneer-valley', 'berkshires'])
+  })
+  it('adds the town of a venue picked from outside the selected towns', () => {
+    const state = { ...defaultFilterState(), selectedCities: ['Northampton'] }
+    expect(withVenuePicked(state, { id: 'v2', city: 'Pittsfield' }, cityRegions).selectedCities)
+      .toEqual(['Northampton', 'Pittsfield'])
+  })
+  it('leaves every area showing when none is selected', () => {
+    expect(withVenuePicked(defaultFilterState(), { id: 'v2', city: 'Pittsfield' }, cityRegions))
+      .toMatchObject({ selectedVenueIds: ['v2'], selectedRegions: [], selectedCities: [] })
+  })
+  it('does not add a venue twice or change the given state', () => {
+    const state = { ...defaultFilterState(), selectedVenueIds: ['v1'] }
+    expect(withVenuePicked(state, { id: 'v1', city: 'Northampton' }, cityRegions).selectedVenueIds).toEqual(['v1'])
+    withVenuePicked(state, { id: 'v2', city: 'Pittsfield' }, cityRegions)
+    expect(state.selectedVenueIds).toEqual(['v1'])
+  })
+  it('keeps the area when the venue\'s town is unknown', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley'] }
+    expect(withVenuePicked(state, { id: 'v3' }, cityRegions).selectedRegions).toEqual(['pioneer-valley'])
   })
 })
 
@@ -123,5 +191,25 @@ describe('venuesWithinRadius', () => {
       { id: 'nowhere', latitude: null, longitude: null },
     ]
     expect(venuesWithinRadius(venues, { lat: 42.32, lng: -72.63 }, 10)).toEqual(['noho'])
+  })
+})
+
+describe('shareableQuery', () => {
+  const venues = [{ id: 'v1', slug: 'iron-horse' }]
+  it('carries the filters that mean the same for anyone', () => {
+    const state = { ...defaultFilterState(), searchQuery: 'jazz', datePreset: 'weekend', selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] }
+    expect(shareableQuery(state, venues)).toEqual({
+      query: { q: 'jazz', date: 'weekend', regions: 'pioneer-valley', venues: 'iron-horse' },
+      leftOutPersonal: false,
+    })
+  })
+  it('leaves out For you and saved-show filters and says so', () => {
+    expect(shareableQuery({ ...defaultFilterState(), recommended: true, datePreset: 'today' }, venues))
+      .toEqual({ query: { date: 'today' }, leftOutPersonal: true })
+    expect(shareableQuery({ ...defaultFilterState(), myEvents: 'going' }, venues))
+      .toEqual({ query: {}, leftOutPersonal: true })
+  })
+  it('says so when an "only from my" switch was on', () => {
+    expect(shareableQuery({ ...defaultFilterState(), filterByFavoriteGenres: true }, venues).leftOutPersonal).toBe(true)
   })
 })

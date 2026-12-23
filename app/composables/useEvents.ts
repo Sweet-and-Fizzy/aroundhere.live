@@ -18,6 +18,7 @@ export interface EventFilters {
   favoriteArtistIds?: string[]
   favoriteVenueIds?: string[]
   favoriteGenres?: string[]
+  favoritesOnly?: boolean
   // My Events filter
   myEvents?: string
 }
@@ -131,6 +132,7 @@ export function useEvents() {
       if (filters.favoriteArtistIds?.length) params.set('favoriteArtistIds', filters.favoriteArtistIds.join(','))
       if (filters.favoriteVenueIds?.length) params.set('favoriteVenueIds', filters.favoriteVenueIds.join(','))
       if (filters.favoriteGenres?.length) params.set('favoriteGenres', filters.favoriteGenres.join(','))
+      if (filters.favoritesOnly) params.set('favoritesOnly', 'true')
       // My Events filter
       if (filters.myEvents) params.set('myEvents', filters.myEvents)
 

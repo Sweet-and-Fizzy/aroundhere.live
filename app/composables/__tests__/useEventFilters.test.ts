@@ -10,7 +10,10 @@ vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
   return store.get(key)
 })
 vi.stubGlobal('useRoute', () => ({ query: currentQuery }))
-vi.stubGlobal('useFavorites', () => ({ favorites: ref({ artists: [], venues: [], genres: [] }) }))
+const session = { loggedIn: ref(false) }
+const favoritesLoaded = ref(false)
+vi.stubGlobal('useFavorites', () => ({ favorites: ref({ artists: [], venues: [], genres: [] }), loaded: favoritesLoaded }))
+vi.stubGlobal('useUserSession', () => session)
 vi.stubGlobal('useCurrentRegion', () => ({ updateRegion: vi.fn() }))
 
 const venues = [{ id: 'v1', slug: 'iron-horse' }]
@@ -19,9 +22,21 @@ beforeEach(() => {
   store.clear()
   localStorage.clear()
   currentQuery = {}
+  session.loggedIn.value = false
+  favoritesLoaded.value = false
 })
 
 describe('useEventFilters', () => {
+  it('applies an "only from my" switch once signed in with favorites loaded', () => {
+    const { filters, apiFilters } = useEventFilters()
+    filters.value = { ...filters.value, filterByFavoriteArtists: true }
+    expect(apiFilters.value.favoritesOnly).toBeUndefined()
+    session.loggedIn.value = true
+    expect(apiFilters.value.favoritesOnly).toBeUndefined()
+    favoritesLoaded.value = true
+    expect(apiFilters.value.favoritesOnly).toBe(true)
+  })
+
   it('restores saved filters once', () => {
     localStorage.setItem('eventFilters', JSON.stringify({ searchQuery: 'jazz' }))
     const { filters, restore, restored } = useEventFilters()

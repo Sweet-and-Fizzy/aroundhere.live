@@ -47,6 +47,9 @@ export function useFavorites() {
     eventTypes: favorites.value.eventTypes,
   }))
   
+  // True once this account's favorites have been fetched
+  const loaded = useState('user-favorites-loaded', () => false)
+
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -63,6 +66,7 @@ export function useFavorites() {
     try {
       const data = await $fetch<Favorites>('/api/favorites')
       favorites.value = data
+      loaded.value = true
     } catch (e: unknown) {
       error.value = e instanceof Error ? e.message : 'Failed to fetch favorites'
       console.error('Error fetching favorites:', e)
@@ -211,6 +215,7 @@ export function useFavorites() {
       fetchFavorites()
     } else {
       favorites.value = { artists: [], venues: [], genres: [], eventTypes: [] }
+      loaded.value = false
     }
   })
 
@@ -218,6 +223,7 @@ export function useFavorites() {
     favorites,
     favoriteIds,
     loading,
+    loaded,
     error,
     fetchFavorites,
     isArtistFavorited,
