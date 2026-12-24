@@ -166,6 +166,14 @@ export function withVenuePicked(
   return next
 }
 
+// Changing the home area resets where the list looks: that area alone, no towns
+// or venues. Dates, kinds, genres, the search and the personal filters stay.
+export function withLocationReset(state: EventFilterState, slug: string): EventFilterState {
+  const already = state.selectedRegions.length === 1 && state.selectedRegions[0] === slug &&
+    state.selectedCities.length === 0 && state.selectedVenueIds.length === 0
+  return already ? state : { ...state, selectedRegions: [slug], selectedCities: [], selectedVenueIds: [] }
+}
+
 export interface ApiFilterContext {
   mapFilteredVenueIds: string[] | null
   favorites: FavoritesForFilters

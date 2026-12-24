@@ -95,6 +95,8 @@ const nuxtGlobals = {
   sendRedirect: 'readonly',
   // Custom composables
   useCurrentRegion: 'readonly',
+  useArea: 'readonly',
+  useMapRemount: 'readonly',
   useGenreLabels: 'readonly',
   useEventTypeLabels: 'readonly',
   useLocationFilter: 'readonly',

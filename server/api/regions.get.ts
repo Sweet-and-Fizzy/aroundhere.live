@@ -20,6 +20,10 @@ export default defineEventHandler(async (event) => {
       name: true,
       slug: true,
       timezone: true,
+      // Where a map of the region opens; the header's area control saves this view
+      centroidLat: true,
+      centroidLng: true,
+      defaultRadius: true,
       // Always true for visitors; lets admins tell hidden regions apart
       isPublic: true,
     },

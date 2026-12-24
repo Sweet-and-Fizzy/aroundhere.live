@@ -13,6 +13,7 @@ import {
   serializeFilters,
   toApiFilters,
   venuesWithinRadius,
+  withLocationReset,
   type EventFilterState,
 } from '../lib/eventFilters'
 
@@ -36,7 +37,6 @@ export function useEventFilters() {
   const route = useRoute()
   const { favorites, loaded: favoritesLoaded } = useFavorites()
   const { loggedIn } = useUserSession()
-  const { updateRegion } = useCurrentRegion()
 
   const filters = useState<EventFilterState>('event-filters', defaultFilterState)
   const mapFilteredVenueIds = useState<string[] | null>('event-filters-map-venues', () => null)
@@ -123,6 +123,45 @@ export function useEventFilters() {
     window.history.replaceState(window.history.state, '', url.toString())
   }
 
+  // The filters as last saved: the live ones once the home page has been opened,
+  // otherwise what is in storage for it to restore
+  function savedState(): EventFilterState {
+    if (restored.value) return filters.value
+    let stored: Partial<EventFilterState> | null = null
+    try {
+      stored = parseStoredFilters(localStorage.getItem(STORAGE_KEY))
+    } catch {
+      // Storage can be unavailable
+    }
+    return { ...defaultFilterState(), ...(stored ?? {}) }
+  }
+
+  // Write a change made away from the Where filter, on any page. Before the home
+  // page has been opened the saved filters are changed where they are stored, for
+  // it to restore later. The address is left alone; the home page puts the filters
+  // in its own. No change, nothing written. Returns whether anything changed.
+  function saveChange(change: (state: EventFilterState) => EventFilterState): boolean {
+    const current = savedState()
+    const next = change(current)
+    if (next === current) return false
+    if (restored.value) filters.value = next
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeFilters(next))
+    } catch {
+      // Storage can be unavailable
+    }
+    return true
+  }
+
+  // The home area changed: the list looks at that area alone, with no towns, venues
+  // or map narrowing. Returns false when it already did.
+  function resetLocation(slug: string): boolean {
+    const narrowed = mapFilteredVenueIds.value !== null || mapCenter.value !== null
+    mapFilteredVenueIds.value = null
+    mapCenter.value = null
+    return saveChange(state => withLocationReset(state, slug)) || narrowed
+  }
+
   function clearMapFilter() {
     mapFilteredVenueIds.value = null
     mapCenter.value = null
@@ -177,7 +216,6 @@ export function useEventFilters() {
 
   function onMapCenterChanged(center: MapCenter, venues: FilterVenue[]) {
     mapCenter.value = center
-    updateRegion(center.lat, center.lng)
     // In 'view' mode the map reports visible venues through onMapVisibleVenues
     if (center.radius === 'view') return
     const ids = venuesWithinRadius(venues, center, center.radius)
@@ -197,6 +235,7 @@ export function useEventFilters() {
     resolvePendingVenues,
     canAutoSelectRegion,
     autoSelectRegion,
+    resetLocation,
     persist,
     resetFilters,
     clearFiltersKeepSearch,

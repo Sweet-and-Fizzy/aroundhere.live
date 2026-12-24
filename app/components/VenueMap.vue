@@ -34,6 +34,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   visibleVenues: [venueIds: string[]]
   centerChanged: [center: MapCenter]
+  // After the map has reported where it opened; anything later is a move
+  ready: []
 }>()
 
 // Component refs
@@ -337,6 +339,7 @@ onMounted(async () => {
       radius: 'view' as const,
     })
   }
+  emit('ready')
 
   map.value.on('zoomend', () => {
     updateLabelVisibility()

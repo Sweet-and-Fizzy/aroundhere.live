@@ -94,7 +94,8 @@ const {
   persist,
   clearFiltersKeepSearch,
 } = useEventFilters()
-const { updateRegion, region: currentRegion, loaded: currentRegionLoaded } = useCurrentRegion()
+// The header works out the home area (useArea); this page waits for it
+const { region: currentRegion, loaded: currentRegionLoaded } = useCurrentRegion()
 
 // The filters behind the events on screen; facets, paging and the search hints follow these
 const currentFilters = ref<EventFilters>({})
@@ -299,20 +300,6 @@ let searchTimeout: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
   restore(venues.value)
 
-  // Initialize region from saved map bounds or default center
-  try {
-    const savedBounds = localStorage.getItem('mapBounds')
-    if (savedBounds) {
-      const bounds = JSON.parse(savedBounds)
-      updateRegion((bounds.north + bounds.south) / 2, (bounds.east + bounds.west) / 2, true)
-    } else {
-      // Use default center (Northampton area)
-      updateRegion(42.32, -72.63, true)
-    }
-  } catch {
-    updateRegion(42.32, -72.63, true)
-  }
-
   // Reflect the restored filters in the URL right away, so it can be shared
   persist(venues.value)
 
@@ -411,14 +398,6 @@ useHead({
       style="background: radial-gradient(ellipse at center, #374151 0%, #1f2937 60%, #111827 100%);"
     >
       <div class="flex flex-col md:flex-row items-center gap-4 md:gap-8">
-        <!-- Logo -->
-        <div class="flex-shrink-0 mx-auto md:mx-0">
-          <AnimatedLogo
-            :playing="true"
-            class="w-40 md:w-56"
-          />
-        </div>
-
         <!-- Content changes based on user state -->
         <div class="flex-1 w-full">
           <!-- Loading state while session/favorites load -->

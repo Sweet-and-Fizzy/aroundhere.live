@@ -15,6 +15,7 @@ import LocationFilter from '~/components/filters/LocationFilter.vue'
 type CalendarDateRange = DateRange | any
 
 const { region: currentRegion } = useCurrentRegion()
+// Changing the home area saves a map view of it; an open map reopens there
 
 // User session for favorites filter
 const { loggedIn } = useUserSession()
@@ -133,6 +134,8 @@ const {
 // Map filter state
 const showMap = ref(false)
 const showMapModal = ref(false)
+// Rebuilt when the home area changes, without narrowing the list as it reopens
+const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => showMapModal.value)
 
 // Shared localStorage key for map bounds
 const MAP_BOUNDS_KEY = 'mapBounds'
@@ -162,10 +165,12 @@ const availableGenres = computed(() => {
 })
 
 function onMapVisibleVenues(venueIds: string[]) {
+  if (mapQuiet.value) return
   setMapVisibleVenues(venueIds, venuesWithCoords.value)
 }
 
 function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
+  if (mapQuiet.value) return
   setMapCenter(center, venuesWithCoords.value)
 }
 
@@ -564,12 +569,14 @@ onMounted(() => {
           <div class="map-modal-body">
             <ClientOnly>
               <VenueMap
+                :key="mapKey"
                 :venues="venuesWithCoords"
                 :persist-key="MAP_BOUNDS_KEY"
                 :show-controls="true"
                 class="h-full"
                 @visible-venues="onMapVisibleVenues"
                 @center-changed="onMapCenterChanged"
+                @ready="onMapReady"
               />
             </ClientOnly>
           </div>
