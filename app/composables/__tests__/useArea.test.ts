@@ -12,7 +12,7 @@ const hidden = { id: 'r7', name: 'New York City', slug: 'nyc' }
 // The Nuxt auto-imports, with the real composables behind them
 const store = new Map<string, Ref>()
 let query: Record<string, string> = {}
-const session = { loggedIn: ref(false) }
+const session: { loggedIn: Ref<boolean>, user: Ref<{ id: string } | null> } = { loggedIn: ref(false), user: ref(null) }
 vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
   if (!store.has(key)) store.set(key, ref(init?.()))
   return store.get(key)
@@ -56,6 +56,7 @@ const home = () => JSON.parse(localStorage.getItem('area') ?? 'null')
 const storeHome = (slug: string, chosen: boolean) => localStorage.setItem('area', JSON.stringify({ slug, chosen }))
 const signIn = (accountRegion: { id: string } | null) => {
   session.loggedIn.value = true
+  session.user = ref({ id: 'someone' })
   server.accountRegion = accountRegion
 }
 const MAP_VIEW = '{"north":1,"south":0,"east":1,"west":0}'
@@ -67,6 +68,7 @@ beforeEach(() => {
   query = {}
   path.value = '/'
   session.loggedIn.value = false
+  session.user = ref(null)
   server = { regions: [boston, valley, upstate], accountRegion: null, nearest: valley }
   requests = []
   hold = null
@@ -94,8 +96,8 @@ describe('the stored home area', () => {
     saveFilters({ datePreset: 'weekend', selectedRegions: ['nyc'], selectedCities: ['Brooklyn'], selectedVenueIds: ['v1'] })
     localStorage.setItem('mapBounds', JSON.stringify({ north: 41, south: 40, east: -73, west: -74 }))
     openHomePage()
-    const { mapFilteredVenueIds } = useEventFilters()
-    mapFilteredVenueIds.value = ['v1']
+    const { filters: shown, mapNarrows } = useEventFilters()
+    shown.value = { ...shown.value, mapArea: { kind: 'bounds', south: 40, west: -74, north: 41, east: -73 } }
     const { current, picks, load } = useArea()
 
     await load()
@@ -103,7 +105,7 @@ describe('the stored home area', () => {
     expect(current.value).toEqual(valley)
     expect(home()).toEqual({ slug: 'pioneer-valley', chosen: false })
     expect(useEventFilters().filters.value).toMatchObject({ datePreset: 'weekend', selectedRegions: ['pioneer-valley'], selectedCities: [], selectedVenueIds: [] })
-    expect(mapFilteredVenueIds.value).toBeNull()
+    expect(mapNarrows.value).toBe(false)
     const view = JSON.parse(localStorage.getItem('mapBounds')!)
     expect((view.north + view.south) / 2).toBeCloseTo(valley.centroidLat, 6)
     expect(picks.value).toBe(1)
@@ -231,10 +233,10 @@ describe('the first value on a device with none', () => {
     await load()
     server.nearest = boston
     localStorage.setItem('mapBounds', JSON.stringify({ north: 43, south: 42, east: -71, west: -72 }))
-    const { onMapCenterChanged, onMapVisibleVenues } = useEventFilters()
-    onMapCenterChanged({ lat: 42.36, lng: -71.06, radius: 10 }, [])
-    onMapCenterChanged({ lat: 42.36, lng: -71.06, radius: 'view' }, [])
-    onMapVisibleVenues(['v1'], [{ id: 'v1', slug: 'a', latitude: 1, longitude: 1 }, { id: 'v2', slug: 'b', latitude: 1, longitude: 1 }])
+    const { onMapArea } = useEventFilters()
+    const onMap = [{ id: 'v1', slug: 'a', latitude: 42.36, longitude: -71.06 }, { id: 'v2', slug: 'b', latitude: 1, longitude: 1 }]
+    onMapArea({ kind: 'near', lat: 42.36, lng: -71.06, miles: 10 }, onMap)
+    onMapArea({ kind: 'bounds', south: 42, west: -72, north: 43, east: -71 }, onMap)
     expect(current.value).toEqual(valley)
     expect(requests.filter(r => r.url === '/api/regions/nearest').length).toBe(1)
     await load()
@@ -298,16 +300,15 @@ describe('loading a page never changes what the home page shows', () => {
   it('with the home page open: the list and the map narrowing stay', async () => {
     saveFilters(browsingBoston)
     openHomePage()
-    const { filters, mapFilteredVenueIds, mapCenter } = useEventFilters()
+    const { filters } = useEventFilters()
+    const mapArea = { kind: 'near' as const, lat: 42.3, lng: -72.6, miles: 10 }
+    filters.value = { ...filters.value, mapArea }
     const before = filters.value
-    mapFilteredVenueIds.value = ['v1']
-    mapCenter.value = { lat: 42.3, lng: -72.6, radius: 10 }
     signIn({ id: 'r1' })
     storeHome('pioneer-valley', false)
     await useArea().load()
     expect(filters.value).toBe(before)
-    expect(mapFilteredVenueIds.value).toEqual(['v1'])
-    expect(mapCenter.value).toEqual({ lat: 42.3, lng: -72.6, radius: 10 })
+    expect(filters.value.mapArea).toEqual(mapArea)
   })
 
   it('the home page\'s own default then selects the home area when no area, town or venue is chosen', async () => {
@@ -548,15 +549,15 @@ describe('changing the home area', () => {
     const { current, picks, load, choose } = useArea()
     await load()
     openHomePage()
-    const { filters, mapFilteredVenueIds } = useEventFilters()
-    mapFilteredVenueIds.value = ['v1']
+    const { filters, mapNarrows } = useEventFilters()
+    filters.value = { ...filters.value, mapArea: { kind: 'bounds', south: 42, west: -73, north: 43, east: -72 } }
 
     expect(choose(boston)).toBe(true)
 
     expect(current.value).toEqual(boston)
     expect(home()).toEqual({ slug: 'boston', chosen: true })
     expect(filters.value).toMatchObject({ datePreset: 'weekend', selectedGenres: ['folk'], selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] })
-    expect(mapFilteredVenueIds.value).toBeNull()
+    expect(mapNarrows.value).toBe(false)
     expect(picks.value).toBe(1)
     const view = JSON.parse(localStorage.getItem('mapBounds')!)
     expect((view.north + view.south) / 2).toBeCloseTo(boston.centroidLat, 6)
@@ -1267,5 +1268,111 @@ describe('the area asked for when the list could not be loaded', () => {
     await load()
     expect(current.value).toBeNull()
     expect(areaSlug.value).toBe('boston')
+  })
+})
+
+describe('a map narrowing when the person signed in changes', () => {
+  const DRAGGED = { mapBounds: '42.25,-72.7,42.4,-72.55' }
+  const dragged = { kind: 'bounds', south: 42.25, west: -72.7, north: 42.4, east: -72.55 }
+  const mapArea = () => useEventFilters().filters.value.mapArea
+
+  it('the next person, with the same area as the last: the last person\'s narrowing goes', async () => {
+    storeHome('pioneer-valley', false)
+    saveFilters({ selectedRegions: ['pioneer-valley'], mapArea: DRAGGED })
+    const { load } = useArea()
+    await load()
+    openHomePage()
+    expect(mapArea()).toEqual(dragged)
+
+    signIn({ id: 'r1' })
+    await load()
+
+    expect(mapArea()).toBeNull()
+    expect(savedFilters().mapArea).toBeNull()
+    expect(useEventFilters().filters.value.selectedRegions).toEqual(['pioneer-valley'])
+  })
+
+  it('the same with a home area the last person chose', async () => {
+    storeHome('pioneer-valley', true)
+    saveFilters({ selectedRegions: ['pioneer-valley'], mapArea: DRAGGED })
+    const { load } = useArea()
+    await load()
+    openHomePage()
+    signIn({ id: 'r2' })
+    await load()
+    expect(mapArea()).toBeNull()
+    expect(savedFilters().mapArea).toBeNull()
+  })
+
+  it('a map link, then signing in the ordinary way: the narrowing goes, moved or not', async () => {
+    storeHome('boston', false)
+    query = { mapBounds: '42,-73,42.9,-72.3' }
+    const { load } = useArea()
+    await load()
+    openHomePage()
+    expect(mapArea()).toMatchObject({ kind: 'bounds', south: 42 })
+
+    // To the sign-in page and back: the address no longer carries the link
+    query = {}
+    signIn({ id: 'r1' })
+    await load()
+
+    expect(mapArea()).toBeNull()
+    expect(savedFilters().mapArea).toBeNull()
+    expect(useEventFilters().filters.value.selectedRegions).toEqual(['pioneer-valley'])
+  })
+
+  it('a reloaded page whose address carries the last person\'s area and narrowing, then a sign-in in place: the narrowing goes', async () => {
+    storeHome('boston', false)
+    query = { regions: 'boston', ...DRAGGED }
+    const { load } = useArea()
+    await load()
+    openHomePage()
+    expect(mapArea()).toEqual(dragged)
+
+    signIn({ id: 'r1' })
+    await load()
+
+    expect(mapArea()).toBeNull()
+    expect(savedFilters()?.mapArea ?? null).toBeNull()
+    expect(home()).toEqual({ slug: 'pioneer-valley', chosen: false })
+  })
+
+  it('signing out removes it too', async () => {
+    storeHome('pioneer-valley', false)
+    saveFilters({ selectedRegions: ['pioneer-valley'], mapArea: DRAGGED })
+    signIn({ id: 'r1' })
+    const { load } = useArea()
+    await load()
+    openHomePage()
+    session.loggedIn.value = false
+    session.user = ref(null)
+    await load()
+    expect(mapArea()).toBeNull()
+  })
+
+  it('a stored home that is no longer offered takes the narrowing with it, link or not, with nobody signing in or out', async () => {
+    storeHome('nyc', false)
+    query = { mapBounds: '40.5,-74.2,40.9,-73.7' }
+    openHomePage()
+    expect(mapArea()).not.toBeNull()
+    const { load } = useArea()
+
+    await load()
+
+    expect(home()).toEqual({ slug: 'pioneer-valley', chosen: false })
+    expect(mapArea()).toBeNull()
+    expect(savedFilters().mapArea).toBeNull()
+    expect(useEventFilters().filters.value.selectedRegions).toEqual(['pioneer-valley'])
+  })
+
+  it('a map link opened by someone already signed in, whose area is not the device\'s default, keeps its narrowing while the area follows the account', async () => {
+    storeHome('boston', false)
+    query = { mapBounds: '42,-73,42.9,-72.3' }
+    signIn({ id: 'r1' })
+    openHomePage()
+    await useArea().load()
+    expect(mapArea()).toMatchObject({ kind: 'bounds', south: 42 })
+    expect(useEventFilters().filters.value.selectedRegions).toEqual(['pioneer-valley'])
   })
 })

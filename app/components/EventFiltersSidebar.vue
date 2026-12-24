@@ -1,27 +1,63 @@
 <script setup lang="ts">
 import { nextTick, toRef } from 'vue'
 import type { DateRange } from 'reka-ui'
-import { DATE_PRESET_LABELS, isDefaultEventTypes, withVenuePicked, type EventFilterState } from '~/lib/eventFilters'
+import {
+  MAP_EMPTY_MESSAGES,
+  WHEN_LABELS,
+  alongWith,
+  stillAlong,
+  isDefaultEventTypes,
+  withTownPicked,
+  withTownRemoved,
+  withVenuePicked,
+  withVenueRemoved,
+  type EventFilterState,
+  type PlaceLookup,
+} from '~/lib/eventFilters'
+import { areaNameFor } from '~/lib/area'
+import type { HeadlineNames } from '~/lib/headline'
+import {
+  areasWithTick,
+  defaultAreaShown,
+  forYouSummary,
+  forYouSwitches,
+  mapCountNote,
+  mapLineIsStale,
+  otherAreas,
+  townAreas,
+  whatSummary,
+  whenSummary,
+  whereSummary,
+  type FavoriteKind,
+  wrappedFocus,
+  type SidebarSection,
+} from '~/lib/sidebar'
+import { narrowsList } from '~/lib/mapUse'
+import { venueIdsInMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 
 // Import filter sub-components
 import FilterSection from '~/components/filters/FilterSection.vue'
 import DateRangeFilter from '~/components/filters/DateRangeFilter.vue'
 import EventTypeFilter from '~/components/filters/EventTypeFilter.vue'
 import GenreFilter from '~/components/filters/GenreFilter.vue'
-import ForYouFilter from '~/components/filters/ForYouFilter.vue'
+import SidebarForYou from '~/components/filters/SidebarForYou.vue'
 import MyEventsFilter from '~/components/filters/MyEventsFilter.vue'
 import LocationFilter from '~/components/filters/LocationFilter.vue'
 
 type CalendarDateRange = DateRange | any
 
-// Changing the home area saves a map view of it; an open map reopens there
+// The areas this visitor may see, as /api/regions gave them, and the area the
+// list falls back to. Read only: nothing here changes the home area.
+const { areas, areaSlug } = useArea()
 
 // User session for favorites filter
 const { loggedIn } = useUserSession()
-const { favorites } = useFavorites()
+const { favorites, loaded: favoritesLoaded } = useFavorites()
+const { getEventTypeLabel } = useEventTypeLabels()
+const { getGenreLabel } = useGenreLabels()
 
 const props = defineProps<{
-  venues?: { id: string; name: string; slug: string; city?: string | null; latitude?: number | null; longitude?: number | null }[]
+  venues?: { id: string; name: string; slug: string; city?: string | null; regionId?: string | null; latitude?: number | null; longitude?: number | null }[]
   genres?: string[]
   genreLabels?: Record<string, string>
   facets?: {
@@ -30,24 +66,27 @@ const props = defineProps<{
     typeCounts: Record<string, number>
     cityCounts: Record<string, number>
     cityRegions: Record<string, string>
+    regionNames?: Record<string, string>
     musicCount: number
     nonMusicCount: number
   }
   resultCount?: number
 }>()
 
-// LocalStorage key for persisting filters
 const {
   filters,
   mapFilteredVenueIds,
+  mapNarrows,
+  brought,
   isRestoring,
   resetFilters: resetSharedFilters,
-  onMapVisibleVenues: setMapVisibleVenues,
-  onMapCenterChanged: setMapCenter,
+  onMapArea: setMapArea,
   clearMapFilter,
+  clearMapNarrowing,
   setField,
-  removeVenue: removeSharedVenue,
   touchLocation,
+  needsArea,
+  mapEmpty,
 } = useEventFilters()
 
 // Writable view of one field of the shared filter state
@@ -58,33 +97,12 @@ function filterField<K extends keyof EventFilterState>(key: K) {
   })
 }
 
-// Which section is open is this panel's own UI state, saved separately from the filters
-const SECTION_STORAGE_KEY = 'eventFiltersSection'
-
-// Collapsible sections state - accordion style (only one section open at a time).
+// Any number of sections can be open; each is remembered on the device.
 // Restored after mount so hydration matches the server render.
-const expandedSection = ref<string | null>(null)
+const { isOpen: isSectionExpanded, toggle: toggleSidebarSection, restore: restoreSections } = useSidebarSections()
 
 function toggleSection(section: string) {
-  // Accordion: clicking expanded section collapses it, clicking collapsed expands it (and collapses others)
-  if (expandedSection.value === section) {
-    expandedSection.value = null
-  } else {
-    expandedSection.value = section
-  }
-  try {
-    if (expandedSection.value) {
-      localStorage.setItem(SECTION_STORAGE_KEY, expandedSection.value)
-    } else {
-      localStorage.removeItem(SECTION_STORAGE_KEY)
-    }
-  } catch {
-    // Storage can be unavailable
-  }
-}
-
-function isSectionExpanded(section: string) {
-  return expandedSection.value === section
+  toggleSidebarSection(section as SidebarSection)
 }
 
 // Date range state - default to 'all' since we have pagination
@@ -92,7 +110,7 @@ const datePreset = filterField('datePreset')
 const customDateRange = computed<CalendarDateRange | undefined>({
   get: () => filters.value.customDateRange ?? undefined,
   set: (value) => {
-    filters.value = { ...filters.value, customDateRange: value?.start && value?.end ? value : null }
+    setField('customDateRange', value?.start && value?.end ? value : null)
   },
 })
 const showCustomCalendar = ref(false)
@@ -111,18 +129,17 @@ const recommended = filterField('recommended')
 
 // Use location filter composable for hierarchical filtering
 const {
-  venuesByRegion: locationVenuesByRegion,
-  venuesByCity: locationVenuesByCity,
-  selectedVenueObjects: locationSelectedVenueObjects,
-  locationSummary,
-  expandedRegions: locationExpandedRegions,
-  expandedCities: locationExpandedCities,
+  venuesByRegion,
+  venuesByCity,
+  selectedVenueObjects,
+  expandedRegions,
+  expandedCities,
   isCityFullySelected,
   isCityPartiallySelected,
-  toggleCitySelection: composableToggleCitySelection,
+  toggleCitySelection,
   isRegionFullySelected,
   isRegionPartiallySelected,
-  toggleRegionSelection: composableToggleRegionSelection,
+  toggleRegionSelection,
 } = useLocationFilter(
   toRef(props, 'venues'),
   toRef(props, 'facets'),
@@ -131,11 +148,26 @@ const {
   selectedVenueIds
 )
 
-// Map filter state
+// A lone area in the tree starts unfolded, once, so folding it by hand sticks
+const unfoldedAlone = new Set<string>()
+watch(venuesByRegion, (regions) => {
+  const only = regions.length === 1 ? regions[0]?.region : undefined
+  if (!only || unfoldedAlone.has(only)) return
+  unfoldedAlone.add(only)
+  expandedRegions.value.add(only)
+}, { immediate: true })
+
+// The map. "Show map" puts it above the tree; "Bigger" shows the same map in the
+// full-size panel. One map either way, so its place, search and radius carry over.
 const showMap = ref(false)
 const showMapModal = ref(false)
 // Rebuilt when the home area changes, without narrowing the list as it reopens
-const { key: mapKey, quiet: mapQuiet, byPerson: mapByPerson, settled: onMapReady, used: onMapUsed } = useMapRemount(() => showMapModal.value)
+const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => showMap.value)
+// Also rebuilt by "Show all", which forgets the saved map view
+const mapResets = ref(0)
+const biggerButton = ref<HTMLButtonElement | null>(null)
+const closeMapButton = ref<HTMLButtonElement | null>(null)
+const mapPanel = ref<HTMLElement | null>(null)
 
 // Shared localStorage key for map bounds
 const MAP_BOUNDS_KEY = 'mapBounds'
@@ -144,6 +176,113 @@ const MAP_BOUNDS_KEY = 'mapBounds'
 const venuesWithCoords = computed(() =>
   props.venues?.filter(v => v.latitude && v.longitude) || []
 )
+
+// From this map, the phone panel's, a link or the saved filters
+const mapNarrowed = mapNarrows
+// While the map narrows the list it is the place: the area and town ticks do
+// not apply until it is cleared. An empty part of the map says so instead.
+const mapNotice = computed(() => mapEmpty.value
+  ? MAP_EMPTY_MESSAGES[mapEmpty.value]
+  : 'The map is deciding where. Clear it to use these.')
+
+// Switching the map off stops it narrowing the list
+function setShowMap(on: boolean) {
+  showMap.value = on
+  if (!on) {
+    showMapModal.value = false
+    mapShown.value = null
+    clearMapNarrowing()
+  }
+}
+
+// The narrowing is what the map showed when the person last moved it. A map
+// that has since changed size, or that opened on a narrowing made elsewhere,
+// can show other venues; the line under it then says what is listed.
+const mapShown = ref<MapAreaFilter | null>(null)
+const mapLineStale = computed(() => mapLineIsStale(
+  filters.value.mapArea,
+  mapFilteredVenueIds.value,
+  mapShown.value ? venueIdsInMapArea(props.venues ?? [], mapShown.value) : null,
+))
+const narrowedTo = computed(() => (mapNarrowed.value ? mapFilteredVenueIds.value?.length ?? null : null))
+const mapLine = computed(() => mapCountNote(narrowedTo.value, mapLineStale.value))
+const biggerMapLine = computed(() => mapNarrowed.value && narrowedTo.value !== null
+  ? mapCountNote(narrowedTo.value, true).split('.')[0]
+  : `${venuesWithCoords.value.length} venues`)
+
+function openMapModal() {
+  showMapModal.value = true
+  nextTick(() => closeMapButton.value?.focus())
+}
+
+function closeMapModal() {
+  if (!showMapModal.value) return
+  showMapModal.value = false
+  nextTick(() => biggerButton.value?.focus())
+}
+
+// The bigger panel holds the focus while it is open
+function panelControls(): HTMLElement[] {
+  const found = mapPanel.value?.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  ) ?? []
+  return [...found].filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0)
+}
+
+function onPanelKeydown(event: KeyboardEvent) {
+  if (!showMapModal.value) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeMapModal()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const controls = panelControls()
+  const to = wrappedFocus(controls.length, controls.indexOf(document.activeElement as HTMLElement), event.shiftKey)
+  if (to === null) return
+  event.preventDefault()
+  controls[to]?.focus()
+}
+
+// Focus that ends up outside the panel (its control was removed, or a click
+// behind it) comes back in
+function onPanelFocusIn(event: Event) {
+  if (!showMapModal.value || !mapPanel.value) return
+  if (event.target instanceof HTMLElement && !mapPanel.value.contains(event.target)) closeMapButton.value?.focus()
+}
+
+// Listened for on the page, so Esc and Tab work wherever the focus has got to
+watch(showMapModal, (open) => {
+  if (!import.meta.client) return
+  if (open) {
+    document.addEventListener('keydown', onPanelKeydown)
+    document.addEventListener('focusin', onPanelFocusIn)
+  } else {
+    document.removeEventListener('keydown', onPanelKeydown)
+    document.removeEventListener('focusin', onPanelFocusIn)
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onPanelKeydown)
+  document.removeEventListener('focusin', onPanelFocusIn)
+})
+
+// The map says what it counts after every move and whether the move was the
+// person's; nothing else narrows the list
+function onMapArea(area: MapAreaFilter, byPerson: boolean) {
+  mapShown.value = area
+  if (!narrowsList(byPerson, mapQuiet.value)) return
+  setMapArea(area, props.venues ?? [], true)
+}
+
+// "Show all" in the full-size map: forget the map view and reopen on every venue.
+// The button goes with the narrowing, so the focus moves to one that stays.
+function resetMap() {
+  clearMapFilter()
+  mapResets.value++
+  nextTick(() => closeMapButton.value?.focus())
+}
 
 // Filter genres to only show those with events (count > 0) and that would actually narrow results
 // Sort alphabetically
@@ -164,24 +303,6 @@ const availableGenres = computed(() => {
     })
 })
 
-function onMapVisibleVenues(venueIds: string[]) {
-  if (mapQuiet.value) return
-  setMapVisibleVenues(venueIds, venuesWithCoords.value, mapByPerson.value)
-}
-
-function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
-  if (mapQuiet.value) return
-  setMapCenter(center, venuesWithCoords.value, mapByPerson.value)
-}
-
-function resetMap() {
-  clearMapFilter()
-  showMap.value = false
-  nextTick(() => {
-    showMap.value = true
-  })
-}
-
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
   return (
@@ -190,7 +311,7 @@ const hasActiveFilters = computed(() => {
     selectedGenres.value.length > 0 ||
     !isDefaultEventTypes(selectedEventTypes.value) ||
     datePreset.value !== 'all' ||
-    mapFilteredVenueIds.value !== null ||
+    mapNarrowed.value ||
     selectedRegions.value.length > 0 ||
     selectedCities.value.length > 0 ||
     filterByFavoriteArtists.value ||
@@ -209,7 +330,7 @@ const activeFilterCount = computed(() => {
   if (selectedGenres.value.length > 0) count++
   if (!isDefaultEventTypes(selectedEventTypes.value)) count++
   if (datePreset.value !== 'all') count++
-  if (mapFilteredVenueIds.value !== null) count++
+  if (mapNarrowed.value) count++
   if (selectedRegions.value.length > 0) count++
   if (selectedCities.value.length > 0) count++
   if (filterByFavoriteArtists.value || filterByFavoriteVenues.value || filterByFavoriteGenres.value || recommended.value) count++
@@ -217,51 +338,12 @@ const activeFilterCount = computed(() => {
   return count
 })
 
-// Reset all filters to defaults, keeping the current region
+// Reset all filters to defaults; the location goes back to the automatic default
 function resetFilters() {
   resetSharedFilters()
   showMapModal.value = false
+  showMap.value = false
 }
-
-// Music-related event types
-const allMusicEventTypes = [
-  { label: 'Live Music', value: 'MUSIC' },
-  { label: 'DJ Sets', value: 'DJ' },
-  { label: 'Open Mic', value: 'OPEN_MIC' },
-  { label: 'Karaoke', value: 'KARAOKE' },
-]
-
-// Non-music event types
-const allNonMusicEventTypes = [
-  { label: 'Comedy', value: 'COMEDY' },
-  { label: 'Theater', value: 'THEATER' },
-  { label: 'Games', value: 'GAMES' },
-  { label: 'Dance', value: 'DANCE' },
-  { label: 'Market', value: 'MARKET' },
-  { label: 'Workshop', value: 'WORKSHOP' },
-  { label: 'Party', value: 'PARTY' },
-  { label: 'Fitness', value: 'FITNESS' },
-  { label: 'Drag', value: 'DRAG' },
-]
-
-// Filter to only show event types that have events
-const musicEventTypes = computed(() => {
-  if (!props.facets) return allMusicEventTypes
-  return allMusicEventTypes.filter((t) => {
-    const count = props.facets?.typeCounts?.[t.value] ?? 0
-    // Show if has events OR is already selected
-    return count > 0 || selectedEventTypes.value.includes(t.value)
-  })
-})
-
-const nonMusicEventTypes = computed(() => {
-  if (!props.facets) return allNonMusicEventTypes
-  return allNonMusicEventTypes.filter((t) => {
-    const count = props.facets?.typeCounts?.[t.value] ?? 0
-    // Show if has events OR is already selected
-    return count > 0 || selectedEventTypes.value.includes(t.value)
-  })
-})
 
 // Check if any music-related type is selected (for showing genre filter)
 const hasMusicTypeSelected = computed(() => {
@@ -271,93 +353,54 @@ const hasMusicTypeSelected = computed(() => {
   return selectedEventTypes.value.some(t => musicTypes.includes(t))
 })
 
-// Show "All Music" only if there are non-music events (so toggling between All Music/All Events matters)
-// If nonMusicCount is 0, all matching results are already music, so "All Music" wouldn't change anything
-const showAllMusic = computed(() => {
-  const nonMusicCount = props.facets?.nonMusicCount ?? 0
-  const musicCount = props.facets?.musicCount ?? 0
+// Genres show inside What under the conditions the Genre section had
+const showGenres = computed(() => availableGenres.value.length > 0 && hasMusicTypeSelected.value)
 
-  // Show only if there are both music AND non-music events (so the toggle matters)
-  return musicCount > 0 && nonMusicCount > 0
-})
+// The answer each section header shows
+const summaryNames: HeadlineNames = {
+  // Never a raw slug, which could name a hidden area
+  region: slug => areaNameFor(slug, props.facets?.regionNames ?? {}, areas.value) ?? undefined,
+  venue: id => props.venues?.find(v => v.id === id)?.name,
+  eventType: type => getEventTypeLabel(type) ?? undefined,
+  genre: slug => props.genreLabels?.[slug] ?? getGenreLabel(slug),
+}
+const whenAnswer = computed(() => whenSummary(filters.value))
+// While the filters name no place the list shows a default area that is not
+// saved in them. Where names it and ticks it, without writing it to the filters.
+const shownArea = computed(() => defaultAreaShown(needsArea(), areaSlug.value))
+const whereAnswer = computed(() => whereSummary(filters.value, summaryNames, mapNarrowed.value, shownArea.value))
 
-// Show "All Events" only if there are non-music events (meaning All Events differs from All Music)
-const showAllEvents = computed(() => {
-  const nonMusicCount = props.facets?.nonMusicCount ?? 0
-  return nonMusicCount > 0
-})
+function isAreaTicked(region: string): boolean {
+  return isRegionFullySelected(region) || region === shownArea.value
+}
+const whatAnswer = computed(() => whatSummary(filters.value, summaryNames))
+const forYouAnswer = computed(() => forYouSummary(filters.value))
 
-// Check if the entire event type section should be shown
-const showEventTypeSection = computed(() => {
-  return showAllMusic.value || showAllEvents.value || musicEventTypes.value.length > 0 || nonMusicEventTypes.value.length > 0
-})
+// For you
+const onlyFromMine = computed(() => forYouSwitches(filters.value, {
+  artists: favorites.value.artists.length,
+  venues: favorites.value.venues.length,
+  genres: favorites.value.genres.length,
+}, favoritesLoaded.value))
 
-const datePresets = [
-  ...['today', 'tomorrow', 'weekend', 'week'].map(value => ({ label: DATE_PRESET_LABELS[value]!, value })),
-  { label: 'All Upcoming', value: 'all' },
-]
+function setOnlyFromMine(kind: FavoriteKind, on: boolean) {
+  if (kind === 'artists') filterByFavoriteArtists.value = on
+  else if (kind === 'venues') filterByFavoriteVenues.value = on
+  else filterByFavoriteGenres.value = on
+}
 
-// Section summaries for collapsed state
-const dateSummary = computed(() => {
-  // Show custom date range if selected
-  if (datePreset.value === 'custom' && customDateRange.value?.start && customDateRange.value?.end) {
-    const start = customDateRange.value.start
-    const end = customDateRange.value.end
-    const formatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
-    const startDate = new Date(start.year, start.month - 1, start.day)
-    const endDate = new Date(end.year, end.month - 1, end.day)
-    return `${formatter.format(startDate)} - ${formatter.format(endDate)}`
-  }
-  const preset = datePresets.find(p => p.value === datePreset.value)
-  return preset?.label || 'All Upcoming'
-})
+// "Other areas": every area the tree is not showing
+const showOtherAreas = ref(false)
+const otherAreaOptions = computed(() =>
+  otherAreas(areas.value, venuesByRegion.value.map(r => r.region), selectedRegions.value)
+)
 
-// Use locationSummary from composable (which handles regions, cities, and venues)
-const venueSummary = locationSummary
-
-const typeSummary = computed(() => {
-  if (selectedEventTypes.value.length === 0) return 'All Events'
-  if (selectedEventTypes.value.includes('ALL_MUSIC')) {
-    if (selectedEventTypes.value.length === 1) return 'All Music'
-    const nonMusic = selectedEventTypes.value.filter(t => !['ALL_MUSIC', 'MUSIC', 'DJ', 'OPEN_MIC', 'KARAOKE'].includes(t))
-    if (nonMusic.length > 0) return 'All Music + more'
-    return 'All Music'
-  }
-  if (selectedEventTypes.value.includes('ALL_NON_MUSIC')) {
-    return 'Non-Music'
-  }
-  const allTypes = [...allMusicEventTypes, ...allNonMusicEventTypes]
-  const labels = selectedEventTypes.value
-    .map(t => allTypes.find(et => et.value === t)?.label)
-    .filter(Boolean)
-  if (labels.length <= 2) return labels.join(', ')
-  return `${labels[0]} +${labels.length - 1} more`
-})
-
-const genreSummary = computed(() => {
-  if (selectedGenres.value.length === 0) return null
-  const labels = selectedGenres.value.map(g => props.genreLabels?.[g] || g)
-  if (labels.length === 1) return labels[0]
-  if (labels.length === 2) return labels.join(', ')
-  return `${labels[0]} +${labels.length - 1} more`
-})
-
-// Summary for "For You" section
-const forYouSummary = computed(() => {
-  const parts: string[] = []
-  if (recommended.value) parts.push('Recommended')
-  if (filterByFavoriteArtists.value) parts.push('Artists')
-  if (filterByFavoriteVenues.value) parts.push('Venues')
-  if (filterByFavoriteGenres.value) parts.push('Genres')
-  if (parts.length === 0) return null
-  return parts.join(', ')
-})
-
-// Use venuesByRegion and venuesByCity from composable
-const venuesByRegion = locationVenuesByRegion
-const venuesByCity = locationVenuesByCity
-const expandedRegions = locationExpandedRegions
-const expandedCities = locationExpandedCities
+// An area outside the tree has no towns or venues ticked, so only the areas change.
+// Only when the filters name no place can a default area be showing to bring along.
+function toggleOtherArea(slug: string) {
+  brought.value = { ...brought.value, regions: brought.value.regions.filter(r => r !== slug) }
+  setField('selectedRegions', areasWithTick(selectedRegions.value, slug, shownArea.value, areas.value.map(a => a.slug)))
+}
 
 function toggleCity(city: string) {
   if (expandedCities.value.has(city)) {
@@ -365,11 +408,6 @@ function toggleCity(city: string) {
   } else {
     expandedCities.value.add(city)
   }
-}
-
-// Wrapper functions around the composable's selection toggles
-function toggleCitySelection(city: string) {
-  composableToggleCitySelection(city)
 }
 
 // Region-level functions
@@ -381,41 +419,77 @@ function toggleRegion(region: string) {
   }
 }
 
-function toggleRegionSelection(region: string) {
-  composableToggleRegionSelection(region)
+// Which area a town is in. The counts know only the towns the filters leave
+// showing; the venue list fills in the rest, so a place found by searching
+// brings its area along.
+const cityAreas = computed(() => ({
+  ...townAreas(props.venues ?? [], areas.value),
+  ...(props.facets?.cityRegions ?? {}),
+}))
+
+// What the search brought along with a pick: an area for a town outside the
+// chosen areas, a town for a venue outside the chosen towns. Taking the pick
+// back takes these too, unless the person has since ticked them or something
+// else chosen needs them. Kept with the filters for this visit only, and only
+// while what came along is still chosen: once it is removed it is forgotten,
+// so choosing it again later is the person's own choice.
+watch(() => [filters.value.selectedRegions, filters.value.selectedCities], () => {
+  brought.value = stillAlong(brought.value, filters.value)
+})
+const places = computed<PlaceLookup>(() => ({
+  cityRegions: cityAreas.value,
+  venueCity: id => props.venues?.find(v => v.id === id)?.city,
+}))
+
+function pick(next: EventFilterState, pickedTown?: string) {
+  brought.value = stillAlong(alongWith(filters.value, next, brought.value, pickedTown), next)
+  touchLocation()
+  filters.value = next
 }
 
-// Venue search/autocomplete
-const venueSearchQuery = ref('')
-const showVenueDropdown = ref(false)
+function remove(next: EventFilterState) {
+  brought.value = stillAlong(brought.value, next)
+  touchLocation()
+  filters.value = next
+}
 
-// Use selectedVenueObjects from composable
-const selectedVenueObjects = locationSelectedVenueObjects
+// A tick the person makes themselves is theirs from then on
+function tickArea(region: string) {
+  brought.value = { ...brought.value, regions: brought.value.regions.filter(r => r !== region) }
+  toggleRegionSelection(region)
+}
+
+function tickTown(city: string) {
+  if (selectedCities.value.includes(city)) return removeTown(city)
+  brought.value = { ...brought.value, cities: brought.value.cities.filter(c => c !== city) }
+  toggleCitySelection(city)
+}
 
 // Picking a venue keeps the selected area, the same as the phone panel
 function pickVenue(venueId: string) {
   const city = props.venues?.find(v => v.id === venueId)?.city
-  touchLocation()
-  filters.value = withVenuePicked(filters.value, { id: venueId, city }, props.facets?.cityRegions ?? {})
+  pick(withVenuePicked(filters.value, { id: venueId, city }, cityAreas.value))
 }
 
-function selectVenueFromSearch(venueId: string) {
-  pickVenue(venueId)
-  venueSearchQuery.value = ''
-  showVenueDropdown.value = false
+// Picking a town from the search keeps the selected area too
+function pickTown(city: string) {
+  pick(withTownPicked(filters.value, city, cityAreas.value), city)
 }
 
 function removeVenue(venueId: string) {
-  removeSharedVenue(venueId)
+  remove(withVenueRemoved(filters.value, venueId, places.value, brought.value))
+}
+
+function removeTown(city: string) {
+  remove(withTownRemoved(filters.value, city, places.value, brought.value))
 }
 
 // Toggle venue selection
 function toggleVenue(venueId: string) {
-  const index = selectedVenueIds.value.indexOf(venueId)
-  if (index === -1) {
-    pickVenue(venueId)
+  if (selectedVenueIds.value.includes(venueId)) {
+    removeVenue(venueId)
   } else {
-    removeSharedVenue(venueId)
+    pickVenue(venueId)
   }
 }
 
@@ -428,13 +502,9 @@ watch(customDateRange, (newRange) => {
   }
 }, { deep: true })
 
-// Which section was open is browser-only state, so restore it after hydration
+// Which sections were open is browser-only state, so restore it after hydration
 onMounted(() => {
-  try {
-    expandedSection.value = localStorage.getItem(SECTION_STORAGE_KEY)
-  } catch {
-    // Storage can be unavailable
-  }
+  restoreSections()
 })
 </script>
 
@@ -445,35 +515,38 @@ onMounted(() => {
       <UInput
         v-model="searchQuery"
         placeholder="Search events, artists..."
+        aria-label="Search events, artists and venues"
         size="sm"
         class="w-full"
         icon="i-heroicons-magnifying-glass"
       />
     </div>
 
-    <!-- Date Range -->
+    <!-- When -->
     <FilterSection
-      title="Date"
-      section-key="date"
-      :is-expanded="isSectionExpanded('date')"
-      :badge="dateSummary !== 'All Upcoming' ? dateSummary : undefined"
+      title="When"
+      section-key="when"
+      :is-expanded="isSectionExpanded('when')"
+      :summary="whenAnswer.text"
+      :summary-muted="!whenAnswer.set"
       @toggle="toggleSection"
     >
       <DateRangeFilter
         :model-value="datePreset"
         :custom-range="customDateRange"
+        :labels="WHEN_LABELS"
         @update:model-value="val => { datePreset = val }"
         @update:custom-range="val => { customDateRange = val }"
       />
     </FilterSection>
 
-    <!-- Location (City → Venues hierarchical view) -->
+    <!-- Where: search, the map switch, then area → town → venue -->
     <FilterSection
-      v-if="venuesByCity.length"
-      title="Location"
-      section-key="location"
-      :is-expanded="isSectionExpanded('location')"
-      :badge="venueSummary || undefined"
+      title="Where"
+      section-key="where"
+      :is-expanded="isSectionExpanded('where')"
+      :summary="whereAnswer.text"
+      :summary-muted="!whereAnswer.set"
       @toggle="toggleSection"
     >
       <LocationFilter
@@ -486,139 +559,230 @@ onMounted(() => {
         :selected-venue-objects="selectedVenueObjects"
         :expanded-regions="expandedRegions"
         :expanded-cities="expandedCities"
-        :is-region-fully-selected="isRegionFullySelected"
+        :is-region-fully-selected="isAreaTicked"
         :is-region-partially-selected="isRegionPartiallySelected"
         :is-city-fully-selected="isCityFullySelected"
         :is-city-partially-selected="isCityPartiallySelected"
         :facets="facets"
         :show-venues="true"
         :show-search="true"
+        :show-areas="true"
+        :search-towns="true"
+        :venue-links="true"
+        :town-chips="true"
+        :places-inactive="mapNarrowed"
         @toggle-region="toggleRegion"
-        @toggle-region-selection="toggleRegionSelection"
+        @toggle-region-selection="tickArea"
         @toggle-city="toggleCity"
-        @toggle-city-selection="toggleCitySelection"
+        @toggle-city-selection="tickTown"
         @toggle-venue="toggleVenue"
-        @select-venue="selectVenueFromSearch"
+        @select-venue="pickVenue"
+        @select-city="pickTown"
         @remove-venue="removeVenue"
-      />
-    </FilterSection>
-
-    <!-- Map Filter - opens in modal -->
-    <div
-      v-if="venuesWithCoords.length"
-      class="map-section"
-    >
-      <button
-        class="map-trigger-btn"
-        aria-label="Filter by map"
-        @click="showMapModal = true"
+        @remove-city="removeTown"
       >
-        <UIcon
-          name="i-heroicons-map"
-          class="w-4 h-4"
-          aria-hidden="true"
-        />
-        <span>Filter by Map</span>
-        <span
-          v-if="mapFilteredVenueIds !== null"
-          class="count-badge"
-        >{{ mapFilteredVenueIds.length }}</span>
-      </button>
-      <div
-        v-if="mapFilteredVenueIds !== null"
-        class="map-active-indicator"
-      >
-        <span class="text-xs text-gray-600">
-          {{ mapFilteredVenueIds.length }} venues in selected area
-        </span>
-        <button
-          class="reset-map-btn"
-          @click="resetMap"
-        >
-          Clear
-        </button>
-      </div>
-    </div>
-
-    <!-- Map Modal -->
-    <Teleport to="#teleports">
-      <div
-        v-if="showMapModal"
-        class="map-modal-overlay"
-        @click.self="showMapModal = false"
-      >
-        <div class="map-modal">
-          <div class="map-modal-header">
-            <h3 class="text-lg font-semibold">
-              Filter by Map
-            </h3>
+        <template #before-tree>
+          <!-- Shown for any map narrowing, this map's or one made elsewhere (the
+               phone panel's, or before the page was left and come back to) -->
+          <div
+            v-if="mapNarrowed"
+            class="map-narrowing"
+            role="status"
+          >
+            <span class="text-xs text-gray-700">{{ mapNotice }}</span>
             <button
-              class="map-modal-close"
-              aria-label="Close map"
-              @click="showMapModal = false"
+              type="button"
+              class="map-narrowing-clear"
+              aria-label="Clear the map area"
+              @click="clearMapNarrowing"
             >
-              <UIcon
-                name="i-heroicons-x-mark"
-                class="w-5 h-5"
-                aria-hidden="true"
-              />
+              Clear
             </button>
           </div>
-          <div class="map-modal-body">
-            <ClientOnly>
-              <VenueMap
-                :key="mapKey"
-                :venues="venuesWithCoords"
-                :persist-key="MAP_BOUNDS_KEY"
-                :show-controls="true"
-                class="h-full"
-                @visible-venues="onMapVisibleVenues"
-                @center-changed="onMapCenterChanged"
-                @ready="onMapReady"
-                @pointerdown.capture="onMapUsed"
-                @wheel.capture.passive="onMapUsed"
-                @keydown.capture="onMapUsed"
-              />
-            </ClientOnly>
+          <div
+            v-if="venuesWithCoords.length"
+            class="map-switch"
+          >
+            <USwitch
+              :model-value="showMap"
+              size="sm"
+              label="Show map"
+              @update:model-value="setShowMap"
+            />
           </div>
-          <div class="map-modal-footer">
-            <div class="map-footer-info">
-              <span class="text-sm font-medium text-gray-900">
-                {{ mapFilteredVenueIds?.length || venuesWithCoords.length }} venues
-              </span>
-              <span class="text-xs text-gray-500">
-                Filters update as you pan/zoom
-              </span>
-            </div>
-            <div class="flex gap-2">
-              <UButton
-                v-if="mapFilteredVenueIds !== null"
-                variant="ghost"
-                size="sm"
-                @click="resetMap"
-              >
-                Show All
-              </UButton>
-              <UButton
-                color="primary"
-                size="sm"
-                @click="showMapModal = false;"
-              >
-                Done
-              </UButton>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Teleport>
 
-    <!-- Event Type -->
+          <!-- One map: in place above the tree, or moved into the full-size panel -->
+          <Teleport
+            v-if="showMap && venuesWithCoords.length"
+            to="#teleports"
+            :disabled="!showMapModal"
+          >
+            <div
+              :class="showMapModal ? 'map-modal-overlay' : 'inline-map'"
+              @click.self="closeMapModal"
+            >
+              <div
+                ref="mapPanel"
+                :class="showMapModal ? 'map-modal' : 'inline-map-panel'"
+                :role="showMapModal ? 'dialog' : undefined"
+                :aria-modal="showMapModal ? 'true' : undefined"
+                :aria-labelledby="showMapModal ? 'map-modal-title' : undefined"
+              >
+                <div
+                  v-if="showMapModal"
+                  class="map-modal-header"
+                >
+                  <h3
+                    id="map-modal-title"
+                    class="text-lg font-semibold"
+                  >
+                    Filter by Map
+                  </h3>
+                  <button
+                    ref="closeMapButton"
+                    type="button"
+                    class="map-modal-close"
+                    aria-label="Close map"
+                    @click="closeMapModal"
+                  >
+                    <UIcon
+                      name="i-heroicons-x-mark"
+                      class="w-5 h-5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+                <div :class="showMapModal ? 'map-modal-body' : 'inline-map-body'">
+                  <ClientOnly>
+                    <VenueMap
+                      :key="`${mapKey}-${mapResets}`"
+                      :venues="venuesWithCoords"
+                      :persist-key="MAP_BOUNDS_KEY"
+                      :show-controls="true"
+                      :scroll-wheel-zoom="showMapModal"
+                      :marker-tab-stops="showMapModal"
+                      :narrowing="filters.mapArea"
+                      class="h-full"
+                      @area="onMapArea"
+                      @ready="onMapReady"
+                    />
+                  </ClientOnly>
+                </div>
+                <div
+                  v-if="showMapModal"
+                  class="map-modal-footer"
+                >
+                  <div class="map-footer-info">
+                    <span class="text-sm font-medium text-gray-900">
+                      {{ biggerMapLine }}
+                    </span>
+                    <span class="text-xs text-gray-500">
+                      Filters update as you pan/zoom
+                    </span>
+                  </div>
+                  <div class="flex gap-2">
+                    <UButton
+                      v-if="mapNarrowed"
+                      variant="ghost"
+                      size="sm"
+                      @click="resetMap"
+                    >
+                      Show All
+                    </UButton>
+                    <UButton
+                      color="primary"
+                      size="sm"
+                      @click="closeMapModal"
+                    >
+                      Done
+                    </UButton>
+                  </div>
+                </div>
+                <div
+                  v-else
+                  class="inline-map-footer"
+                >
+                  <span
+                    class="text-xs text-gray-600"
+                    aria-live="polite"
+                  >
+                    {{ mapLine }}
+                  </span>
+                  <button
+                    ref="biggerButton"
+                    type="button"
+                    class="bigger-btn"
+                    aria-label="Bigger map"
+                    @click="openMapModal"
+                  >
+                    <UIcon
+                      name="i-heroicons-arrows-pointing-out"
+                      class="w-3.5 h-3.5"
+                      aria-hidden="true"
+                    />
+                    Bigger
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Teleport>
+        </template>
+
+        <template #after-tree>
+          <p
+            v-if="!venuesByRegion.length"
+            class="text-xs text-gray-500"
+          >
+            No events at any venue with these filters.
+          </p>
+          <div
+            v-if="otherAreaOptions.length"
+            class="other-areas"
+          >
+            <button
+              type="button"
+              class="other-areas-btn"
+              :aria-expanded="showOtherAreas"
+              aria-controls="other-areas-list"
+              @click="showOtherAreas = !showOtherAreas"
+            >
+              Other areas…
+            </button>
+            <div
+              v-show="showOtherAreas"
+              id="other-areas-list"
+              class="other-areas-list"
+            >
+              <label
+                v-for="area in otherAreaOptions"
+                :key="area.slug"
+                class="flex items-center gap-2 cursor-pointer py-1"
+              >
+                <input
+                  type="checkbox"
+                  :checked="area.selected"
+                  :disabled="mapNarrowed"
+                  class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                  @change="toggleOtherArea(area.slug)"
+                >
+                <span
+                  class="text-sm flex-1"
+                  :class="{ 'text-gray-600': mapNarrowed }"
+                >{{ area.label }}</span>
+              </label>
+            </div>
+          </div>
+        </template>
+      </LocationFilter>
+    </FilterSection>
+
+    <!-- What: event types, with genres inside -->
     <FilterSection
-      v-if="showEventTypeSection"
-      title="Event Type"
-      section-key="type"
-      :is-expanded="isSectionExpanded('type')"
-      :badge="typeSummary !== 'All Events' ? typeSummary : undefined"
+      title="What"
+      section-key="what"
+      :is-expanded="isSectionExpanded('what')"
+      :summary="whatAnswer.text"
+      :summary-muted="!whatAnswer.set"
       @toggle="toggleSection"
     >
       <EventTypeFilter
@@ -626,58 +790,44 @@ onMounted(() => {
         :facets="facets"
         @update:model-value="val => { selectedEventTypes = val }"
       />
+      <div
+        v-if="showGenres"
+        class="genres-in-what"
+        role="group"
+        aria-labelledby="what-genres-heading"
+      >
+        <div
+          id="what-genres-heading"
+          class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2"
+        >
+          Genres
+        </div>
+        <GenreFilter
+          :model-value="selectedGenres"
+          :genres="genres"
+          :genre-labels="genreLabels"
+          :facets="facets"
+          @update:model-value="val => { selectedGenres = val }"
+        />
+      </div>
     </FilterSection>
 
-    <!-- Genre - only show when music type is selected and genres available -->
-    <FilterSection
-      v-if="availableGenres.length && hasMusicTypeSelected"
-      title="Genre"
-      section-key="genre"
-      :is-expanded="isSectionExpanded('genre')"
-      :badge="genreSummary || undefined"
-      @toggle="toggleSection"
-    >
-      <GenreFilter
-        :model-value="selectedGenres"
-        :genres="genres"
-        :genre-labels="genreLabels"
-        :facets="facets"
-        @update:model-value="val => { selectedGenres = val }"
-      />
-    </FilterSection>
-
-    <!-- For You - recommended and favorites matching -->
+    <!-- For you - signed in only -->
     <FilterSection
       v-if="loggedIn"
-      title="For You"
+      title="For you"
       section-key="forYou"
       :is-expanded="isSectionExpanded('forYou')"
-      :badge="forYouSummary || undefined"
+      :summary="forYouAnswer.text"
+      :summary-muted="!forYouAnswer.set"
       @toggle="toggleSection"
     >
-      <ForYouFilter
+      <SidebarForYou
         :recommended="recommended"
-        :filter-by-artists="filterByFavoriteArtists"
-        :filter-by-venues="filterByFavoriteVenues"
-        :filter-by-genres="filterByFavoriteGenres"
-        :artist-count="favorites.artists.length"
-        :venue-count="favorites.venues.length"
-        :genre-count="favorites.genres.length"
+        :switches="onlyFromMine"
         @update:recommended="val => { recommended = val }"
-        @update:filter-by-artists="val => { filterByFavoriteArtists = val }"
-        @update:filter-by-venues="val => { filterByFavoriteVenues = val }"
-        @update:filter-by-genres="val => { filterByFavoriteGenres = val }"
+        @toggle="setOnlyFromMine"
       />
-      <NuxtLink
-        to="/interests"
-        class="manage-favorites-link"
-      >
-        <UIcon
-          name="i-heroicons-cog-6-tooth"
-          class="w-3.5 h-3.5"
-        />
-        Manage Interests
-      </NuxtLink>
     </FilterSection>
 
     <!-- Saved Events - events user marked as interested/going -->
@@ -743,9 +893,6 @@ onMounted(() => {
   border-bottom: none;
 }
 
-.map-section {
-  padding: 0.5rem 0;
-}
 
 .section-header {
   width: 100%;
@@ -925,24 +1072,7 @@ onMounted(() => {
   margin-left: auto;
 }
 
-/* Manage favorites link */
-.manage-favorites-link {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.5rem;
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #6b7280;
-  text-decoration: none;
-  border-top: 1px solid #e5e7eb;
-  transition: color 0.15s;
-}
 
-.manage-favorites-link:hover {
-  color: #2563eb;
-}
 
 .checkbox-option.active .option-count {
   color: #60a5fa;
@@ -965,27 +1095,8 @@ onMounted(() => {
   text-decoration: underline;
 }
 
-.map-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid #e5e7eb;
-}
 
-.reset-map-btn {
-  font-size: 0.75rem;
-  color: #6b7280;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
 
-.reset-map-btn:hover {
-  color: #2563eb;
-  text-decoration: underline;
-}
 
 .reset-section {
   padding-top: 0.75rem;
@@ -1019,37 +1130,8 @@ onMounted(() => {
   background-color: #6b7280;
 }
 
-/* Map trigger button */
-.map-trigger-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #374151;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  transition: all 0.15s;
-}
 
-.map-trigger-btn:hover {
-  background: #f3f4f6;
-  border-color: #d1d5db;
-}
 
-.map-active-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.375rem;
-  padding: 0.25rem 0.5rem;
-  background: #eff6ff;
-  border-radius: 0.25rem;
-}
 
 /* Map Modal */
 .map-modal-overlay {
@@ -1547,5 +1629,138 @@ onMounted(() => {
 .venue-option {
   padding-left: 2rem;
   border-top: 1px solid #f3f4f6;
+}
+
+/* The map switch and the map in place above the tree */
+.map-switch {
+  padding: 0.125rem 0;
+}
+
+.map-narrowing {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  background: #eff6ff;
+  border-radius: 0.375rem;
+}
+
+.map-narrowing-clear {
+  padding: 0.125rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #1d4ed8;
+  background: none;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.map-narrowing-clear:hover {
+  text-decoration: underline;
+}
+
+.inline-map {
+  /* Keeps the map's own layers beneath the sticky search box */
+  position: relative;
+  z-index: 0;
+}
+
+.inline-map-panel {
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+}
+
+.inline-map :deep(.venue-map-container) {
+  margin-bottom: 0;
+  border: none;
+}
+
+.inline-map :deep(.venue-map) {
+  height: 220px;
+  border-radius: 0;
+}
+
+.inline-map :deep(.map-controls) {
+  flex-wrap: wrap;
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.inline-map :deep(.search-container) {
+  flex: 1 1 100%;
+}
+
+.inline-map :deep(.radius-wrapper) {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-map :deep(.radius-select) {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-top: 1px solid #e5e7eb;
+  background: #f9fafb;
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
+.bigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #374151;
+  background: white;
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.bigger-btn:hover {
+  background: #f3f4f6;
+}
+
+.other-areas-btn {
+  padding: 0.25rem 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #2563eb;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.other-areas-btn:hover {
+  text-decoration: underline;
+}
+
+.other-areas-list {
+  padding: 0.25rem 0.5rem;
+}
+
+.genres-in-what {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.bigger-btn:focus-visible,
+.map-narrowing-clear:focus-visible,
+.other-areas-btn:focus-visible,
+.map-modal-close:focus-visible,
+.reset-all-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 </style>

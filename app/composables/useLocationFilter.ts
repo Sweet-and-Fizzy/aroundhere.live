@@ -1,11 +1,14 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { areaNameFor } from '../lib/area'
+import { areaNameFor, HOLDING_AREA_SLUG } from '../lib/area'
+import { treeVenues } from '../lib/eventFilters'
+import { areaOfTown, townAreas } from '../lib/sidebar'
 
 export interface Venue {
   id: string
   name: string
   slug?: string
   city?: string | null
+  regionId?: string | null
   latitude?: number | null
   longitude?: number | null
 }
@@ -38,20 +41,20 @@ export function useLocationFilter(
   selectedVenueIds: Ref<string[]>
 ) {
   const { regionName: currentRegionName } = useCurrentRegion()
-  const { areas } = useArea()
+  const { areas, listed } = useArea()
+  const { mapFilteredVenueIds } = useEventFilters()
 
   // Track expanded state for hierarchical display
   const expandedRegions = ref<Set<string>>(new Set())
   const expandedCities = ref<Set<string>>(new Set())
 
   // Helper to get venues that have events
-  const filteredVenues = computed(() => {
-    const venueCounts = facets.value?.venueCounts ?? {}
-    return (venues.value || []).filter(v => {
-      const count = venueCounts[v.id] || 0
-      return count > 0
-    })
-  })
+  // While the map narrows the list, only the map's venues
+  const filteredVenues = computed(() =>
+    treeVenues(venues.value || [], facets.value?.venueCounts ?? {}, mapFilteredVenueIds.value))
+
+  // Where each town is, for the towns the counts leave out
+  const knownTownAreas = computed(() => townAreas(venues.value || [], areas.value))
 
   // Get selected venue objects (look in all venues, not just filtered ones with events)
   const selectedVenueObjects = computed(() => {
@@ -78,7 +81,9 @@ export function useLocationFilter(
     // Group cities by region (using slug as key)
     const regionsMap = new Map<string, CityVenues[]>()
     citiesMap.forEach((cityVenues, city) => {
-      const regionSlug = cityRegions[city] || 'other'
+      const regionSlug = areaOfTown(city, cityRegions, knownTownAreas.value)
+      // The holding area is for those who see hidden areas; nobody else gets a group for it
+      if (regionSlug === HOLDING_AREA_SLUG && !listed.value?.includes(HOLDING_AREA_SLUG)) return
       if (!regionsMap.has(regionSlug)) {
         regionsMap.set(regionSlug, [])
       }
@@ -97,7 +102,7 @@ export function useLocationFilter(
       const totalEvents = cities.reduce((sum, c) => sum + c.totalEvents, 0)
       regions.push({
         region: regionSlug,
-        regionName: regionNamesMap[regionSlug] || regionSlug,
+        regionName: regionNamesMap[regionSlug] || areas.value.find(a => a.slug === regionSlug)?.name || regionSlug,
         cities: cities.sort((a, b) => a.city.localeCompare(b.city)),
         totalEvents
       })

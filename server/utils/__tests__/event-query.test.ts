@@ -204,3 +204,68 @@ describe('areas named by slug', () => {
     expect(favoritesNeedAccountArea(filters({ favoriteArtistIds: ['a1'], regions: ['berkshires'], regionIds: [] }))).toBe(false)
   })
 })
+
+describe('a map area', () => {
+  const area = { kind: 'bounds' as const, south: 42, west: -73, north: 43, east: -72 }
+  const inArea = { venueId: { in: ['v1', 'v2'] } }
+
+  it('is read from the query, either way of giving it', () => {
+    expect(parseEventListQuery({ mapBounds: '42,-73,43,-72' }, 'America/New_York').mapArea).toEqual(area)
+    expect(parseEventListQuery({ mapNear: '42.3,-72.6,10' }, 'America/New_York').mapArea).toEqual({ kind: 'near', lat: 42.3, lng: -72.6, miles: 10 })
+    expect(parseEventListQuery({}, 'America/New_York').mapArea).toBeUndefined()
+  })
+
+  it.each([
+    [{ mapBounds: 'nonsense' }],
+    [{ mapBounds: '' }],
+    [{ mapBounds: '43,-73,42,-72' }],
+    [{ mapBounds: '42,-73,43,-72,5' }],
+    [{ mapBounds: '42,-73,43,NaN' }],
+    [{ mapNear: '42.3,-72.6,0' }],
+    [{ mapNear: '42.3,-72.6,1000' }],
+    [{ mapBounds: '42,-73,43,-72', mapNear: '42.3,-72.6,10' }],
+    [{ mapBounds: ['42,-73,43,-72', '42,-73,43,-72'] }],
+  ])('refuses a malformed one with a 400, never reading it as no area: %j', (query) => {
+    expect(() => parseEventListQuery(query, 'America/New_York')).toThrow(expect.objectContaining({ statusCode: 400 }))
+  })
+
+  it('keeps events to the venues found in it', () => {
+    expect(eventFilterConditions(filters({ mapArea: area, mapVenueIds: ['v1', 'v2'] }))).toContainEqual(inArea)
+    expect(eventFilterConditions(filters())).not.toContainEqual(inArea)
+  })
+
+  it('matches nothing when it holds no venues, or no handler looked them up', () => {
+    expect(eventFilterConditions(filters({ mapArea: area, mapVenueIds: [] }))).toContainEqual({ venueId: { in: [] } })
+    expect(eventFilterConditions(filters({ mapArea: area }))).toContainEqual({ venueId: { in: [] } })
+  })
+
+  it('applies to every count, whichever filter the count leaves out', () => {
+    for (const facet of ['venue', 'genre', 'type', 'city'] as const) {
+      expect(eventFilterConditions(filters({ mapArea: area, mapVenueIds: ['v1', 'v2'] }), facet)).toContainEqual(inArea)
+    }
+  })
+
+  it('goes with the rule on hidden regions, never instead of it', () => {
+    const conditions = eventFilterConditions(filters({ mapArea: area, mapVenueIds: ['v1', 'v2'] }))
+    expect(conditions).toContainEqual({ region: { isPublic: true } })
+    expect(eventFilterConditions(filters({ mapArea: area, mapVenueIds: ['v1'], includeHidden: true }))).not.toContainEqual({ region: { isPublic: true } })
+  })
+
+  it('combines with ticked venues, which must be in it too', () => {
+    const conditions = eventFilterConditions(filters({ mapArea: area, mapVenueIds: ['v1', 'v2'], venueIds: ['v2', 'v9'] }))
+    expect(conditions).toContainEqual(inArea)
+    expect(conditions).toContainEqual({ venueId: { in: ['v2', 'v9'] } })
+  })
+
+  it('is the place for favorite artists and genres: the account area is not used beside it', () => {
+    const withMap = filters({ mapArea: area, mapVenueIds: ['v1'], favoriteArtistIds: ['a1'], favoriteGenres: ['Jazz'] })
+    expect(favoritesNeedAccountArea(withMap)).toBe(false)
+    expect(eventFilterConditions(withMap)).toContainEqual({
+      OR: [
+        { eventArtists: { some: { artistId: { in: ['a1'] } } } },
+        { canonicalGenres: { hasSome: ['jazz'] } },
+      ],
+    })
+    expect(eventFilterConditions(withMap)).toContainEqual({ venueId: { in: ['v1'] } })
+  })
+})

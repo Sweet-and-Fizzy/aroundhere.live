@@ -2,6 +2,7 @@
 // the shared state lives in useEventFilters.
 import { parseDate, type CalendarDate } from '@internationalized/date'
 import type { EventFilters } from '../composables/useEvents'
+import { MAP_AREA_KEYS, mapAreaQuery, readMapArea, type MapAreaFilter } from '../../shared/utils/mapArea'
 
 export interface CalendarDateRange {
   start: CalendarDate
@@ -20,6 +21,9 @@ export interface EventFilterState {
   selectedRegions: string[]
   selectedCities: string[]
   selectedVenueIds: string[]
+  // The part of the map the list is narrowed to. While there is one it is the
+  // place: the areas and towns stay ticked for when it is cleared.
+  mapArea: MapAreaFilter | null
   selectedGenres: string[]
   // [] means all events; ALL_MUSIC and OTHER_EVENTS stand for their whole group
   selectedEventTypes: string[]
@@ -38,6 +42,7 @@ export function defaultFilterState(): EventFilterState {
     selectedRegions: [],
     selectedCities: [],
     selectedVenueIds: [],
+    mapArea: null,
     selectedGenres: [],
     selectedEventTypes: [],
     myEvents: null,
@@ -57,6 +62,18 @@ export const DATE_PRESET_LABELS: Record<string, string> = {
   week: 'Next 7 Days',
   month: 'Next 30 Days',
   custom: 'Custom Range',
+}
+
+// The redesigned When section's names, each saying what it does. The phone panel
+// still uses the set above until it is rebuilt.
+export const WHEN_LABELS: Record<string, string> = {
+  all: 'All dates',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  weekend: 'This weekend',
+  week: 'Next 7 days',
+  month: 'Next 30 days',
+  custom: 'Pick dates',
 }
 
 export function isDefaultEventTypes(selected: string[]): boolean {
@@ -166,12 +183,93 @@ export function withVenuePicked(
   return next
 }
 
-// Changing the home area resets where the list looks: that area alone, no towns
-// or venues. Dates, kinds, genres, the search and the personal filters stay.
-export function withLocationReset(state: EventFilterState, slug: string): EventFilterState {
+// Picking a town from the search keeps the selected area. A town from outside the
+// selected areas brings its own along, since areas and towns combine and would hide it.
+export function withTownPicked(state: EventFilterState, city: string, cityRegions: Record<string, string>): EventFilterState {
+  if (state.selectedCities.includes(city)) return state
+  const next = { ...state, selectedCities: [...state.selectedCities, city] }
+  const region = cityRegions[city]
+  if (state.selectedRegions.length > 0 && region && !state.selectedRegions.includes(region)) {
+    next.selectedRegions = [...state.selectedRegions, region]
+  }
+  return next
+}
+
+/** Areas and towns that came along with a pick from the search, not ticked by the person. */
+export interface BroughtAlong {
+  regions: string[]
+  cities: string[]
+}
+
+/**
+ * What a pick brought along, added to what earlier picks did: every area and
+ * town the pick added other than the town picked itself. A town picked by name
+ * is the person's from then on, even one an earlier pick had brought.
+ */
+export function alongWith(before: EventFilterState, after: EventFilterState, already: BroughtAlong, pickedTown?: string): BroughtAlong {
+  const added = (was: string[], now: string[]) => now.filter(item => !was.includes(item) && item !== pickedTown)
+  return {
+    regions: [...new Set([...already.regions, ...added(before.selectedRegions, after.selectedRegions)])],
+    cities: [...new Set([...already.cities, ...added(before.selectedCities, after.selectedCities)])].filter(city => city !== pickedTown),
+  }
+}
+
+/**
+ * The record of what came along, kept to what is still chosen. An area or
+ * town that has been removed is forgotten, so choosing it again later (by
+ * name, by a tick, or as the home area) makes it the person's own.
+ */
+export function stillAlong(brought: BroughtAlong, state: EventFilterState): BroughtAlong {
+  const regions = brought.regions.filter(region => state.selectedRegions.includes(region))
+  const cities = brought.cities.filter(city => state.selectedCities.includes(city))
+  return regions.length === brought.regions.length && cities.length === brought.cities.length ? brought : { regions, cities }
+}
+
+/** Where towns and venues are, for working out what a removal leaves unneeded. */
+export interface PlaceLookup {
+  cityRegions: Record<string, string>
+  venueCity: (venueId: string) => string | null | undefined
+}
+
+// An area that came along goes when no chosen town or venue is in it any more
+function withoutUnneededArea(state: EventFilterState, region: string | undefined, places: PlaceLookup, brought: BroughtAlong): EventFilterState {
+  if (!region || !brought.regions.includes(region) || !state.selectedRegions.includes(region)) return state
+  const inRegion = (city: string | null | undefined) => !!city && places.cityRegions[city] === region
+  const needed = state.selectedCities.some(inRegion) || state.selectedVenueIds.some(id => inRegion(places.venueCity(id)))
+  return needed ? state : { ...state, selectedRegions: state.selectedRegions.filter(r => r !== region) }
+}
+
+/**
+ * Taking a town back. An area that only came along with a pick goes with it
+ * when nothing else chosen is in that area, so picking a town and removing it
+ * ends where it started. An area the person ticked stays.
+ */
+export function withTownRemoved(state: EventFilterState, city: string, places: PlaceLookup, brought: BroughtAlong): EventFilterState {
+  const next = { ...state, selectedCities: state.selectedCities.filter(c => c !== city) }
+  return withoutUnneededArea(next, places.cityRegions[city], places, brought)
+}
+
+/** Taking a venue back, with the town and area that only came along with it. */
+export function withVenueRemoved(state: EventFilterState, venueId: string, places: PlaceLookup, brought: BroughtAlong): EventFilterState {
+  const next = { ...state, selectedVenueIds: state.selectedVenueIds.filter(id => id !== venueId) }
+  const city = places.venueCity(venueId)
+  if (!city) return next
+  const townStillNeeded = next.selectedVenueIds.some(id => places.venueCity(id) === city)
+  if (brought.cities.includes(city) && next.selectedCities.includes(city) && !townStillNeeded) {
+    return withTownRemoved(next, city, places, brought)
+  }
+  return withoutUnneededArea(next, places.cityRegions[city], places, brought)
+}
+
+// Changing the home area resets where the list looks: that area alone, no towns,
+// venues or map narrowing. Dates, kinds, genres, the search and the personal
+// filters stay. With `leaveMap` (a reset nobody asked for) the area changes
+// under a map narrowing, which stays as it is.
+export function withLocationReset(state: EventFilterState, slug: string, leaveMap = false): EventFilterState {
+  const mapArea = leaveMap ? state.mapArea : null
   const already = state.selectedRegions.length === 1 && state.selectedRegions[0] === slug &&
-    state.selectedCities.length === 0 && state.selectedVenueIds.length === 0
-  return already ? state : { ...state, selectedRegions: [slug], selectedCities: [], selectedVenueIds: [] }
+    state.selectedCities.length === 0 && state.selectedVenueIds.length === 0 && state.mapArea === mapArea
+  return already ? state : { ...state, selectedRegions: [slug], selectedCities: [], selectedVenueIds: [], mapArea }
 }
 
 // Areas named by a link or by saved filters are only as good as the list this
@@ -200,33 +298,68 @@ export function withVenuesChecked(state: EventFilterState, known: string[]): Eve
 }
 
 export interface ApiFilterContext {
-  mapFilteredVenueIds: string[] | null
+  // The venues inside the map area, worked out from the venue list; null with
+  // no map area, or before the venue list is known
+  mapVenueIds: string[] | null
+  // Venues with no coordinates, which no map area can hold
+  unmappedVenueIds?: string[]
   favorites: FavoritesForFilters
   // Signed in with the favorites loaded. Until then the "only from my" switches
   // are not applied, so a slow load or a signed-out visitor never sees an empty list.
   favoritesReady?: boolean
 }
 
+export type MapEmptyReason = 'empty-map' | 'venues-outside' | 'venues-unmapped'
+
+/**
+ * Why a map narrowing leaves nothing to list: this part of the map has no
+ * venues, none of the ticked venues is in it, or the ticked venues have no
+ * place on a map at all. Null when it is not the map emptying the list, and
+ * while the venues inside it are not known.
+ */
+export function mapEmptyReason(state: EventFilterState, mapVenueIds: string[] | null, unmappedVenueIds: string[] = []): MapEmptyReason | null {
+  if (!state.mapArea || mapVenueIds === null) return null
+  if (mapVenueIds.length === 0) return 'empty-map'
+  const ticked = state.selectedVenueIds
+  if (ticked.length === 0 || ticked.some(id => mapVenueIds.includes(id))) return null
+  return ticked.every(id => unmappedVenueIds.includes(id)) ? 'venues-unmapped' : 'venues-outside'
+}
+
+/** What the page says for each reason, with the way out. */
+export const MAP_EMPTY_MESSAGES = {
+  'empty-map': 'No venues in this part of the map. Move the map, or clear it.',
+  'venues-outside': 'None of the venues you picked are in this part of the map. Move the map, or clear it.',
+  'venues-unmapped': 'The venues you picked cannot be shown on the map. Clear the map to list them.',
+} as const
+
+/**
+ * The venues the location tree shows: those with events under the filters and,
+ * while the map narrows the list, only the map's.
+ */
+export function treeVenues<V extends { id: string }>(venues: V[], venueCounts: Record<string, number>, mapVenueIds: string[] | null): V[] {
+  return venues.filter(v => (venueCounts[v.id] || 0) > 0 && (mapVenueIds === null || mapVenueIds.includes(v.id)))
+}
+
 export function toApiFilters(state: EventFilterState, ctx: ApiFilterContext): EventFilters {
   const { startDate, endDate } = getDateRange(state.datePreset, state.customDateRange)
-  const { mapFilteredVenueIds, favorites } = ctx
+  const { favorites } = ctx
 
-  // Selected venues and the map filter combine as an intersection
-  let venueIds: string[] | undefined
-  if (state.selectedVenueIds.length > 0 && mapFilteredVenueIds !== null) {
-    venueIds = state.selectedVenueIds.filter(id => mapFilteredVenueIds.includes(id))
-  } else if (state.selectedVenueIds.length > 0) {
-    venueIds = [...state.selectedVenueIds]
-  } else if (mapFilteredVenueIds !== null) {
-    venueIds = mapFilteredVenueIds
-  }
+  // While the map narrows the list it is the place: the map area itself is
+  // asked for and the ticked areas and towns are not, though they stay ticked
+  // for when it is cleared. Ticked venues go too; the server keeps the ones
+  // inside the area.
+  const mapNarrows = state.mapArea !== null
 
   return {
     startDate,
     endDate,
-    regions: state.selectedRegions.length > 0 ? [...state.selectedRegions] : undefined,
-    cities: state.selectedCities.length > 0 ? [...state.selectedCities] : undefined,
-    venueIds: venueIds && venueIds.length > 0 ? venueIds : undefined,
+    regions: !mapNarrows && state.selectedRegions.length > 0 ? [...state.selectedRegions] : undefined,
+    cities: !mapNarrows && state.selectedCities.length > 0 ? [...state.selectedCities] : undefined,
+    venueIds: state.selectedVenueIds.length > 0 ? [...state.selectedVenueIds] : undefined,
+    ...mapAreaQuery(state.mapArea),
+    mapNarrows: mapNarrows ? true : undefined,
+    // A map narrowing left with no venues lists nothing, with no request
+    nowhere: mapEmptyReason(state, ctx.mapVenueIds, ctx.unmappedVenueIds) ? true : undefined,
     q: state.searchQuery || undefined,
     genres: state.selectedGenres.length > 0 ? [...state.selectedGenres] : undefined,
     ...eventTypesToApi(state.selectedEventTypes),
@@ -247,8 +380,20 @@ const VALID_MY_EVENTS = ['interested', 'going', 'all']
 // Every query key the parser reads, including legacy ones
 export const FILTER_QUERY_KEYS = [
   'q', 'regions', 'cities', 'venues', 'venueIds', 'genres', 'types', 'eventTypes',
-  'date', 'dateStart', 'dateEnd', 'myEvents', 'recommended',
+  'date', 'dateStart', 'dateEnd', 'myEvents', 'recommended', ...MAP_AREA_KEYS,
 ]
+
+// The map area an address or the saved filters carry. Anything malformed is
+// no map area here: the page then opens on the other places named, or the
+// home area, and never asks the server with a value it would refuse.
+function storedMapArea(source: Record<string, unknown>): MapAreaFilter | null {
+  const first = (value: unknown) => (Array.isArray(value) && value.length === 1 ? value[0] : value)
+  const query: Record<string, unknown> = {}
+  for (const key of MAP_AREA_KEYS) {
+    if (source[key] !== undefined) query[key] = first(source[key])
+  }
+  return readMapArea(query).area
+}
 
 function queryString(value: unknown): string | undefined {
   const first = Array.isArray(value) ? value[0] : value
@@ -299,6 +444,8 @@ export function parseFiltersFromQuery(query: Record<string, unknown>): { filters
   if (cities) filters.selectedCities = cities
   const venueIds = queryList(query.venueIds)
   if (venueIds) filters.selectedVenueIds = venueIds
+  const mapArea = storedMapArea(query)
+  if (mapArea) filters.mapArea = mapArea
   const genres = queryList(query.genres)
   if (genres) filters.selectedGenres = genres
   const types = queryList(query.types) ?? queryList(query.eventTypes)
@@ -353,6 +500,7 @@ export function parseStoredFilters(raw: string | null): Partial<EventFilterState
     selectedRegions: plainList(saved.selectedRegions),
     selectedCities: plainList(saved.selectedCities),
     selectedVenueIds: plainList(saved.selectedVenueIds),
+    mapArea: saved.mapArea && typeof saved.mapArea === 'object' ? storedMapArea(saved.mapArea as Record<string, unknown>) : null,
     selectedGenres: plainList(saved.selectedGenres),
     selectedEventTypes: validEventTypes(eventTypes),
     myEvents: typeof saved.myEvents === 'string' && VALID_MY_EVENTS.includes(saved.myEvents) ? saved.myEvents : null,
@@ -371,6 +519,8 @@ export function serializeFilters(state: EventFilterState): string {
     selectedRegions: state.selectedRegions,
     selectedCities: state.selectedCities,
     selectedVenueIds: state.selectedVenueIds,
+    // As the address spells it: { mapBounds } or { mapNear }
+    mapArea: state.mapArea ? mapAreaQuery(state.mapArea) : null,
     selectedGenres: state.selectedGenres,
     selectedEventTypes: state.selectedEventTypes,
     searchQuery: state.searchQuery,
@@ -391,6 +541,7 @@ export function filtersToQuery(state: EventFilterState, venues: { id: string, sl
     .map(id => venues.find(v => v.id === id)?.slug)
     .filter((slug): slug is string => !!slug)
   if (slugs.length > 0) query.venues = slugs.join(',')
+  Object.assign(query, mapAreaQuery(state.mapArea))
   if (state.selectedGenres.length > 0) query.genres = state.selectedGenres.join(',')
   if (state.selectedEventTypes.length > 0) query.types = state.selectedEventTypes.join(',')
   if (state.datePreset === 'custom' && state.customDateRange) {
@@ -419,25 +570,4 @@ export function mergeFilterQuery(search: string, filterQuery: Record<string, str
   for (const key of FILTER_QUERY_KEYS) params.delete(key)
   for (const [key, value] of Object.entries(filterQuery)) params.set(key, value)
   return params.toString()
-}
-
-// Haversine distance in miles
-function distanceMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 3959
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLng = (lng2 - lng1) * Math.PI / 180
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2)
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
-
-export function venuesWithinRadius(
-  venues: { id: string, latitude?: number | null, longitude?: number | null }[],
-  center: { lat: number, lng: number },
-  miles: number,
-): string[] {
-  return venues
-    .filter(v => v.latitude && v.longitude && distanceMiles(center.lat, center.lng, v.latitude, v.longitude) <= miles)
-    .map(v => v.id)
 }

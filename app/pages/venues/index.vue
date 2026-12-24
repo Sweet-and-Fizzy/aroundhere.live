@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { areaMapView, venuesPageView } from '~/lib/area'
+import { inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import { venueLinksHtml, type VenueLinkGroup } from '~/lib/venueLinks'
 
 const { data: response } = await useFetch('/api/venues')
@@ -32,7 +33,7 @@ if (import.meta.server) {
 }
 
 // Track which venues are visible on the map
-const visibleVenueIds = ref<string[] | null>(null)
+const mapArea = ref<MapAreaFilter | null>(null)
 
 // Track sidebar filters
 const sidebarFilters = ref<Record<string, any>>({})
@@ -49,8 +50,9 @@ const venues = computed(() => {
   let filtered = allVenues.value
 
   // Apply map filtering
-  if (visibleVenueIds.value !== null) {
-    filtered = filtered.filter(v => visibleVenueIds.value!.includes(v.id))
+  const area = mapArea.value
+  if (area) {
+    filtered = filtered.filter(v => inMapArea(v, area))
   }
 
   // Apply sidebar filters
@@ -78,8 +80,10 @@ const venues = computed(() => {
   return filtered
 })
 
-function onVisibleVenues(ids: string[]) {
-  visibleVenueIds.value = ids
+// What the map counts: what is in view (the default), or the radius chosen on
+// its Area control, whose circle it draws
+function onMapArea(area: MapAreaFilter) {
+  mapArea.value = area
 }
 
 function handleFilter(filters: Record<string, any>) {
@@ -144,7 +148,7 @@ useHead({
           :venues="allVenues"
           :open-on="areaMapView(shownArea)"
           :show-controls="true"
-          @visible-venues="onVisibleVenues"
+          @area="onMapArea"
         />
       </ClientOnly>
     </div>

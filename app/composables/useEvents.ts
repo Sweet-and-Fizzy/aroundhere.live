@@ -21,8 +21,29 @@ export interface EventFilters {
   favoriteVenueIds?: string[]
   favoriteGenres?: string[]
   favoritesOnly?: boolean
+  // The part of the map the list is narrowed to, as the server reads it:
+  // south,west,north,east or lat,lng,miles. One at most.
+  mapBounds?: string
+  mapNear?: string
+  // The map is narrowing the list. No areas or towns go with such a request,
+  // so one that carries no map area either must not be sent (sendsMapArea).
+  mapNarrows?: boolean
+  // The place chosen holds no venues (a map narrowed to an empty part, or to
+  // one none of the ticked venues is in): the list is empty and nothing is asked
+  nowhere?: boolean
   // My Events filter
   myEvents?: string
+}
+
+/**
+ * Whether a request may go. While the map narrows the list the areas and towns
+ * are left out, so the map area is the only place the request names: without
+ * it the server would list every area. Checked on what is actually being sent.
+ */
+export function sendsMapArea(filters: Pick<EventFilters, 'mapNarrows'>, sent: URLSearchParams | Record<string, string>): boolean {
+  if (!filters.mapNarrows) return true
+  const has = (key: string) => (sent instanceof URLSearchParams ? !!sent.get(key) : !!sent[key])
+  return has('mapBounds') || has('mapNear')
 }
 
 export type EventType =
@@ -113,7 +134,20 @@ export function useEvents() {
   // whichever arrives first.
   const requests = useState('events-requests', () => 0)
 
+  const searchTotalCount = useState('events-search-total', () => 0)
+
+  // Nowhere to list: empty at once, and any answer still on its way is too old to use
+  function showNothing() {
+    requests.value++
+    events.value = []
+    pagination.value = { total: 0, limit: pagination.value.limit, offset: 0, hasMore: false }
+    searchTotalCount.value = 0
+    loading.value = false
+    error.value = null
+  }
+
   async function fetchEvents(filters: EventFilters = {}, append = false) {
+    if (filters.nowhere) return showNothing()
     const request = ++requests.value
     loading.value = true
     error.value = null
@@ -127,6 +161,8 @@ export function useEvents() {
       if (filters.cities?.length) params.set('cities', filters.cities.join(','))
       if (filters.venueId) params.set('venueId', filters.venueId)
       if (filters.venueIds?.length) params.set('venueIds', filters.venueIds.join(','))
+      if (filters.mapBounds) params.set('mapBounds', filters.mapBounds)
+      if (filters.mapNear) params.set('mapNear', filters.mapNear)
       if (filters.startDate) params.set('startDate', filters.startDate)
       if (filters.endDate) params.set('endDate', filters.endDate)
       if (filters.genres?.length) params.set('genres', filters.genres.join(','))
@@ -143,6 +179,9 @@ export function useEvents() {
       if (filters.favoritesOnly) params.set('favoritesOnly', 'true')
       // My Events filter
       if (filters.myEvents) params.set('myEvents', filters.myEvents)
+
+      // Narrowed by the map with no map area to send: nothing, never every area
+      if (!sendsMapArea(filters, params)) return showNothing()
 
       const response = await $fetch<{
         events: Event[]
@@ -163,9 +202,12 @@ export function useEvents() {
     }
   }
 
-  const searchTotalCount = useState('events-search-total', () => 0)
 
   async function searchEvents(filters: EventFilters) {
+    if (filters.nowhere) {
+      showNothing()
+      return { events: [], artists: [], venues: [], filteredCount: 0, totalCount: 0 }
+    }
     const request = ++requests.value
     loading.value = true
     error.value = null
@@ -182,10 +224,17 @@ export function useEvents() {
       if (filters.genres?.length) params.set('genres', filters.genres.join(','))
       if (filters.venueId) params.set('venueId', filters.venueId)
       if (filters.venueIds?.length) params.set('venueIds', filters.venueIds.join(','))
+      if (filters.mapBounds) params.set('mapBounds', filters.mapBounds)
+      if (filters.mapNear) params.set('mapNear', filters.mapNear)
       if (filters.eventTypes?.length) params.set('eventTypes', filters.eventTypes.join(','))
       if (filters.musicOnly !== undefined) params.set('musicOnly', filters.musicOnly.toString())
       if (filters.nonMusicOnly) params.set('nonMusicOnly', 'true')
       if (filters.limit) params.set('limit', filters.limit.toString())
+
+      if (!sendsMapArea(filters, params)) {
+        showNothing()
+        return { events: [], artists: [], venues: [], filteredCount: 0, totalCount: 0 }
+      }
 
       const response = await $fetch<{
         events: Event[]
