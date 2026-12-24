@@ -31,6 +31,25 @@ export interface EventListFilters {
   includeHidden?: boolean
   // A favorites switch is on; with no favorites given the list is empty
   favoritesOnly?: boolean
+  // The account's own area, set by the handler when favoritesNeedAccountArea
+  // says so. Favorite artists and genres are kept to it when the page names
+  // no region; left unset or null they match nothing.
+  accountAreaId?: string | null
+}
+
+function namesRegion(filters: EventListFilters): boolean {
+  return !!filters.regionIds?.length || !!filters.regionId
+}
+
+/**
+ * A favorite artist or genre can turn up in any area, so those switches keep
+ * to the regions on the page or, when there are none, to the account's area.
+ * True when the handler has to supply that area (and stop the response being
+ * stored by a shared cache). A favorite venue is a place the person chose, so
+ * it needs no area.
+ */
+export function favoritesNeedAccountArea(filters: EventListFilters): boolean {
+  return (!!filters.favoriteArtistIds?.length || !!filters.favoriteGenres?.length) && !namesRegion(filters)
 }
 
 export type EventFacet = 'venue' | 'genre' | 'type' | 'city'
@@ -144,16 +163,22 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
     conditions.push({ canonicalGenres: { hasSome: filters.genres.map(g => g.toLowerCase()) } })
   }
 
-  // Favorites match any of the chosen kinds
+  // Favorites match any of the chosen kinds. Artists and genres stay in the
+  // regions on the page, which are their own condition above (city counts
+  // leave it out, as they do for every filter), or else in the account's
+  // area; with neither they match nothing.
+  const ownArea: Prisma.EventWhereInput = namesRegion(filters)
+    ? {}
+    : { regionId: filters.accountAreaId || { in: [] } }
   const favorites: Prisma.EventWhereInput[] = []
   if (filters.favoriteArtistIds?.length) {
-    favorites.push({ eventArtists: { some: { artistId: { in: filters.favoriteArtistIds } } } })
+    favorites.push({ ...ownArea, eventArtists: { some: { artistId: { in: filters.favoriteArtistIds } } } })
   }
   if (filters.favoriteVenueIds?.length) {
     favorites.push({ venueId: { in: filters.favoriteVenueIds } })
   }
   if (filters.favoriteGenres?.length) {
-    favorites.push({ canonicalGenres: { hasSome: filters.favoriteGenres.map(g => g.toLowerCase()) } })
+    favorites.push({ ...ownArea, canonicalGenres: { hasSome: filters.favoriteGenres.map(g => g.toLowerCase()) } })
   }
   if (favorites.length > 0) {
     conditions.push({ OR: favorites })

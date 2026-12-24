@@ -23,10 +23,10 @@ useSeoMeta({
         <ul class="list-disc list-inside space-y-2 text-gray-700">
           <li><strong>Email address</strong> — to log you in and send notifications you've requested</li>
           <li><strong>Your favorites</strong> — artists, venues, and genres you choose to follow</li>
-          <li><strong>Your region</strong> — so we can show you relevant local events</li>
+          <li><strong>Your area</strong> — so we can show you relevant local events</li>
           <li><strong>Interest description</strong> — if you tell us what music you like, we use it to personalize recommendations</li>
           <li><strong>Chat conversations</strong> — when you use the AI assistant, we log conversations to manage costs and improve the service. These logs are not linked to your account.</li>
-          <li><strong>IP address</strong> — for rate limiting and to suggest your initial region</li>
+          <li><strong>IP address</strong> — for rate limiting and to suggest an area when you choose one</li>
         </ul>
       </section>
 
@@ -37,8 +37,8 @@ useSeoMeta({
         <ul class="list-disc list-inside space-y-2 text-gray-700">
           <li>Sending you magic link emails to log in</li>
           <li>Notifying you about events matching your favorites (if you opt in)</li>
-          <li>Sending a weekly roundup of local events and personalized picks (on by default, turn it off any time in Settings)</li>
-          <li>Showing you events in your region</li>
+          <li>Sending a weekly roundup of local events and personalized picks (on by default; you can turn it off when you choose your area or any time in Settings)</li>
+          <li>Showing you events in your area</li>
           <li>Improving the app based on how it's used</li>
         </ul>
       </section>
@@ -110,7 +110,7 @@ useSeoMeta({
       </section>
 
       <p class="text-sm text-gray-500 pt-4 border-t">
-        Last updated: December 2025
+        Last updated: December 2026
       </p>
     </div>
   </div>

@@ -1,6 +1,6 @@
-import { randomBytes } from 'crypto'
 import { prisma } from '../../utils/prisma'
 import { enforceAuthRateLimit } from '../../utils/auth-rate-limit'
+import { sendSignInLink } from '../../utils/sign-in-link'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ email: string; redirect?: string }>(event)
@@ -16,12 +16,6 @@ export default defineEventHandler(async (event) => {
   enforceAuthRateLimit(event, 'magic-link', email)
 
   try {
-    // Generate a secure random token
-    const token = randomBytes(32).toString('hex')
-
-    // Token expires in 15 minutes
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
-
     // Check if user exists, if not create them
     let user = await prisma.user.findUnique({
       where: { email },
@@ -37,24 +31,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Create login token
-    await prisma.loginToken.create({
-      data: {
-        token,
-        email,
-        userId: user.id,
-        expiresAt,
-      },
-    })
-
-    // Build magic link
-    const config = useRuntimeConfig()
-    const baseUrl = config.public.siteUrl || `http://localhost:${process.env.PORT || 3000}`
-    const redirectParam = body.redirect ? `&redirect=${encodeURIComponent(body.redirect)}` : ''
-    const magicLink = `${baseUrl}/auth/verify?token=${token}${redirectParam}`
-
-    // Send email
-    await sendMagicLinkEmail(email, magicLink)
+    await sendSignInLink(user, body.redirect)
 
     return {
       success: true,

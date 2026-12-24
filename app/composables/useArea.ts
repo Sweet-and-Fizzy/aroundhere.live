@@ -228,12 +228,26 @@ export function useArea() {
    * home page's location filters to it. False when nothing changed.
    */
   function setHomeArea(slug: string): boolean {
+    return moveHome(slug, true)
+  }
+
+  /**
+   * The account's area was just saved as this one (the "Choose your area" step,
+   * settings). The device goes to it and the list looks there, but it stays a
+   * default, so the device still follows the account: a change made on another
+   * device, or someone else signing in here, moves it again.
+   */
+  function followAccountArea(slug: string): boolean {
+    return moveHome(slug, false)
+  }
+
+  function moveHome(slug: string, chosen: boolean): boolean {
     const area = areas.value.find(a => a.slug === slug)
     if (!area) return false
     const before = readHome()
-    storeHome(area, true)
+    storeHome(area, chosen)
     const reset = resetTo(area)
-    return reset || before?.slug !== area.slug || !before.chosen
+    return reset || before?.slug !== area.slug || before.chosen !== chosen
   }
 
   /** "Change area" in the footer. */
@@ -249,5 +263,6 @@ export function useArea() {
     load,
     choose,
     setHomeArea,
+    followAccountArea,
   }
 }

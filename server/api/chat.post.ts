@@ -10,6 +10,7 @@ import { reportProviderFailure } from '../services/alerting'
 import { createChatTools } from '../mcp/tools'
 import { validateConversation, sanitizeMessages } from '../utils/chat-validation'
 import { getChatSystemPrompt } from '../utils/chat-system-prompt'
+import { chatArea } from '../utils/account-area'
 import {
   notifyChatThresholdAlert,
   notifyChatQualitySample,
@@ -20,6 +21,8 @@ interface ChatRequest {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
   sessionId?: string
   regionName?: string
+  // The area on the page the chat was opened from; used for visitors only
+  regionSlug?: string
   timezone?: string
 }
 
@@ -40,7 +43,7 @@ const THRESHOLDS = {
 export default defineEventHandler(async (event) => {
   // Use parsedBody from middleware if available (to avoid reading body twice)
   const body = event.context.parsedBody || await readBody<ChatRequest>(event)
-  const { messages, sessionId: providedSessionId, regionName, timezone } = body
+  const { messages, sessionId: providedSessionId, regionName, regionSlug, timezone } = body
 
   // Get IP address for rate limiting and logging
   const ipAddress = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
@@ -50,8 +53,13 @@ export default defineEventHandler(async (event) => {
   const userId = session?.user?.id as string | undefined
   const isLoggedIn = !!userId
 
-  // Create tools with user context for personalized features
-  const tools = createChatTools(userId)
+  // Create tools with user context for personalized features, kept to the
+  // account's area for someone signed in and the area on the page for a visitor
+  const area = await chatArea(prisma, { userId, role: session?.user?.role as string | undefined }, regionSlug)
+  const tools = createChatTools(userId, area)
+  // The model is told the same area its tools use. The name the page sent is
+  // only a fallback for a visitor on a page with no area.
+  const promptAreaName = area?.name ?? (userId ? undefined : regionName)
 
   if (!messages || messages.length === 0) {
     throw createError({
@@ -85,7 +93,7 @@ export default defineEventHandler(async (event) => {
     // Use AI SDK's generateText with tools
     const result = await generateText({
       model: anthropic(CHAT_MODEL),
-      instructions: getChatSystemPrompt(regionName, isLoggedIn, timezone),
+      instructions: getChatSystemPrompt(promptAreaName, isLoggedIn, timezone),
       messages: cleanMessages.map((m) => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,

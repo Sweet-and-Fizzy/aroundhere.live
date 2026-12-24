@@ -1,7 +1,14 @@
+import { getRequestIP } from 'h3'
 import prisma from '../../utils/prisma'
+import { checkRateLimit } from '../../utils/rate-limit'
 import { randomBytes } from 'crypto'
 import { createCheckedSend } from '../../utils/email-send'
 import { reportEmailFailure } from '../../services/alerting'
+
+const HOUR_MS = 60 * 60 * 1000
+const MAX_PER_ACCOUNT_PER_HOUR = 3
+const MAX_PER_IP_PER_HOUR = 10
+const MAX_PER_ADDRESS_PER_HOUR = 3
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -31,6 +38,15 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: 'Invalid email address',
     })
+  }
+
+  const ip = getRequestIP(event, { xForwardedFor: true })
+  const allowed = checkRateLimit(`change-email:user:${userId}`, MAX_PER_ACCOUNT_PER_HOUR, HOUR_MS)
+    && (!ip || checkRateLimit(`change-email:ip:${ip}`, MAX_PER_IP_PER_HOUR, HOUR_MS))
+    // However many accounts ask, one address is only written to so often
+    && checkRateLimit(`change-email:to:${String(newEmail).toLowerCase()}`, MAX_PER_ADDRESS_PER_HOUR, HOUR_MS)
+  if (!allowed) {
+    throw createError({ statusCode: 429, message: 'Too many requests. Please try again later.' })
   }
 
   // Check if email is already in use

@@ -420,6 +420,7 @@ model User {
   tasteProfileUpdatedAt     DateTime? // When taste profile was last computed
   enableRecommendations     Boolean   @default(true) // Weekly recommendations
   lastRecommendationSent    DateTime? // When last recommendation email was sent
+  areaPromptSentAt          DateTime? // When the account was last emailed to choose an area; cleared once it has one
 
   loginTokens           LoginToken[]
   passwordResetTokens   PasswordResetToken[]

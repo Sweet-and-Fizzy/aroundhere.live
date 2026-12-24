@@ -3,7 +3,7 @@ import { Resend } from 'resend'
 import { createCheckedSend } from './email-send'
 import { reportEmailFailure } from '../services/alerting'
 import { eventLocationName, eventLocationCity } from '../../shared/utils/eventLocation'
-import { firstEmailIntro, interestsNoteText, pickDetailLine, regionNoteText, weeklyEmailBlocks } from './email-weekly-blocks'
+import { AREA_PROMPT_LINE, AREA_PROMPT_LINK, AREA_PROMPT_SUBJECT, areaNoteText, areaPromptUrl, firstEmailIntro, interestsNoteText, pickDetailLine, weeklyEmailBlocks } from './email-weekly-blocks'
 import { createUnsubscribeToken } from './unsubscribe-token'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -681,8 +681,9 @@ interface RecommendationEmailData {
   fullWeekendListings?: WeekendDayListings[]
   userId: string
   isFirstEmail?: boolean
-  listingRegionName?: string
-  inferredRegionName?: string
+  // The account's own area, as written in a sentence. An account with none
+  // is not sent this email; see sendAreaPromptEmail
+  areaName: string
   hasTasteProfile: boolean
 }
 
@@ -817,7 +818,6 @@ export async function sendRecommendationEmail(
           ${weekendPicksHtml}
           ${comingUpHtml}
           ${blocks.interestsNote}
-          ${blocks.regionNote}
           ${fullListingsHtml}
 
           <div style="text-align: center; margin: 32px 0;">
@@ -1108,23 +1108,8 @@ function generateRecommendationPlainText(
   const sections: string[] = []
 
   // User's upcoming attendance events (first section)
-  if (upcomingAttendanceEvents && upcomingAttendanceEvents.length > 0) {
-    const events = upcomingAttendanceEvents
-      .map((event) => {
-        const date = new Date(event.startsAt).toLocaleDateString('en-US', {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          timeZone: 'America/New_York',
-        })
-        const time = eventTimeLabel(event)
-        const venue = eventLocationName(event) ?? 'TBA'
-        const statusIcon = event.status === 'GOING' ? '[Going]' : '[Interested]'
-        return `  ${statusIcon} ${event.title}\n    ${date} @ ${time} - ${venue}\n    ${baseUrl}/events/${event.slug}`
-      })
-      .join('\n\n')
-    sections.push(`YOUR UPCOMING EVENTS\n${events}`)
-  }
+  const attendanceText = attendancePlainText(upcomingAttendanceEvents, baseUrl)
+  if (attendanceText) sections.push(attendanceText)
 
   if (favoriteArtistEvents.length > 0) {
     const events = favoriteArtistEvents
@@ -1180,6 +1165,7 @@ function generateRecommendationPlainText(
   }
 
   sections.push(interestsNoteText(data.hasTasteProfile, baseUrl))
+  sections.push(areaNoteText(data.areaName, baseUrl))
 
   const hasListings = !!fullWeekendListings && fullWeekendListings.length > 0
 
@@ -1194,8 +1180,7 @@ function generateRecommendationPlainText(
         .join('\n')
       return `${day.dayLabel.toUpperCase()}\n${eventsText}`
     }).join('\n\n')
-    const regionNote = data.inferredRegionName ? `${regionNoteText(data.inferredRegionName, baseUrl)}\n\n` : ''
-    sections.push(`THIS WEEK'S FULL LISTINGS\n\n${regionNote}${daysText}`)
+    sections.push(`THIS WEEK'S FULL LISTINGS\n\n${daysText}`)
   }
 
   const hasPersonalized = favoriteArtistEvents.length > 0 || weekendPicks.length > 0 || comingUpPicks.length > 0
@@ -1204,7 +1189,7 @@ function generateRecommendationPlainText(
     : 'Here\'s what\'s happening this week in your area.'
 
   const welcome = data.isFirstEmail
-    ? `${firstEmailIntro(hasListings ? data.listingRegionName ?? null : null)}\n\n`
+    ? `${firstEmailIntro(hasListings ? data.areaName : null)}\n\n`
     : ''
 
   return `
@@ -1222,6 +1207,109 @@ Browse all events: ${baseUrl}/
 Manage preferences: ${baseUrl}/settings
 Unsubscribe: ${unsubscribeUrl}
   `.trim()
+}
+
+/** The person's own saved events as plain text, or nothing when there are none. */
+function attendancePlainText(events: UpcomingAttendanceEvent[] | undefined, baseUrl: string): string {
+  if (!events || events.length === 0) return ''
+  const lines = events
+    .map((event) => {
+      const date = new Date(event.startsAt).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'America/New_York',
+      })
+      const time = eventTimeLabel(event)
+      const venue = eventLocationName(event) ?? 'TBA'
+      const statusIcon = event.status === 'GOING' ? '[Going]' : '[Interested]'
+      return `  ${statusIcon} ${event.title}\n    ${date} @ ${time} - ${venue}\n    ${baseUrl}/events/${event.slug}`
+    })
+    .join('\n\n')
+  return `YOUR UPCOMING EVENTS\n${lines}`
+}
+
+/**
+ * The one email an account with no area gets from the weekly run: a request
+ * to choose an area, with the person's own saved events if there are any. It
+ * carries no listings or picks, since there is no area to take them from.
+ */
+export async function sendAreaPromptEmail(
+  email: string,
+  data: { userId: string; upcomingAttendanceEvents?: UpcomingAttendanceEvent[] },
+) {
+  const config = useRuntimeConfig()
+  const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
+  const logoUrl = `${baseUrl}/around-here-logo-email.png`
+  const chooseUrl = areaPromptUrl(baseUrl)
+
+  const unsubscribeToken = createUnsubscribeToken(data.userId, process.env.NUXT_SESSION_PASSWORD ?? '')
+  const unsubscribePageUrl = `${baseUrl}/unsubscribe?token=${unsubscribeToken}`
+  const attendanceText = attendancePlainText(data.upcomingAttendanceEvents, baseUrl)
+
+  const text = `
+${AREA_PROMPT_LINE}
+
+${AREA_PROMPT_LINK}: ${chooseUrl}
+${attendanceText ? `\n---\n\n${attendanceText}\n` : ''}
+---
+AroundHere aggregates local event listings from venues in your area.
+Always check the venue website before heading out to confirm times and details.
+
+Manage preferences: ${baseUrl}/settings
+Unsubscribe: ${unsubscribePageUrl}
+  `.trim()
+
+  try {
+    await sendEmail('choose your area', {
+      from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
+      to: email,
+      subject: AREA_PROMPT_SUBJECT,
+      html: emailLayout({
+        logoUrl,
+        content: `
+          <p style="color: #4b5563; font-size: 15px; margin: 0 0 24px 0;">
+            ${AREA_PROMPT_LINE}
+          </p>
+
+          <div style="text-align: center; margin: 0 0 32px 0;">
+            <a href="${chooseUrl}"
+               style="background-color: #111827;
+                      color: #ffffff;
+                      text-decoration: none;
+                      padding: 14px 32px;
+                      border-radius: 8px;
+                      font-weight: 600;
+                      font-size: 15px;
+                      display: inline-block;">
+              ${AREA_PROMPT_LINK}
+            </a>
+          </div>
+
+          ${renderUpcomingAttendance(data.upcomingAttendanceEvents || [], baseUrl)}
+        `,
+        footerContent: `
+          <p style="color: #6b7280; font-size: 12px; margin: 0 0 12px 0;">
+            <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere</a> aggregates local event listings from venues in your area. Always check the venue website before heading out to confirm times and details.
+          </p>
+          <p style="color: #9ca3af; font-size: 12px; margin: 0;">
+            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
+            &nbsp;•&nbsp;
+            <a href="${unsubscribePageUrl}" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
+          </p>
+        `,
+      }),
+      text,
+      headers: {
+        'List-Unsubscribe': `<${baseUrl}/api/unsubscribe?token=${unsubscribeToken}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    })
+    return { success: true }
+  } catch (error) {
+    console.error('Failed to send choose-your-area email:', error)
+    return { success: false, error }
+  }
 }
 
 /**

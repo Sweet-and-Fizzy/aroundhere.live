@@ -182,7 +182,7 @@ const handleSubmit = async () => {
   loading.value = true
 
   try {
-    await $fetch('/api/auth/reset-password', {
+    const { needsArea } = await $fetch('/api/auth/reset-password', {
       method: 'POST',
       body: {
         token: token.value,
@@ -190,9 +190,10 @@ const handleSubmit = async () => {
       },
     })
 
-    // Refresh session and redirect (user is auto-logged in)
+    // Refresh session and redirect (user is auto-logged in), by way of
+    // "Choose your area" if the account has none
     await refreshSession()
-    router.push('/')
+    router.push(afterSignInPath('/', needsArea))
   } catch (err: any) {
     error.value = err.data?.message || 'Failed to reset password. Please try again.'
   } finally {

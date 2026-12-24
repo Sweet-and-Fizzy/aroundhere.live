@@ -3,7 +3,9 @@
  * be tested without constructing the Resend client.
  */
 import type { Prisma } from '@prisma/client'
-import type { ListingRegion } from '../services/recommendations/listing-region'
+import type { RegionSummary } from '../services/recommendations/listing-region'
+import { CHOOSE_AREA_PATH } from '../../shared/utils/chooseArea'
+import { USABLE_AREA } from './account-area'
 
 const COOLDOWN_MS = 6 * 24 * 60 * 60 * 1000
 const SEND_PAUSE_MS = 600
@@ -12,21 +14,32 @@ const NOTE_STYLE = 'color: #4b5563; font-size: 14px; margin: 0 0 16px 0;'
 const LINK_STYLE = 'color: #374151; text-decoration: underline;'
 
 /**
- * Who the scheduled run emails. A first email needs a confirmed address, since
- * accounts are created before anyone proves they own the address.
+ * Who the scheduled run writes to. A first email needs a confirmed address,
+ * since accounts are created before anyone proves they own the address. An
+ * account with a usable area is due the weekly email once a week. One with
+ * none is asked once to choose an area, and then left alone until it has one.
  */
 export function weeklyRecipientWhere(now: Date): Prisma.UserWhereInput {
   return {
     enableRecommendations: true,
     isActive: true,
     AND: [
+      { OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }] },
       {
         OR: [
-          { lastRecommendationSent: null },
-          { lastRecommendationSent: { lt: new Date(now.getTime() - COOLDOWN_MS) } },
+          {
+            region: USABLE_AREA,
+            OR: [
+              { lastRecommendationSent: null },
+              { lastRecommendationSent: { lt: new Date(now.getTime() - COOLDOWN_MS) } },
+            ],
+          },
+          {
+            areaPromptSentAt: null,
+            OR: [{ regionId: null }, { region: { isNot: USABLE_AREA } }],
+          },
         ],
       },
-      { OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }] },
     ],
   }
 }
@@ -46,22 +59,37 @@ export function firstEmailIntro(regionName: string | null): string {
 export function renderFirstEmailIntro(regionName: string | null): string {
   return `
     <p style="color: #4b5563; font-size: 14px; background-color: #f3f4f6; border-radius: 8px; padding: 14px 16px; margin: 0 0 24px 0;">
-      ${firstEmailIntro(regionName)}
+      ${firstEmailIntro(regionName === null ? null : escapeHtml(regionName))}
     </p>
   `
 }
 
-export function renderRegionNote(regionName: string, baseUrl: string): string {
+// The one email an account with no area gets, asking it to choose
+export const AREA_PROMPT_SUBJECT = 'Choose your area for the Wednesday email'
+export const AREA_PROMPT_LINE = "Pick your area and we'll send what's happening there each Wednesday."
+export const AREA_PROMPT_LINK = 'Choose your area'
+
+export function areaPromptUrl(baseUrl: string): string {
+  return `${baseUrl}${CHOOSE_AREA_PATH}`
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+// An account with an area is told which one each week, and where to change it.
+// `areaName` is the area as written in a sentence ("the Pioneer Valley").
+export function renderAreaNote(areaName: string, baseUrl: string): string {
   return `
     <p style="${NOTE_STYLE}">
-      Showing events around ${regionName}.
-      <a href="${baseUrl}/settings" style="${LINK_STYLE}">Change your region</a>
+      Listings for ${escapeHtml(areaName)}.
+      <a href="${baseUrl}/settings" style="${LINK_STYLE}">Change your area</a>
     </p>
   `
 }
 
-export function regionNoteText(regionName: string, baseUrl: string): string {
-  return `Showing events around ${regionName}. Change your region: ${baseUrl}/settings`
+export function areaNoteText(areaName: string, baseUrl: string): string {
+  return `Listings for ${areaName}. Change your area: ${baseUrl}/settings`
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {
@@ -87,14 +115,14 @@ export function interestsNoteText(hasTasteProfile: boolean, baseUrl: string): st
 
 /** HTML blocks for one email. A block that shouldn't show is an empty string. */
 export function weeklyEmailBlocks(
-  data: { isFirstEmail?: boolean; listingRegionName?: string; inferredRegionName?: string; hasTasteProfile: boolean },
+  data: { isFirstEmail?: boolean; areaName: string; hasTasteProfile: boolean },
   hasListings: boolean,
   baseUrl: string,
-): { intro: string; regionNote: string; interestsNote: string } {
+): { intro: string; interestsNote: string } {
   return {
-    intro: data.isFirstEmail ? renderFirstEmailIntro(hasListings ? data.listingRegionName ?? null : null) : '',
-    regionNote: hasListings && data.inferredRegionName ? renderRegionNote(data.inferredRegionName, baseUrl) : '',
-    interestsNote: renderInterestsNote(data.hasTasteProfile, baseUrl),
+    intro: data.isFirstEmail ? renderFirstEmailIntro(hasListings ? data.areaName : null) : '',
+    // The line naming the area sits quietly beside the interests note
+    interestsNote: `${renderInterestsNote(data.hasTasteProfile, baseUrl)}${renderAreaNote(data.areaName, baseUrl)}`,
   }
 }
 
@@ -102,10 +130,10 @@ export function weeklyEmailBlocks(
 export function describeRun(input: {
   hasTaste: boolean
   ranked: number
-  region: ListingRegion | null
+  region: RegionSummary | null
   listings: number
 }): string {
-  const region = input.region ? `${input.region.name}/${input.region.source}` : 'none'
+  const region = input.region?.name ?? 'none'
   return `taste=${input.hasTaste ? 'yes' : 'no'} ranked=${input.ranked} region=${region} listings=${input.listings}`
 }
 

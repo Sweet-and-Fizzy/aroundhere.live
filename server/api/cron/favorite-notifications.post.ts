@@ -7,7 +7,9 @@
  * Query params:
  *   dryRun: 'true' to preview without sending emails
  *
- * Sends daily alerts when favorite artists have new shows announced.
+ * Sends daily alerts when favorite artists have new shows announced in the
+ * account's area. A show in another area is not sent, and an account with no
+ * area gets no alert.
  *
  * Recommended crontab:
  *   Daily at 7am: 0 7 * * * curl -sX POST "http://localhost:3000/api/cron/favorite-notifications?token=$CRON_SECRET"
@@ -17,6 +19,9 @@ import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendFavoriteNotificationEmail } from '../../utils/email'
 import { prisma } from '../../utils/prisma'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
+import { AREA_SELECT, usableArea } from '../../utils/account-area'
+
+const MAX_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
 
 interface MatchedEvent {
   id: string
@@ -68,6 +73,7 @@ export default defineEventHandler(async (event) => {
         id: true,
         email: true,
         lastNotificationSent: true,
+        region: { select: AREA_SELECT },
         favoriteArtists: {
           select: {
             artistId: true,
@@ -90,9 +96,20 @@ export default defineEventHandler(async (event) => {
         continue
       }
 
+      // No area, no alert: there is no area whose shows this account asked for
+      const area = usableArea(user.region)
+      if (!area) {
+        results.usersSkipped++
+        continue
+      }
+
       try {
         // Find events created since last notification
-        const sinceDate = user.lastNotificationSent || lookbackDate
+        // After a long gap, or a change of area, "new" still reaches back a
+        // week at most, so nobody is sent a backlog of months
+        const sinceDate = user.lastNotificationSent
+          ? new Date(Math.max(user.lastNotificationSent.getTime(), now.getTime() - MAX_LOOKBACK_MS))
+          : lookbackDate
 
         // Build artist name lookup
         const artistNameMap = new Map(
@@ -102,6 +119,7 @@ export default defineEventHandler(async (event) => {
         // Find events with favorite artists that are upcoming and were recently added
         const matchingEvents = await prisma.event.findMany({
           where: {
+            regionId: area.id,
             isCancelled: false,
             reviewStatus: 'APPROVED',
             startsAt: { gte: now }, // Only future events

@@ -66,7 +66,9 @@
  * appears first (e.g., "funk music · At Stone Church, a favorite venue").
  */
 
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/prisma'
+import { accountArea } from '../../utils/account-area'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // Minimum confidence to include in recommendations
@@ -116,6 +118,8 @@ export interface ScoredEvent {
 
 export interface UserProfile {
   id: string
+  // The account's area: null when none is chosen, or when the one stored is
+  // hidden, retired or the holding region
   regionId: string | null
   tasteProfileEmbedding: number[] | null
   favoriteVenueIds: string[]
@@ -152,6 +156,8 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
   if (!user[0]) {
     return null
   }
+
+  const area = await accountArea(prisma, userId)
 
   // Get favorite venue IDs
   const favoriteVenues = await prisma.userFavoriteVenue.findMany({
@@ -232,7 +238,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
 
   return {
     id: userId,
-    regionId: user[0].regionId,
+    regionId: area?.id ?? null,
     tasteProfileEmbedding: embedding,
     favoriteVenueIds: favoriteVenues.map((v) => v.venueId),
     favoriteGenres: favoriteGenres.map((g) => g.genre),
@@ -252,51 +258,32 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
  * Note: We fetch ALL events in the date range (no limit) to ensure
  * we don't miss good matches that happen later in the period.
  * Scoring will determine which events are best.
+ *
+ * Candidates come only from the areas given: the area on the page, or the
+ * account's own. With no area there are no candidates, never every area's.
  */
 export async function findCandidateEvents(
   startDate: Date,
   endDate: Date,
-  excludeEventIds: string[] = [],
-  _limit = 50, // Not used - we fetch all candidates and let scoring filter
-  regionId?: string | null
+  excludeEventIds: string[],
+  _limit: number, // Not used - we fetch all candidates and let scoring filter
+  areaIds: string[]
 ): Promise<ScoredEvent['event'][]> {
+  if (areaIds.length === 0) {
+    return []
+  }
+
   // First, get event IDs that have embeddings (vector type can't be filtered in Prisma)
   // Use separate queries based on filters to keep SQL simple
   // We don't limit here - get all events in range and let scoring determine best matches
   let eventsWithEmbeddings: Array<{ id: string }>
 
-  if (regionId && excludeEventIds.length > 0) {
+  if (excludeEventIds.length > 0) {
     eventsWithEmbeddings = await prisma.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM events
       WHERE "startsAt" >= ${startDate}
         AND "startsAt" <= ${endDate}
-        AND "regionId" = ${regionId}
-        AND "isCancelled" = false
-        AND "isMusic" = true
-        AND "reviewStatus" = 'APPROVED'
-        AND embedding IS NOT NULL
-        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
-        AND id != ALL(${excludeEventIds})
-      ORDER BY "startsAt" ASC
-    `
-  } else if (regionId) {
-    eventsWithEmbeddings = await prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM events
-      WHERE "startsAt" >= ${startDate}
-        AND "startsAt" <= ${endDate}
-        AND "regionId" = ${regionId}
-        AND "isCancelled" = false
-        AND "isMusic" = true
-        AND "reviewStatus" = 'APPROVED'
-        AND embedding IS NOT NULL
-        AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
-      ORDER BY "startsAt" ASC
-    `
-  } else if (excludeEventIds.length > 0) {
-    eventsWithEmbeddings = await prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM events
-      WHERE "startsAt" >= ${startDate}
-        AND "startsAt" <= ${endDate}
+        AND "regionId" = ANY(${areaIds})
         AND "isCancelled" = false
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
@@ -310,6 +297,7 @@ export async function findCandidateEvents(
       SELECT id FROM events
       WHERE "startsAt" >= ${startDate}
         AND "startsAt" <= ${endDate}
+        AND "regionId" = ANY(${areaIds})
         AND "isCancelled" = false
         AND "isMusic" = true
         AND "reviewStatus" = 'APPROVED'
@@ -704,17 +692,23 @@ export function rankRecommendations(
 }
 
 /**
- * Find events featuring favorite artists (deterministic section)
+ * Find events featuring favorite artists (deterministic section), in the
+ * account's area only: a touring artist's date in another city is left out,
+ * and an account with no area gets none.
  */
 export async function findFavoriteArtistEvents(
   userId: string,
   startDate: Date,
   endDate: Date,
-  regionId?: string | null
+  areaId: string | null
 ): Promise<{
   event: ScoredEvent['event']
   matchedArtists: string[]
 }[]> {
+  if (!areaId) {
+    return []
+  }
+
   // Get user's favorite artist IDs
   const favorites = await prisma.userFavoriteArtist.findMany({
     where: { userId },
@@ -731,8 +725,8 @@ export async function findFavoriteArtistEvents(
   const favoriteArtistIds = favorites.map((f) => f.artistId)
   const artistNameMap = new Map(favorites.map((f) => [f.artistId, f.artist.name]))
 
-  // Build where clause with optional region filter
-  const whereClause: Record<string, unknown> = {
+  const whereClause: Prisma.EventWhereInput = {
+    regionId: areaId,
     startsAt: {
       gte: startDate,
       lte: endDate,
@@ -745,10 +739,6 @@ export async function findFavoriteArtistEvents(
         artistId: { in: favoriteArtistIds },
       },
     },
-  }
-
-  if (regionId) {
-    whereClause.regionId = regionId
   }
 
   // Find events with these artists

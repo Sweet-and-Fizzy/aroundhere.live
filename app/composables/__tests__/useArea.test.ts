@@ -570,7 +570,7 @@ describe('changing the home area', () => {
     expect(filters.value).toMatchObject({ selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] })
   })
 
-  it('through setHomeArea, for the "Choose your area" step', async () => {
+  it('through setHomeArea, as a choice made on this device', async () => {
     saveFilters(browsingBoston)
     const { current, load, setHomeArea } = useArea()
     await load()
@@ -578,6 +578,19 @@ describe('changing the home area', () => {
     expect(current.value).toEqual(upstate)
     expect(home()).toEqual({ slug: 'upstate', chosen: true })
     expect(savedFilters()).toMatchObject({ datePreset: 'weekend', selectedRegions: ['upstate'], selectedCities: [], selectedVenueIds: [] })
+  })
+
+  it('through followAccountArea, when the account\'s area was just saved: the list moves, and the device keeps following the account', async () => {
+    storeHome('boston', true)
+    saveFilters(browsingBoston)
+    const { current, load, followAccountArea } = useArea()
+    await load()
+    expect(followAccountArea('upstate')).toBe(true)
+    expect(current.value).toEqual(upstate)
+    expect(home()).toEqual({ slug: 'upstate', chosen: false })
+    expect(savedFilters()).toMatchObject({ datePreset: 'weekend', selectedRegions: ['upstate'], selectedCities: [], selectedVenueIds: [] })
+    expect(followAccountArea('nyc')).toBe(false)
+    expect(home()).toEqual({ slug: 'upstate', chosen: false })
   })
 
   it('to the area it already is brings the list back from browsing another', async () => {
@@ -667,6 +680,6 @@ describe('browsing is not choosing', () => {
   })
 
   it('offers nothing for filters to feed the home area with', () => {
-    expect(Object.keys(useArea()).sort()).toEqual(['areas', 'canChange', 'choose', 'current', 'load', 'picks', 'setHomeArea'])
+    expect(Object.keys(useArea()).sort()).toEqual(['areas', 'canChange', 'choose', 'current', 'followAccountArea', 'load', 'picks', 'setHomeArea'])
   })
 })

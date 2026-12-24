@@ -1,7 +1,6 @@
 import bcrypt from 'bcrypt'
 import { prisma } from '../../utils/prisma'
 import { enforceAuthRateLimit } from '../../utils/auth-rate-limit'
-import { assignRegionFromRequest } from '../../utils/assign-user-region'
 
 const BCRYPT_ROUNDS = 12
 const MIN_PASSWORD_LENGTH = 8
@@ -60,8 +59,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    await assignRegionFromRequest(prisma, event, user)
-
     // Auto-login: set user session
     await setUserSession(event, {
       user: {
@@ -74,6 +71,8 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       message: 'Account created successfully',
+      // A new account has no area until its owner chooses one
+      needsArea: true,
       user: {
         id: user.id,
         email: user.email,

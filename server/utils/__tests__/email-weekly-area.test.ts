@@ -1,0 +1,146 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// The weekly email as it is actually sent, HTML and plain text.
+
+const send = vi.fn()
+vi.mock('resend', () => ({ Resend: class { emails = { send } } }))
+vi.mock('../../services/alerting', () => ({ reportEmailFailure: vi.fn() }))
+vi.stubEnv('NUXT_SESSION_PASSWORD', 'a-test-only-value-that-is-long-enough')
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { siteUrl: 'https://x.test' }, emailFrom: 'AroundHere <test@x.test>' }))
+
+const { sendAreaPromptEmail, sendRecommendationEmail } = await import('../email')
+
+const savedEvent = {
+  id: 'saved',
+  title: 'A Show I Saved',
+  slug: 'a-show-i-saved',
+  startsAt: new Date('2026-12-26T01:00:00Z'),
+  imageUrl: null,
+  venue: { name: 'Iron Horse', city: 'Northampton' },
+  status: 'GOING' as const,
+}
+const listings = [{
+  date: new Date('2026-12-26T01:00:00Z'),
+  dayLabel: 'Friday, Dec 25',
+  events: [{ time: '8:00 PM', venue: 'Iron Horse', title: 'Local Band', slug: 'local-band' }],
+}]
+const nothing = { userId: 'u1', favoriteArtistEvents: [], weekendPicks: [], comingUpPicks: [], hasTasteProfile: false }
+
+async function sent(data: Parameters<typeof sendRecommendationEmail>[1]): Promise<{ html: string; text: string; subject: string }> {
+  await sendRecommendationEmail('someone@example.com', data)
+  expect(send).toHaveBeenCalledOnce()
+  return send.mock.lastCall![0]
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  send.mockResolvedValue({ data: { id: 'm1' }, error: null })
+})
+
+describe('the email asking an account with no area to choose one', () => {
+  async function prompt(events = [savedEvent]): Promise<{ html: string; text: string; subject: string; headers: Record<string, string> }> {
+    await sendAreaPromptEmail('someone@example.com', { userId: 'u1', upcomingAttendanceEvents: events })
+    expect(send).toHaveBeenCalledOnce()
+    return send.mock.lastCall![0]
+  }
+
+  it('has its own subject', async () => {
+    expect((await prompt()).subject).toBe('Choose your area for the Wednesday email')
+  })
+
+  it('opens with one short line and a link to choose, in the HTML', async () => {
+    const { html } = await prompt()
+    expect(html).toContain("Pick your area and we'll send what's happening there each Wednesday.")
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/choose-area"[^>]*>\s*Choose your area\s*<\/a>/)
+  })
+
+  it('opens with one short line and a link to choose, in the plain text', async () => {
+    const { text } = await prompt()
+    expect(text).toContain("Pick your area and we'll send what's happening there each Wednesday.")
+    expect(text).toContain('Choose your area: https://x.test/choose-area')
+  })
+
+  it('is not the weekly roundup with pieces missing', async () => {
+    const { html, text } = await prompt()
+    for (const body of [html, text]) {
+      expect(body).not.toContain('Your Weekly Roundup')
+      expect(body).not.toContain('Welcome to your AroundHere weekly roundup')
+      expect(body).not.toContain('/interests')
+      expect(body).not.toContain('Browse All Events')
+      expect(body).not.toContain('Listings for')
+      expect(body.toUpperCase()).not.toContain("THIS WEEK'S FULL LISTINGS")
+    }
+  })
+
+  it('still shows the events the person saved', async () => {
+    const { html, text } = await prompt()
+    expect(html).toContain('A Show I Saved')
+    expect(text).toContain('A Show I Saved')
+    expect(text).toContain('https://x.test/events/a-show-i-saved')
+  })
+
+  it('is a complete email when the person has saved nothing', async () => {
+    const { html, text } = await prompt([])
+    expect(html).toContain('https://x.test/choose-area')
+    expect(text).toContain('https://x.test/choose-area')
+    expect(text).not.toContain('YOUR UPCOMING EVENTS')
+  })
+
+  it('carries the usual footer and unsubscribe headers', async () => {
+    const { html, text, headers } = await prompt()
+    expect(html).toContain('https://x.test/unsubscribe?token=')
+    expect(text).toContain('Unsubscribe: https://x.test/unsubscribe?token=')
+    expect(headers['List-Unsubscribe']).toMatch(/^<https:\/\/x\.test\/api\/unsubscribe\?token=.+>$/)
+    expect(headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+  })
+
+  it('never says "region"', async () => {
+    const { html, text } = await prompt()
+    expect(html.replace(/<style>[\s\S]*?<\/style>/g, '')).not.toMatch(/\bregion\b/i)
+    expect(text).not.toMatch(/\bregion\b/i)
+  })
+})
+
+describe('the weekly email for an account with an area', () => {
+  const withArea = { ...nothing, areaName: 'the Pioneer Valley', fullWeekendListings: listings, isFirstEmail: true }
+
+  it('carries the listings and no request to choose an area', async () => {
+    const { html, text } = await sent(withArea)
+    for (const body of [html, text]) {
+      expect(body).toContain('Local Band')
+      expect(body).not.toContain('/choose-area')
+    }
+  })
+
+  it('says which area the listings are for and how to change it, in the HTML', async () => {
+    const { html } = await sent(withArea)
+    expect(html).toContain('Listings for the Pioneer Valley.')
+    expect(html).toContain('<a href="https://x.test/settings"')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/settings"[^>]*>Change your area<\/a>/)
+  })
+
+  it('says which area the listings are for and how to change it, in the plain text', async () => {
+    const { text } = await sent(withArea)
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/settings')
+  })
+
+  it('says so every week, not only in the first email', async () => {
+    const { html, text } = await sent({ ...withArea, isFirstEmail: false })
+    expect(html).toContain('Listings for the Pioneer Valley.')
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/settings')
+  })
+
+  it('writes an area name safely into the HTML', async () => {
+    const { html, text } = await sent({ ...withArea, areaName: 'Rock & <Roll>' })
+    expect(html).toContain('Listings for Rock &amp; &lt;Roll&gt;.')
+    expect(html).toContain('live music listings for Rock &amp; &lt;Roll&gt;, plus picks')
+    expect(html).not.toContain('<Roll>')
+    expect(text).toContain('live music listings for Rock & <Roll>, plus picks')
+  })
+
+  it('names the area in a first email', async () => {
+    const { html, text } = await sent(withArea)
+    expect(html).toContain('live music listings for the Pioneer Valley')
+    expect(text).toContain('live music listings for the Pioneer Valley')
+  })
+})

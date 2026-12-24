@@ -7,7 +7,6 @@ const setUserSession = vi.fn()
 
 vi.mock('../../../utils/prisma', () => ({ prisma: { user: { findUnique, update, create } } }))
 vi.mock('../../../utils/auth-rate-limit', () => ({ enforceAuthRateLimit: vi.fn() }))
-vi.mock('../../../utils/assign-user-region', () => ({ assignRegionFromRequest: vi.fn() }))
 vi.mock('bcrypt', () => ({ default: { hash: vi.fn(async () => 'hashed') } }))
 
 let body: { email: string; password: string }
@@ -17,7 +16,7 @@ vi.stubGlobal('readBody', async () => body)
 vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))
 vi.stubGlobal('setUserSession', setUserSession)
 
-const register = (await import('../register.post')).default as unknown as (event: unknown) => Promise<{ success: boolean }>
+const register = (await import('../register.post')).default as unknown as (event: unknown) => Promise<{ success: boolean; needsArea: boolean }>
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -34,6 +33,17 @@ describe('registering with an email address', () => {
     expect(result.success).toBe(true)
     expect(create).toHaveBeenCalledOnce()
     expect(setUserSession).toHaveBeenCalledOnce()
+  })
+
+  it('gives a new account no area, and says the area still has to be chosen', async () => {
+    findUnique.mockResolvedValue(null)
+    create.mockResolvedValue({ id: 'u1', email: 'someone@example.com', role: 'USER', regionId: null })
+
+    const result = await register({})
+
+    expect(result.needsArea).toBe(true)
+    expect(create.mock.lastCall![0].data).not.toHaveProperty('regionId')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('refuses an address that already has an account with a password', async () => {
