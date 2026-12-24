@@ -338,7 +338,7 @@ const handlePasswordLogin = async () => {
   loading.value = true
 
   try {
-    await $fetch('/api/auth/login', {
+    const { needsArea } = await $fetch('/api/auth/login', {
       method: 'POST',
       body: {
         email: email.value,
@@ -346,9 +346,9 @@ const handlePasswordLogin = async () => {
       },
     })
 
-    // Refresh session and redirect
+    // Refresh session and redirect, by way of "Choose your area" if the account has none
     await refreshSession()
-    router.push(redirectTo.value)
+    router.push(afterSignInPath(redirectTo.value, needsArea))
   } catch (err: any) {
     error.value = err.data?.message || 'Failed to sign in. Please try again.'
   } finally {

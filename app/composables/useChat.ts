@@ -82,7 +82,7 @@ export function useChat(options: {
     loading.value = true
 
     try {
-      const { regionName } = useCurrentRegion()
+      const { regionName, regionSlug } = useCurrentRegion()
       // Get user's timezone from browser
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -92,6 +92,7 @@ export function useChat(options: {
           messages: messages.value.map(m => ({ role: m.role, content: m.content })),
           sessionId: sessionId.value,
           regionName: regionName.value,
+          regionSlug: regionSlug.value ?? undefined,
           timezone,
         },
         timeout: 30000, // 30 second timeout

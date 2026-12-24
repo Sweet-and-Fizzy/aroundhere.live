@@ -3,7 +3,8 @@ import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
 import { fromZonedTime } from 'date-fns-tz'
 import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../services/recommendations'
-import { parseEventListQuery, eventFilterConditions } from '../../utils/event-query'
+import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } from '../../utils/event-query'
+import { accountArea, usableAreaIds } from '../../utils/account-area'
 import { regionAccess } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
@@ -58,13 +59,21 @@ export default defineEventHandler(async (event) => {
     // Calculate end date for recommendations (default 30 days if not specified)
     const recommendEndDate = endDate || new Date(startDate.getTime() + 30 * 24 * 60 * 60 * 1000)
 
-    // Find candidate events (respects date range and region)
+    // Picks come from the area on the page (only a public, active one counts)
+    // and, where there is none, from the account's own area. With neither
+    // there are no picks.
+    let areaIds = await usableAreaIds(prisma, { slugs: filters.regions, id: regionId })
+    if (areaIds.length === 0 && userProfile.regionId) {
+      areaIds = [userProfile.regionId]
+    }
+
+    // Find candidate events (respects date range and area)
     const candidateEvents = await findCandidateEvents(
       startDate,
       recommendEndDate,
       [], // no excluded events
       100, // limit (not really used)
-      userProfile.regionId
+      areaIds
     )
 
     console.log('[Events API] Found', candidateEvents.length, 'candidate events for recommendations')
@@ -127,6 +136,12 @@ export default defineEventHandler(async (event) => {
       select: { id: true },
     })
     filters.regionIds = regionRecords.map(r => r.id)
+  }
+
+  // The favorite artist and genre switches fall back to the account's area
+  if (favoritesNeedAccountArea(filters)) {
+    filters.accountAreaId = userId ? (await accountArea(prisma, userId))?.id ?? null : null
+    setHeader(event, 'Cache-Control', 'private, no-store')
   }
 
   const conditions = eventFilterConditions(filters)

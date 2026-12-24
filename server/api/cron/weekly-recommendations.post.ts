@@ -7,12 +7,17 @@
  * Query params:
  *   dryRun: 'true' to preview without sending emails
  *   limit: max users to process (default: 100)
- *   userId: process a specific user (bypasses lastRecommendationSent check)
+ *   userId: test send to one account (skips the cooldown, the confirmed-address
+ *     rule and the ask-once rule; still needs the account active and subscribed)
  *
  * Sends personalized recommendations in three sections:
  *   1. Favorite artists this week (deterministic)
  *   2. Weekend picks (Fri-Sun, AI-curated)
  *   3. Coming up (Mon+2wks, AI-curated)
+ *
+ * Every section but the person's own saved events comes from the account's
+ * area. An account with no area is sent none of them: it gets one small email
+ * asking it to choose an area, and is then left out until it has one.
  *
  * Recommended crontab:
  *   Wednesday 8am: 0 8 * * 3 curl -sX POST "http://localhost:3000/api/cron/weekly-recommendations?token=$CRON_SECRET"
@@ -24,9 +29,9 @@
  *   Find user IDs via the database or check server logs for previous sends.
  */
 
-import { eventTimeLabel } from '../../utils/event-times'
+import { weeklyListingDays } from '../../../shared/utils/weeklyListing'
 import { verifyCronAuth } from '../../utils/cron-auth'
-import { sendRecommendationEmail } from '../../utils/email'
+import { sendAreaPromptEmail, sendRecommendationEmail } from '../../utils/email'
 import { describeRun, pauseBetweenSends, weeklyRecipientWhere } from '../../utils/email-weekly-blocks'
 import { prisma } from '../../utils/prisma'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
@@ -38,7 +43,8 @@ import {
   findFavoriteArtistEvents,
 } from '../../services/recommendations'
 import { curateMultipleSections, type CuratedEvent } from '../../services/recommendations/ai-curator'
-import { findBusiestRegion, listableEventWhere, resolveListingRegion } from '../../services/recommendations/listing-region'
+import { listableEventWhere } from '../../services/recommendations/listing-region'
+import { AREA_SELECT, usableArea } from '../../utils/account-area'
 
 interface WeekendListingEvent {
   time: string
@@ -115,25 +121,28 @@ export default defineEventHandler(async (event) => {
     console.log(`  Coming up: ${comingUpStart.toDateString()} - ${comingUpEnd.toDateString()}`)
 
     // Get users who want recommendations
+    // A run for one named account is a test send: it skips the weekly
+    // cooldown, the confirmed-address rule and the ask-once rule, but never
+    // writes to an account that unsubscribed or was closed
     const userWhere = targetUserId
-      ? { enableRecommendations: true, id: targetUserId }
+      ? { enableRecommendations: true, isActive: true, id: targetUserId }
       : weeklyRecipientWhere(now)
+
+    const userSelect = {
+      id: true,
+      email: true,
+      interestDescription: true,
+      enableRecommendations: true,
+      isActive: true,
+      lastRecommendationSent: true,
+      areaPromptSentAt: true,
+      regionId: true,
+      region: { select: AREA_SELECT },
+    } as const
 
     const users = await prisma.user.findMany({
       where: userWhere,
-      select: {
-        id: true,
-        email: true,
-        interestDescription: true,
-        lastRecommendationSent: true,
-        region: {
-          select: {
-            id: true,
-            name: true,
-            timezone: true,
-          },
-        },
-      },
+      select: userSelect,
       take: limit,
     })
 
@@ -142,14 +151,71 @@ export default defineEventHandler(async (event) => {
     weekListingEnd.setDate(weekListingEnd.getDate() + 7)
     weekListingEnd.setHours(23, 59, 59, 999)
 
-    const fallbackRegion = await findBusiestRegion(prisma, now, weekListingEnd)
-
     console.log(`[Weekly Recommendations] Processing ${users.length} users`)
 
-    for (const user of users) {
+    for (const listed of users) {
       results.usersProcessed++
 
       try {
+        // The run takes minutes, so the account is read again just before
+        // deciding what, if anything, to send it
+        const user = await prisma.user.findUnique({ where: { id: listed.id }, select: userSelect })
+        if (!user || !user.enableRecommendations || !user.isActive) {
+          results.usersSkipped++
+          continue
+        }
+
+        // The account's own area, or none. Nothing below guesses one.
+        const area = usableArea(user.region)
+
+        // No area: no listings or picks from anywhere. The account is asked
+        // once to choose one, and not again until it has.
+        if (!area) {
+          if (user.areaPromptSentAt && !targetUserId) {
+            console.log(`[Weekly Recommendations] User ${user.email}: skipped, no area and already asked to choose one`)
+            results.usersSkipped++
+            continue
+          }
+          if (dryRun) {
+            console.log(`[Dry Run] Would ask ${user.email} to choose an area`)
+            results.emailsSent++
+            continue
+          }
+          const { events: upcomingAttendanceEvents } = await upcomingAttendance(user.id, todayStart)
+          // Mark the account as asked before sending, and send only if this
+          // run was the one to mark it, so overlapping runs cannot both send.
+          // An area saved since the account was read leaves nothing to mark.
+          const claimedAt = new Date()
+          const claim = await prisma.user.updateMany({
+            where: { id: user.id, regionId: user.regionId, ...(targetUserId ? {} : { areaPromptSentAt: null }) },
+            data: { areaPromptSentAt: claimedAt },
+          })
+          if (claim.count === 0) {
+            results.usersSkipped++
+            continue
+          }
+          let sent = false
+          try {
+            sent = (await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })).success
+          } finally {
+            // Not sent after all: put things back so the next run tries again
+            if (!sent) {
+              await prisma.user.updateMany({
+                where: { id: user.id, areaPromptSentAt: claimedAt },
+                data: { areaPromptSentAt: user.areaPromptSentAt },
+              })
+            }
+          }
+          await pauseBetweenSends()
+          if (sent) {
+            results.emailsSent++
+          } else {
+            results.emailsFailed++
+            results.errors.push(`Failed to send to ${user.email}`)
+          }
+          continue
+        }
+
         // Get user's full profile for scoring
         const userProfile = await getUserProfile(user.id)
         if (!userProfile) {
@@ -158,14 +224,9 @@ export default defineEventHandler(async (event) => {
           continue
         }
 
-        // Section 1: Favorite artist events (deterministic)
-        // Note: No region filter - show favorite artists regardless of where they're playing
+        // Section 1: Favorite artist events (deterministic), in the account's area
         // Use 'now' to exclude events that have already started
-        const favoriteArtistEvents = await findFavoriteArtistEvents(
-          user.id,
-          now,
-          favoriteArtistsEnd
-        )
+        const favoriteArtistEvents = await findFavoriteArtistEvents(user.id, now, favoriteArtistsEnd, area.id)
 
         // Track event IDs for deduplication across sections
         // Include attended events (interested/going) so we don't recommend what they already know about
@@ -189,7 +250,7 @@ export default defineEventHandler(async (event) => {
             weekendEnd,
             Array.from(usedEventIds),
             50,
-            userProfile.regionId
+            [area.id]
           )
 
           const scoredWeekend = await scoreEventsForUser(weekendCandidates, userProfile)
@@ -206,7 +267,7 @@ export default defineEventHandler(async (event) => {
             comingUpEnd,
             comingUpExclude,
             50,
-            userProfile.regionId
+            [area.id]
           )
 
           const scoredComingUp = await scoreEventsForUser(comingUpCandidates, userProfile)
@@ -233,143 +294,45 @@ export default defineEventHandler(async (event) => {
           }
         }
 
-        // Fetch user's attendance records for upcoming events
-        const userAttendance = await prisma.userEventAttendance.findMany({
+        // The person's own saved events, and a lookup of their status by event
+        const { events: upcomingAttendanceEvents, statusByEvent: attendanceMap } = await upcomingAttendance(user.id, todayStart)
+
+        // Section 4: Full week listings for the account's area
+        // Shows all events from today through next 7 days
+        // Fetch all events for the user's region for the next week
+        // Use 'now' to exclude events that have already started
+        const allWeekendEvents = await prisma.event.findMany({
           where: {
-            userId: user.id,
-            event: {
-              startsAt: { gte: todayStart },
-              isCancelled: false,
-              ...PUBLIC_ONLY.event,
+            ...listableEventWhere,
+            regionId: area.id,
+            startsAt: {
+              gte: now,
+              lte: weekListingEnd,
             },
           },
           select: {
-            eventId: true,
-            status: true,
-            event: {
+            id: true,
+            title: true,
+            slug: true,
+            startsAt: true,
+            startTimeUnknown: true,
+            locationName: true,
+            venue: {
               select: {
-                id: true,
-                title: true,
-                slug: true,
-                startsAt: true,
-                startTimeUnknown: true,
-                imageUrl: true,
-                locationName: true,
-                locationCity: true,
-                venue: {
-                  select: {
-                    name: true,
-                    city: true,
-                    region: { select: { timezone: true } },
-                  },
-                },
+                name: true,
               },
             },
           },
           orderBy: {
-            event: { startsAt: 'asc' },
+            startsAt: 'asc',
           },
         })
 
-        // Create attendance lookup map
-        const attendanceMap = new Map<string, 'INTERESTED' | 'GOING'>()
-        for (const a of userAttendance) {
-          attendanceMap.set(a.eventId, a.status)
-        }
-
-        // Section: Your Upcoming Events (events user is interested in or going to)
-        const upcomingAttendanceEvents: UpcomingAttendanceEvent[] = userAttendance.map(a => ({
-          id: a.event.id,
-          title: a.event.title,
-          slug: a.event.slug,
-          startsAt: a.event.startsAt,
-          startTimeUnknown: a.event.startTimeUnknown,
-          imageUrl: a.event.imageUrl,
-          locationName: a.event.locationName,
-          locationCity: a.event.locationCity,
-          venue: a.event.venue,
-          status: a.status,
+        // Grouped by day in the area's timezone, with each event's attendance
+        const fullWeekendListings: WeekendDayListings[] = weeklyListingDays(allWeekendEvents, area.timezone).map(day => ({
+          ...day,
+          events: day.events.map(e => ({ ...e, attendanceStatus: attendanceMap.get(e.id) })),
         }))
-
-        // Section 4: Full week listings for the user's region, or our best guess at one
-        // Shows all events from today through next 7 days
-        const listingRegion = await resolveListingRegion(prisma, user, fallbackRegion, { from: now, to: weekListingEnd })
-        let fullWeekendListings: WeekendDayListings[] = []
-        if (listingRegion) {
-          // Fetch all events for the user's region for the next week
-          // Use 'now' to exclude events that have already started
-          const allWeekendEvents = await prisma.event.findMany({
-            where: {
-              ...listableEventWhere,
-              regionId: listingRegion.id,
-              startsAt: {
-                gte: now,
-                lte: weekListingEnd,
-              },
-            },
-            select: {
-              id: true,
-              title: true,
-              slug: true,
-              startsAt: true,
-              startTimeUnknown: true,
-              locationName: true,
-              venue: {
-                select: {
-                  name: true,
-                },
-              },
-            },
-            orderBy: {
-              startsAt: 'asc',
-            },
-          })
-
-          // Group events by day using the region's timezone
-          // Events are stored in UTC but should be displayed in local event time
-          const timezone = listingRegion.timezone
-          const eventsByDay = new Map<string, { sortKey: number; events: typeof allWeekendEvents }>()
-          for (const event of allWeekendEvents) {
-            // Format date in region timezone to get the correct local date
-            const dateKey = event.startsAt.toLocaleDateString('en-US', {
-              timeZone: timezone,
-              year: 'numeric',
-              month: '2-digit',
-              day: '2-digit',
-            })
-            if (!eventsByDay.has(dateKey)) {
-              // Use first event's timestamp as sort key for the day
-              eventsByDay.set(dateKey, { sortKey: event.startsAt.getTime(), events: [] })
-            }
-            eventsByDay.get(dateKey)!.events.push(event)
-          }
-
-          // Convert to listing format with attendance status, sorted by date
-          fullWeekendListings = Array.from(eventsByDay.entries())
-            .sort(([, a], [, b]) => a.sortKey - b.sortKey)
-            .filter(([, { events }]) => events.length > 0)
-            .map(([_dateKey, { events }]) => {
-              // Use the first event's date for the label (they're all on the same day)
-              const firstEvent = events[0]!
-              const dayLabel = firstEvent.startsAt.toLocaleDateString('en-US', {
-                timeZone: timezone,
-                weekday: 'long',
-                month: 'short',
-                day: 'numeric',
-              })
-              return {
-                date: firstEvent.startsAt,
-                dayLabel,
-                events: events.map(e => ({
-                  time: eventTimeLabel(e, timezone),
-                  venue: e.venue?.name || e.locationName || 'TBA',
-                  title: e.title,
-                  slug: e.slug,
-                  attendanceStatus: attendanceMap.get(e.id),
-                })),
-              }
-            })
-        }
 
         // Check if we have any content to send
         // Attendance alone is not enough - we need recommendations OR listings
@@ -378,7 +341,7 @@ export default defineEventHandler(async (event) => {
         const totalListings = fullWeekendListings.reduce((sum, day) => sum + day.events.length, 0)
         const totalAttendance = upcomingAttendanceEvents.length
         const hasTasteProfile = !!userProfile.tasteProfileEmbedding
-        const runSummary = describeRun({ hasTaste: hasTasteProfile, ranked: rankedCount, region: listingRegion, listings: totalListings })
+        const runSummary = describeRun({ hasTaste: hasTasteProfile, ranked: rankedCount, region: area, listings: totalListings })
         if (totalRecs === 0 && totalListings === 0) {
           console.log(`[Weekly Recommendations] User ${user.email}: skipped, ${runSummary} (${totalAttendance} attendance events)`)
           results.usersSkipped++
@@ -402,8 +365,7 @@ export default defineEventHandler(async (event) => {
             upcomingAttendanceEvents,
             fullWeekendListings,
             isFirstEmail: !user.lastRecommendationSent,
-            listingRegionName: listingRegion?.name,
-            inferredRegionName: listingRegion && listingRegion.source !== 'user' ? listingRegion.name : undefined,
+            areaName: area.name,
             hasTasteProfile,
           })
           await pauseBetweenSends()
@@ -457,10 +419,12 @@ export default defineEventHandler(async (event) => {
               results.recommendationsLogged += logsToCreate.length
             }
 
-            // Update last recommendation sent timestamp
+            // Update last recommendation sent timestamp. A real weekly email
+            // also ends any earlier request to choose an area, so an account
+            // that loses its area again is asked once more.
             await prisma.user.update({
               where: { id: user.id },
-              data: { lastRecommendationSent: new Date() },
+              data: { lastRecommendationSent: new Date(), areaPromptSentAt: null },
             })
           } else {
             results.emailsFailed++
@@ -469,7 +433,7 @@ export default defineEventHandler(async (event) => {
         }
       } catch (error) {
         results.emailsFailed++
-        const errorMsg = `Error processing user ${user.email}: ${error instanceof Error ? error.message : 'Unknown error'}`
+        const errorMsg = `Error processing user ${listed.email}: ${error instanceof Error ? error.message : 'Unknown error'}`
         results.errors.push(errorMsg)
         console.error(`[Weekly Recommendations] ${errorMsg}`)
       }
@@ -496,6 +460,68 @@ export default defineEventHandler(async (event) => {
     }
   }
 })
+
+/**
+ * The events a person marked interested or going, from today on, wherever
+ * they are: these are the person's own choices, not an area's listings.
+ */
+async function upcomingAttendance(userId: string, from: Date): Promise<{
+  events: UpcomingAttendanceEvent[]
+  statusByEvent: Map<string, 'INTERESTED' | 'GOING'>
+}> {
+  const records = await prisma.userEventAttendance.findMany({
+    where: {
+      userId,
+      event: {
+        startsAt: { gte: from },
+        isCancelled: false,
+        ...PUBLIC_ONLY.event,
+      },
+    },
+    select: {
+      eventId: true,
+      status: true,
+      event: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          startsAt: true,
+          startTimeUnknown: true,
+          imageUrl: true,
+          locationName: true,
+          locationCity: true,
+          venue: {
+            select: {
+              name: true,
+              city: true,
+              region: { select: { timezone: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      event: { startsAt: 'asc' },
+    },
+  })
+
+  return {
+    statusByEvent: new Map(records.map(a => [a.eventId, a.status])),
+    events: records.map(a => ({
+      id: a.event.id,
+      title: a.event.title,
+      slug: a.event.slug,
+      startsAt: a.event.startsAt,
+      startTimeUnknown: a.event.startTimeUnknown,
+      imageUrl: a.event.imageUrl,
+      locationName: a.event.locationName,
+      locationCity: a.event.locationCity,
+      venue: a.event.venue,
+      status: a.status,
+    })),
+  }
+}
 
 /**
  * Get the next weekend (Fri, Sat, Sun) from a given date

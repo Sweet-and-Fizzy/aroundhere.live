@@ -4,9 +4,7 @@ import {
   firstEmailIntro,
   interestsNoteText,
   pauseBetweenSends,
-  regionNoteText,
   renderFirstEmailIntro,
-  renderRegionNote,
   weeklyEmailBlocks,
   weeklyRecipientWhere,
   pickDetailLine,
@@ -26,26 +24,36 @@ describe('first email intro', () => {
   it('renders as HTML', () => {
     expect(renderFirstEmailIntro('Western MA')).toContain('Welcome to your AroundHere weekly roundup.')
   })
-})
 
-describe('region note', () => {
-  it('renders in HTML', () => {
-    expect(renderRegionNote('Western MA', base)).toContain('Showing events around Western MA.')
-  })
-
-  it('renders in plain text', () => {
-    expect(regionNoteText('Western MA', base)).toBe('Showing events around Western MA. Change your region: https://x.test/settings')
+  it('writes the area name safely into the HTML, and leaves the plain text as it is', () => {
+    expect(renderFirstEmailIntro('Rock & <Roll>')).toContain('listings for Rock &amp; &lt;Roll&gt;, plus picks')
+    expect(firstEmailIntro('Rock & <Roll>')).toContain('listings for Rock & <Roll>, plus picks')
   })
 })
 
 describe('weeklyRecipientWhere', () => {
-  it('limits recipients to confirmed or previously emailed addresses, outside the cooldown', () => {
+  const usable = { isActive: true, isPublic: true, slug: { not: 'other' } }
+
+  it('takes confirmed or previously emailed addresses that are due the weekly email or the request to choose an area', () => {
     expect(weeklyRecipientWhere(new Date('2026-11-11T13:00:00Z'))).toEqual({
       enableRecommendations: true,
       isActive: true,
       AND: [
-        { OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-05T13:00:00Z') } }] },
         { OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }] },
+        {
+          OR: [
+            // An area, and outside the cooldown: the weekly email
+            {
+              region: usable,
+              OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-05T13:00:00Z') } }],
+            },
+            // No usable area, and not yet asked: the request to choose one
+            {
+              areaPromptSentAt: null,
+              OR: [{ regionId: null }, { region: { isNot: usable } }],
+            },
+          ],
+        },
       ],
     })
   })
@@ -72,42 +80,37 @@ describe('describeRun', () => {
       .toBe('taste=yes ranked=0 region=none listings=0')
   })
 
-  it('names the region and its source', () => {
-    const region = { id: 'r', name: 'Western MA', timezone: 'America/New_York', source: 'fallback' as const }
+  it("names the account's area", () => {
+    const region = { id: 'r', name: 'Western MA', timezone: 'America/New_York' }
     expect(describeRun({ hasTaste: false, ranked: 0, region, listings: 96 }))
-      .toBe('taste=no ranked=0 region=Western MA/fallback listings=96')
+      .toBe('taste=no ranked=0 region=Western MA listings=96')
   })
 })
 
 describe('weeklyEmailBlocks', () => {
   it('invites users without a taste profile', () => {
-    expect(weeklyEmailBlocks({ hasTasteProfile: false }, true, base).interestsNote).toContain("Tell us what you're into")
+    expect(weeklyEmailBlocks({ areaName: 'Western MA', hasTasteProfile: false }, true, base).interestsNote).toContain("Tell us what you're into")
   })
 
   it('offers an update to users with a taste profile', () => {
-    expect(weeklyEmailBlocks({ hasTasteProfile: true }, true, base).interestsNote).toContain('Update your interests')
+    expect(weeklyEmailBlocks({ areaName: 'Western MA', hasTasteProfile: true }, true, base).interestsNote).toContain('Update your interests')
   })
 
   it('links the plain text interests note', () => {
     expect(interestsNoteText(false, base)).toContain('https://x.test/interests')
   })
 
-  it('gives a returning user no intro, even with an inferred region', () => {
-    const blocks = weeklyEmailBlocks({ isFirstEmail: false, inferredRegionName: 'Western MA', hasTasteProfile: true }, true, base)
-    expect(blocks.intro).toBe('')
-    expect(blocks.regionNote).toContain('Western MA')
+  it('gives a returning user no intro', () => {
+    expect(weeklyEmailBlocks({ isFirstEmail: false, areaName: 'Western MA', hasTasteProfile: true }, true, base).intro).toBe('')
   })
 
-  it('shows no region note without listings', () => {
-    expect(weeklyEmailBlocks({ inferredRegionName: 'Western MA', hasTasteProfile: true }, false, base).regionNote).toBe('')
+  it('names the area in the first email', () => {
+    const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, true, base)
+    expect(intro).toContain('live music listings for Western MA')
   })
 
-  it('shows no region note for a chosen region', () => {
-    expect(weeklyEmailBlocks({ isFirstEmail: true, hasTasteProfile: true }, true, base).regionNote).toBe('')
-  })
-
-  it('leaves the region out of the intro when there are no listings', () => {
-    const { intro } = weeklyEmailBlocks({ isFirstEmail: true, listingRegionName: 'Western MA', hasTasteProfile: true }, false, base)
+  it('leaves the area out of the intro when there are no listings', () => {
+    const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, false, base)
     expect(intro).toContain('live music picks based on what you like')
   })
 })

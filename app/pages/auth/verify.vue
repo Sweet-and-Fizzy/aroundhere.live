@@ -125,7 +125,7 @@ onMounted(async () => {
   }
 
   try {
-    await $fetch('/api/auth/verify', {
+    const { needsArea } = await $fetch('/api/auth/verify', {
       method: 'GET',
       query: { token },
     })
@@ -135,8 +135,9 @@ onMounted(async () => {
 
     success.value = true
 
-    // Redirect after 2 seconds (to specified redirect URL or homepage)
-    const redirectTo = route.query.redirect as string || '/'
+    // Redirect after 2 seconds (to specified redirect URL or homepage), by way
+    // of "Choose your area" if the account has none
+    const redirectTo = afterSignInPath(route.query.redirect, needsArea)
     setTimeout(() => {
       router.push(redirectTo)
     }, 2000)

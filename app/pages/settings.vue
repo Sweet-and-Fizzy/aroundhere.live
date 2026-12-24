@@ -6,6 +6,8 @@ definePageMeta({
 })
 
 const toast = useToast()
+const { clear: clearSession } = useUserSession()
+const { followAccountArea } = useArea()
 
 // Settings state
 const settings = ref({
@@ -19,6 +21,13 @@ const settings = ref({
 })
 
 const availableRegions = ref<Array<{ id: string; name: string; slug: string }>>([])
+// The area as the account last had it, to tell when a save changed it
+const savedRegionId = ref<string | undefined>()
+// The weekly email setting as the account last had it: it is only sent when
+// changed here, so a page left open cannot undo an unsubscribe made since
+const savedRecommendations = ref(false)
+// A change made while a save is on its way is saved after it
+let saveAgain = false
 const loading = ref(true)
 const saving = ref(false)
 const lastSaved = ref<Date | null>(null)
@@ -54,6 +63,8 @@ onMounted(async () => {
       enableRecommendations: data.enableRecommendations,
     }
     availableRegions.value = data.availableRegions
+    savedRegionId.value = data.regionId ?? undefined
+    savedRecommendations.value = data.enableRecommendations
   } catch (e) {
     console.error('Error loading settings:', e)
     toast.add({
@@ -66,19 +77,32 @@ onMounted(async () => {
 })
 
 async function saveSettings(showToast = true) {
+  if (saving.value) {
+    saveAgain = true
+    return
+  }
   saving.value = true
+  const regionId = settings.value.regionId
+  const enableRecommendations = settings.value.enableRecommendations
   try {
     await $fetch('/api/user/preferences', {
       method: 'PUT',
       body: {
         displayName: settings.value.displayName,
-        regionId: settings.value.regionId,
+        regionId,
         notifyFavoriteArtists: settings.value.notifyFavoriteArtists,
-        enableRecommendations: settings.value.enableRecommendations,
+        ...(enableRecommendations !== savedRecommendations.value ? { enableRecommendations } : {}),
       },
     })
+    savedRecommendations.value = enableRecommendations
     lastSaved.value = new Date()
     hasUnsavedChanges.value = false
+    // A new area on the account is also the one this device opens on
+    if (regionId !== savedRegionId.value) {
+      savedRegionId.value = regionId
+      const area = availableRegions.value.find(r => r.id === regionId)
+      if (area) followAccountArea(area.slug)
+    }
     if (showToast) {
       toast.add({
         title: 'Settings saved',
@@ -92,6 +116,10 @@ async function saveSettings(showToast = true) {
     })
   } finally {
     saving.value = false
+    if (saveAgain) {
+      saveAgain = false
+      await saveSettings(false)
+    }
   }
 }
 
@@ -162,6 +190,8 @@ async function requestEmailChange() {
 
 async function signOut() {
   await $fetch('/api/auth/logout', { method: 'POST' })
+  // Clear the session in the browser too, so the header stops showing the account
+  await clearSession()
   navigateTo('/')
 }
 
@@ -269,16 +299,19 @@ useSeoMeta({
             </div>
           </div>
 
-          <!-- Region -->
+          <!-- Area -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Primary region</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Your area</label>
             <USelect
               v-model="settings.regionId"
               :items="[...availableRegions].sort((a, b) => a.slug === 'other' ? 1 : b.slug === 'other' ? -1 : a.name.localeCompare(b.name)).map(r => ({ label: r.name.charAt(0).toUpperCase() + r.name.slice(1), value: r.id }))"
-              placeholder="Select your region"
+              placeholder="Choose your area"
               size="sm"
-              @update:model-value="saveOnBlur"
+              @update:model-value="saveSettings(false)"
             />
+            <p class="text-xs text-gray-500 mt-1">
+              The area you see first, and the one your Wednesday email covers if you get it. You can still look at events in any area.
+            </p>
           </div>
         </div>
       </UCard>

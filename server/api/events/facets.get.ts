@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
-import { parseEventListQuery, eventFilterConditions, type EventFacet } from '../../utils/event-query'
+import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea, type EventFacet } from '../../utils/event-query'
+import { accountArea } from '../../utils/account-area'
 import { regionAccess } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
@@ -24,6 +25,14 @@ export default defineEventHandler(async (event) => {
       select: { id: true },
     })
     filters.regionIds = regionRecords.map(r => r.id)
+  }
+
+  // The favorite artist and genre switches fall back to the account's area,
+  // as they do in the events list
+  if (favoritesNeedAccountArea(filters)) {
+    const userId = (await getUserSession(event))?.user?.id as string | undefined
+    filters.accountAreaId = userId ? (await accountArea(prisma, userId))?.id ?? null : null
+    setHeader(event, 'Cache-Control', 'private, no-store')
   }
 
   const q = (query.q as string)?.trim()

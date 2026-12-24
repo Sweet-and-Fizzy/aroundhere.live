@@ -1,6 +1,7 @@
 /**
  * GET /api/events/:id/related
- * Returns semantically similar upcoming events using vector similarity
+ * Returns semantically similar upcoming events using vector similarity,
+ * from the event's own area only
  */
 
 import prisma from '../../../utils/prisma'
@@ -34,8 +35,9 @@ export default defineEventHandler(async (event) => {
     id: string
     embedding: string | null
     venueId: string | null
+    regionId: string
   }>>`
-    SELECT id, embedding::text, "venueId"
+    SELECT id, embedding::text, "venueId", "regionId"
     FROM events
     WHERE id = ${id}
   `
@@ -47,13 +49,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { embedding, venueId } = sourceEvent[0]!
+  const { embedding, venueId, regionId } = sourceEvent[0]!
 
   if (!embedding) {
     // No embedding - fall back to same venue events
     const fallbackEvents = await prisma.event.findMany({
       where: {
         id: { not: id },
+        regionId,
         venueId: venueId || undefined,
         startsAt: { gte: new Date() },
         isCancelled: false,
@@ -130,11 +133,13 @@ export default defineEventHandler(async (event) => {
       AND e."isMusic" = true
       AND e."reviewStatus" = 'APPROVED'
       AND e.embedding IS NOT NULL
+      AND e."regionId" = $3
       AND e."regionId" IN (SELECT id FROM regions WHERE "isPublic")
     ORDER BY e.embedding <=> source.embedding
     LIMIT $2`,
     id,
-    limit + 1
+    limit + 1,
+    regionId
   )
 
   const hasMore = relatedEvents.length > limit

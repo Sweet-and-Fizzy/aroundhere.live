@@ -1,7 +1,8 @@
 import { sendRedirect, getQuery, getCookie, setCookie, deleteCookie } from 'h3'
 import { prisma } from '../../utils/prisma'
-import { assignRegionFromRequest } from '../../utils/assign-user-region'
-import { safeRedirectPath } from '../../utils/safe-redirect'
+import { needsAreaStep } from '../../utils/account-area'
+import { afterSignInPath } from '../../../shared/utils/chooseArea'
+import { safeRedirectPath } from '../../../shared/utils/safeRedirect'
 
 // The page to return to after signing in. It is kept in a cookie for the trip
 // to Google and back: the OAuth state parameter cannot carry it, because
@@ -79,7 +80,7 @@ const googleHandler = defineOAuthGoogleEventHandler({
         return sendRedirect(event, '/login?error=account_disabled')
       }
 
-      await assignRegionFromRequest(prisma, event, user)
+      const needsArea = await needsAreaStep(prisma, user)
 
       // Set user session
       await setUserSession(event, {
@@ -90,7 +91,7 @@ const googleHandler = defineOAuthGoogleEventHandler({
         },
       })
 
-      return sendRedirect(event, redirectTo)
+      return sendRedirect(event, afterSignInPath(redirectTo, needsArea))
     } catch (error) {
       console.error('Google OAuth error:', error)
       return sendRedirect(event, '/login?error=auth_failed')

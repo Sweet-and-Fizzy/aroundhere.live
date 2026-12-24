@@ -249,7 +249,7 @@ const handleRegister = async () => {
   loading.value = true
 
   try {
-    await $fetch('/api/auth/register', {
+    const { needsArea } = await $fetch('/api/auth/register', {
       method: 'POST',
       body: {
         email: email.value,
@@ -257,9 +257,9 @@ const handleRegister = async () => {
       },
     })
 
-    // Refresh session and redirect
+    // Refresh session and redirect, by way of "Choose your area"
     await refreshSession()
-    router.push(redirectTo.value)
+    router.push(afterSignInPath(redirectTo.value, needsArea))
   } catch (err: any) {
     error.value = err.data?.message || 'Failed to create account. Please try again.'
   } finally {

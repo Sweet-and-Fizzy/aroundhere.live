@@ -3,6 +3,7 @@
  *
  * Get personalized event recommendations for the authenticated user.
  * Uses the same scoring logic as the chat and weekly email recommendations.
+ * Picks come from the account's area; an account with none gets no picks.
  *
  * Query params:
  *   limit: Maximum number of recommendations (default 10, max 15)
@@ -61,13 +62,22 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  if (!userProfile.regionId) {
+    return {
+      recommendations: [],
+      hasTasteProfile,
+      hasFavorites,
+      message: 'Choose your area to see picks.',
+    }
+  }
+
   // Find candidate events with embeddings
   const candidates = await findCandidateEvents(
     startDate,
     endDate,
     [], // no exclusions
     limit * 3, // fetch more candidates than needed for scoring
-    userProfile.regionId
+    [userProfile.regionId]
   )
 
   if (candidates.length === 0) {

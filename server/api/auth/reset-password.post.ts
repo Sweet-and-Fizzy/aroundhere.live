@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt'
 import { prisma } from '../../utils/prisma'
+import { needsAreaStep } from '../../utils/account-area'
 
 const BCRYPT_ROUNDS = 12
 const MIN_PASSWORD_LENGTH = 8
@@ -69,6 +70,8 @@ export default defineEventHandler(async (event) => {
       where: { id: resetToken.id },
     })
 
+    const needsArea = await needsAreaStep(prisma, user)
+
     // Auto-login: set user session
     await setUserSession(event, {
       user: {
@@ -81,6 +84,7 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       message: 'Password has been reset successfully',
+      needsArea,
       user: {
         id: user.id,
         email: user.email,

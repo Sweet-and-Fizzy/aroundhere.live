@@ -1,6 +1,8 @@
 import prisma from '../../utils/prisma'
 import { buildUserTasteProfile } from '../../services/artist-profile'
 import { regionAccess } from '../../utils/region-visibility'
+import { HOLDING_REGION_SLUG } from '../../utils/geo'
+import { usableArea } from '../../utils/account-area'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -34,7 +36,8 @@ export default defineEventHandler(async (event) => {
 
   const updateData: {
     displayName?: string | null
-    regionId?: string | null
+    regionId?: string
+    areaPromptSentAt?: null
     emailNotifications?: boolean
     notificationFrequency?: string
     notifyFavoriteArtists?: boolean
@@ -47,22 +50,42 @@ export default defineEventHandler(async (event) => {
     updateData.displayName = body.displayName?.trim() || null
   }
 
+  const current = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { regionId: true, region: { select: { slug: true, isActive: true, isPublic: true } } },
+  })
+  // Whether this save leaves the account with an area email can use
+  let hasUsableArea = !!usableArea(current?.region)
+
   if (body.regionId !== undefined) {
-    // Only a region this person can see may be chosen. The one already stored
-    // is left alone, so other settings still save if it has since been hidden.
-    const current = await prisma.user.findUnique({ where: { id: userId }, select: { regionId: true } })
-    if (body.regionId && body.regionId !== current?.regionId) {
+    if (body.regionId !== null && typeof body.regionId !== 'string') {
+      throw createError({ statusCode: 400, message: 'Unknown area' })
+    }
+    // Only a region this person can see may be chosen, and never the holding
+    // region. The one already stored is left alone, so other settings still
+    // save if it has since been hidden.
+    if (!body.regionId) {
+      // An area can be changed but not given up: nothing else works without one
+      if (current?.regionId) {
+        throw createError({ statusCode: 400, message: 'Choose an area' })
+      }
+    } else if (body.regionId !== current?.regionId) {
       const access = await regionAccess(event)
       const region = await prisma.region.findFirst({
-        where: { id: String(body.regionId), isActive: true, ...access.region },
-        select: { id: true },
+        where: { id: body.regionId, isActive: true, slug: { not: HOLDING_REGION_SLUG }, ...access.region },
+        select: { id: true, isPublic: true },
       })
       if (!region) {
-        throw createError({ statusCode: 400, message: 'Unknown region' })
+        throw createError({ statusCode: 400, message: 'Unknown area' })
       }
+      updateData.regionId = region.id
+      hasUsableArea = region.isPublic
     }
-    updateData.regionId = body.regionId || null
   }
+
+  // With an area email can use, any request to choose one is over; if the
+  // area is ever lost, the account is asked once more
+  if (hasUsableArea) updateData.areaPromptSentAt = null
 
   if (body.interestDescription !== undefined) {
     updateData.interestDescription = body.interestDescription?.trim() || null

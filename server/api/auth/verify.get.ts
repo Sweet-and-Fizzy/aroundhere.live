@@ -1,5 +1,5 @@
 import { prisma } from '../../utils/prisma'
-import { assignRegionFromRequest } from '../../utils/assign-user-region'
+import { needsAreaStep } from '../../utils/account-area'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -54,6 +54,14 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    // Only a sign-in link for the account's own address signs anyone in
+    if (loginToken.email.toLowerCase() !== user.email.toLowerCase()) {
+      throw createError({
+        statusCode: 401,
+        message: 'Invalid or expired token',
+      })
+    }
+
     // Check if user is active
     if (!user.isActive) {
       // Delete the used token
@@ -91,7 +99,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    await assignRegionFromRequest(prisma, event, user)
+    const needsArea = await needsAreaStep(prisma, user)
 
     // Create session
     await setUserSession(event, {
@@ -110,6 +118,7 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       message: 'Successfully logged in',
+      needsArea,
       user: {
         id: user.id,
         email: user.email,

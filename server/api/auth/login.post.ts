@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt'
 import { prisma } from '../../utils/prisma'
-import { assignRegionFromRequest } from '../../utils/assign-user-region'
+import { needsAreaStep } from '../../utils/account-area'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ email: string; password: string }>(event)
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    await assignRegionFromRequest(prisma, event, user)
+    const needsArea = await needsAreaStep(prisma, user)
 
     // Set user session
     await setUserSession(event, {
@@ -75,6 +75,7 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
+      needsArea,
       user: {
         id: user.id,
         email: user.email,

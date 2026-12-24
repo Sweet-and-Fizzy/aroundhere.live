@@ -31,8 +31,23 @@ function getBaseUrl() {
   return process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 }
 
-// Factory function to create chat tools with optional user context
-export function createChatTools(userId?: string) {
+/** The area chat keeps to; chatArea in server/utils/account-area.ts decides it. */
+export interface ChatArea {
+  id: string
+  slug: string
+}
+
+const CHOOSE_AREA_ANSWER = {
+  events: [],
+  message: 'Choose your area at /choose-area to see events.',
+  chooseAreaUrl: '/choose-area',
+}
+
+// Factory function to create chat tools with optional user context. Someone
+// signed in with no area is asked to choose one by every tool that finds
+// events; a visitor with no area on the page can still search everywhere.
+export function createChatTools(userId?: string, area: ChatArea | null = null) {
+  const mustChooseArea = !!userId && !area
   return {
   search_events: tool({
     description:
@@ -48,6 +63,8 @@ export function createChatTools(userId?: string) {
       limit: z.number().optional().describe('Maximum number of results to return (default 20, max 20). Always use 20 for broad queries like "what\'s happening" or date-range queries.'),
     }),
     execute: async (input) => {
+      if (mustChooseArea) return CHOOSE_AREA_ANSWER
+
       const params = new URLSearchParams()
 
       if (input.q) params.set('q', input.q)
@@ -62,6 +79,9 @@ export function createChatTools(userId?: string) {
       }
       if (input.state) params.set('state', input.state)
       if (input.city) params.set('city', input.city)
+      // Keep to the person's area unless they named a place themselves
+      const namedPlace = !!input.state || !!input.city || !!input.venueIds?.length
+      if (area && !namedPlace) params.set('regions', area.slug)
       params.set('limit', String(Math.min(input.limit || 20, 20)))
       params.set('musicOnly', 'false')
 
@@ -338,6 +358,7 @@ export function createChatTools(userId?: string) {
           signInUrl: '/login',
         }
       }
+      if (mustChooseArea) return CHOOSE_AREA_ANSWER
 
       const type = input.type || 'all'
       const limit = Math.min(input.limit || 20, 20)
@@ -365,10 +386,12 @@ export function createChatTools(userId?: string) {
         }
       }
 
-      // Build query conditions
+      // Build query conditions. A favourite artist's shows are kept to the
+      // person's area; a favourite venue was chosen by them wherever it is.
       const conditions: Prisma.EventWhereInput[] = []
-      if (artistIds.length > 0) {
+      if (artistIds.length > 0 && area) {
         conditions.push({
+          regionId: area.id,
           eventArtists: {
             some: {
               artistId: { in: artistIds },
@@ -380,6 +403,15 @@ export function createChatTools(userId?: string) {
         conditions.push({
           venueId: { in: venueIds },
         })
+      }
+
+      // Prisma drops an empty OR, which would match every event
+      if (conditions.length === 0) {
+        return {
+          events: [],
+          message: 'Choose your area at /choose-area to see shows by your favorite artists.',
+          chooseAreaUrl: '/choose-area',
+        }
       }
 
       const events = await prisma.event.findMany({
@@ -484,13 +516,21 @@ export function createChatTools(userId?: string) {
         }
       }
 
+      if (!area) {
+        return {
+          events: [],
+          message: 'Choose your area at /choose-area to get recommendations.',
+          chooseAreaUrl: '/choose-area',
+        }
+      }
+
       // Find candidate events with embeddings
       const candidates = await findCandidateEvents(
         startDate,
         endDate,
         [], // no exclusions
         limit * 3, // fetch more candidates than needed for scoring
-        userProfile.regionId
+        [area.id]
       )
 
       if (candidates.length === 0) {

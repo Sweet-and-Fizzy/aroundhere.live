@@ -161,14 +161,3 @@ describe('Rate limiting on auth routes that send mail', () => {
     expect(readFileSync(join(__dirname, path), 'utf-8')).toContain('enforceAuthRateLimit')
   })
 })
-
-describe('Region assignment at login', () => {
-  it.each([
-    '../auth/verify.get.ts',
-    '../auth/login.post.ts',
-    '../auth/register.post.ts',
-    '../../routes/auth/google.get.ts',
-  ])('%s assigns a region', (path) => {
-    expect(readFileSync(join(__dirname, path), 'utf-8')).toContain('assignRegionFromRequest')
-  })
-})
