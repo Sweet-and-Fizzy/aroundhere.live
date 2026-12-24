@@ -58,6 +58,9 @@ export interface ClassificationResult {
   confidence: number // 0-1
   reasoning?: string
   summary?: string // Concise 1-2 sentence summary of the event
+  // How sure the model is that this is a notice from the venue about itself (hours,
+  // a closure) and nothing to attend. 0 when it judged the listing an event or gave no clear answer.
+  noticeConfidence: number
 }
 
 export interface ClassificationInput {

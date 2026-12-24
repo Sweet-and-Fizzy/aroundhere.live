@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { canShowHeldListing } from '~/lib/heldListing'
+
 const route = useRoute()
 const slug = route.params.slug as string
 
@@ -144,6 +146,40 @@ async function toggleCancelled() {
     })
   } finally {
     cancelling.value = false
+  }
+}
+
+// Put a held listing back in the public listings
+// The fetched event is a shallow ref, so the page tracks the approval itself
+const shownAgain = ref(false)
+const isHeld = computed(() => !shownAgain.value && canShowHeldListing(user.value?.role, event.value?.reviewStatus))
+const showingEvent = ref(false)
+
+async function showHeldEvent() {
+  if (!event.value) return
+
+  showingEvent.value = true
+  try {
+    await $fetch(`/api/admin/submissions/${event.value.id}`, {
+      method: 'PATCH',
+      body: { action: 'approve' },
+    })
+
+    shownAgain.value = true
+
+    toast.add({
+      title: 'Success',
+      description: 'This event is now shown publicly',
+      color: 'success',
+    })
+  } catch (error: any) {
+    toast.add({
+      title: 'Error',
+      description: error.data?.message || 'Failed to show event',
+      color: 'error',
+    })
+  } finally {
+    showingEvent.value = false
   }
 }
 
@@ -770,6 +806,23 @@ useHead({
             <p class="text-xs text-yellow-700 mt-1">
               This event is awaiting review and is not yet publicly visible.
             </p>
+          </div>
+
+          <!-- Admin: listing held for review -->
+          <div
+            v-if="isHeld"
+            class="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
+            <p class="text-sm text-yellow-800">
+              This listing is held for review and is not shown publicly.
+            </p>
+            <UButton
+              size="sm"
+              :loading="showingEvent"
+              @click="showHeldEvent"
+            >
+              Show this event
+            </UButton>
           </div>
 
           <!-- ============================================ -->
