@@ -37,6 +37,7 @@ export interface MusicBrainzRelation {
   type: string
   'type-id': string
   direction: 'forward' | 'backward'
+  ended?: boolean // The relationship no longer holds, e.g. a profile that was taken down
   artist?: {
     id: string
     name: string
@@ -53,11 +54,6 @@ export interface MusicBrainzSearchResult {
   offset: number
 }
 
-export interface ArtistMatch {
-  artist: MusicBrainzArtist
-  confidence: number
-}
-
 export interface MusicBrainzArtistData {
   id: string
   name: string
@@ -68,6 +64,7 @@ export interface MusicBrainzArtistData {
   tags: string[] // Sorted by popularity
   description?: string // From Wikipedia/Wikidata if available
   relatedArtistIds: string[] // MusicBrainz IDs of related artists
+  spotifyId: string | null // The Spotify artist the entry links to, when it links to exactly one
   urls: {
     wikipedia?: string
     wikidata?: string

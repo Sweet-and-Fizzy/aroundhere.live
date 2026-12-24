@@ -2,20 +2,21 @@
  * MusicBrainz Service
  *
  * Handles all MusicBrainz API interactions:
- * - Artist search with fuzzy matching
+ * - Artist search (the caller scores the names)
  * - Artist data retrieval (tags, relations, description)
  * - Rate limiting (1 request per second max)
+ * - Waiting and trying again when MusicBrainz is busy
  */
 
 import type {
   MusicBrainzArtist,
   MusicBrainzSearchResult,
   MusicBrainzArtistData,
-  ArtistMatch,
 } from './types'
 
 export * from './types'
 
+const SPOTIFY_ARTIST_LINK = /^https?:\/\/open\.spotify\.com\/artist\/([A-Za-z0-9]+)/
 const MUSICBRAINZ_API_BASE = 'https://musicbrainz.org/ws/2'
 const USER_AGENT = 'AroundHere/1.0 (contact@aroundhere.live)'
 
@@ -23,6 +24,25 @@ const USER_AGENT = 'AroundHere/1.0 (contact@aroundhere.live)'
 // With authentication token, can go slightly faster but we stay conservative
 let lastRequestTime = 0
 const MIN_REQUEST_INTERVAL_MS = 1100 // Slightly over 1 second to be safe
+
+const REQUEST_TIMEOUT_MS = 15_000
+// MusicBrainz answers 503 when it is busy, which is often, and 429 when asked too fast.
+// Each wait is before one more try.
+const BUSY_STATUSES = [429, 500, 502, 503, 504]
+const BLOCKED = 403
+const WAITS_WHEN_BUSY_MS = [2000, 5000, 10000]
+
+/**
+ * MusicBrainz could not be reached, did not answer in time or readably, has
+ * blocked us, or was still busy after every retry. Nothing is known about the artist asked for.
+ */
+export class MusicBrainzUnavailableError extends Error {}
+
+class MusicBrainzHttpError extends Error {
+  constructor(public status: number, body: string) {
+    super(`MusicBrainz API error: ${status} - ${body}`)
+  }
+}
 
 class MusicBrainzService {
   private token: string | null
@@ -42,11 +62,9 @@ class MusicBrainzService {
    * Ensure we don't exceed rate limits
    */
   private async rateLimit(): Promise<void> {
-    const now = Date.now()
-    const timeSinceLastRequest = now - lastRequestTime
-    if (timeSinceLastRequest < MIN_REQUEST_INTERVAL_MS) {
-      await sleep(MIN_REQUEST_INTERVAL_MS - timeSinceLastRequest)
-    }
+    const wait = MIN_REQUEST_INTERVAL_MS - (Date.now() - lastRequestTime)
+    // Never longer than the interval itself, whatever the clock has done since the last request
+    if (wait > 0) await sleep(Math.min(wait, MIN_REQUEST_INTERVAL_MS))
     lastRequestTime = Date.now()
   }
 
@@ -72,20 +90,37 @@ class MusicBrainzService {
       headers.Authorization = `Bearer ${this.token}`
     }
 
-    const response = await fetch(url.toString(), { headers })
+    for (let attempt = 0; ; attempt++) {
+      // The timeout covers reading the answer too, so that is inside: an answer that stalls
+      // part way, or is an error page instead of JSON, is MusicBrainz's trouble and not the artist's
+      let status: number
+      let errorText: string
+      try {
+        const response = await fetch(url.toString(), { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+        if (response.ok) return await response.json() as T
+        status = response.status
+        errorText = await response.text()
+      } catch (err) {
+        throw new MusicBrainzUnavailableError(`MusicBrainz could not be reached: ${err instanceof Error ? err.message : err}`)
+      }
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`MusicBrainz API error: ${response.status} - ${errorText}`)
+      // We are blocked. Asking again, for this artist or the next, only makes that worse
+      if (status === BLOCKED) throw new MusicBrainzUnavailableError(`MusicBrainz API error: ${status} - ${errorText}`)
+      if (!BUSY_STATUSES.includes(status)) throw new MusicBrainzHttpError(status, errorText)
+
+      const wait = WAITS_WHEN_BUSY_MS[attempt]
+      if (wait === undefined) {
+        throw new MusicBrainzUnavailableError(`MusicBrainz API error: ${status} - ${errorText}`)
+      }
+      await sleep(wait)
+      await this.rateLimit()
     }
-
-    return response.json()
   }
 
   /**
    * Search for an artist by name
    */
-  async searchArtist(name: string, limit = 5): Promise<MusicBrainzArtist[]> {
+  async searchArtist(name: string, limit = 10): Promise<MusicBrainzArtist[]> {
     // Escape special Lucene query characters but allow fuzzy matching
     const escapedName = name.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, '\\$&')
 
@@ -109,39 +144,11 @@ class MusicBrainzService {
       })
       return artist
     } catch (err) {
-      if (err instanceof Error && err.message.includes('404')) {
+      if (err instanceof MusicBrainzHttpError && err.status === 404) {
         return null
       }
       throw err
     }
-  }
-
-  /**
-   * Match an artist name and return the best match with confidence score
-   */
-  async matchArtist(name: string): Promise<ArtistMatch | null> {
-    const results = await this.searchArtist(name, 5)
-
-    if (results.length === 0) {
-      return null
-    }
-
-    // Calculate confidence scores based on name similarity
-    const matches = results.map(artist => ({
-      artist,
-      confidence: calculateNameSimilarity(name, artist.name),
-    }))
-
-    // Sort by confidence and return the best match
-    matches.sort((a, b) => b.confidence - a.confidence)
-    const bestMatch = matches[0]
-
-    // Only return if confidence is above minimum threshold
-    if (bestMatch && bestMatch.confidence >= 0.3) {
-      return bestMatch
-    }
-
-    return null
   }
 
   /**
@@ -164,6 +171,7 @@ class MusicBrainzService {
     const relatedArtistIds: string[] = []
     const urls: MusicBrainzArtistData['urls'] = {}
     const socialLinks: MusicBrainzArtistData['socialLinks'] = {}
+    const spotifyIds = new Set<string>()
 
     for (const rel of artist.relations || []) {
       // Related artists
@@ -174,6 +182,9 @@ class MusicBrainzService {
       // URLs
       if (rel.url?.resource) {
         const url = rel.url.resource
+
+        const spotifyId = url.match(SPOTIFY_ARTIST_LINK)?.[1]
+        if (spotifyId && !rel.ended) spotifyIds.add(spotifyId)
 
         // Official website
         if (rel.type === 'official homepage') {
@@ -219,6 +230,8 @@ class MusicBrainzService {
       beginArea: artist['begin-area']?.name,
       tags,
       relatedArtistIds: [...new Set(relatedArtistIds)], // Dedupe
+      // Two profiles could be two acts filed under one entry, so neither is taken
+      spotifyId: spotifyIds.size === 1 ? [...spotifyIds][0]! : null,
       urls,
       socialLinks,
     }
@@ -237,7 +250,7 @@ class MusicBrainzService {
       // Fetch from Wikidata API to get Wikipedia article title
       const wikidataResponse = await fetch(
         `https://www.wikidata.org/wiki/Special:EntityData/${wikidataId}.json`,
-        { headers: { 'User-Agent': USER_AGENT } }
+        { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
       )
 
       if (!wikidataResponse.ok) return null
@@ -253,7 +266,7 @@ class MusicBrainzService {
       // exintro=false gets full article, explaintext=true gets plain text
       const wikiResponse = await fetch(
         `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(enWikiTitle)}&prop=extracts&exintro=true&explaintext=true&format=json`,
-        { headers: { 'User-Agent': USER_AGENT } }
+        { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
       )
 
       if (!wikiResponse.ok) return null
@@ -280,77 +293,6 @@ class MusicBrainzService {
       return null
     }
   }
-}
-
-/**
- * Calculate name similarity using a combination of techniques
- */
-function calculateNameSimilarity(name1: string, name2: string): number {
-  const normalize = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[^\w\s]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-
-  const n1 = normalize(name1)
-  const n2 = normalize(name2)
-
-  // Exact match
-  if (n1 === n2) {
-    return 1.0
-  }
-
-  // One contains the other (common for "The X" vs "X")
-  if (n1.includes(n2) || n2.includes(n1)) {
-    const lengthRatio = Math.min(n1.length, n2.length) / Math.max(n1.length, n2.length)
-    return 0.8 + lengthRatio * 0.15
-  }
-
-  // Levenshtein distance
-  const distance = levenshteinDistance(n1, n2)
-  const maxLength = Math.max(n1.length, n2.length)
-  const similarity = 1 - distance / maxLength
-
-  return Math.max(0, similarity)
-}
-
-/**
- * Calculate Levenshtein distance between two strings
- */
-function levenshteinDistance(s1: string, s2: string): number {
-  const m = s1.length
-  const n = s2.length
-
-  if (m === 0) return n
-  if (n === 0) return m
-
-  const dp: number[][] = Array(m + 1)
-    .fill(null)
-    .map(() => Array(n + 1).fill(0) as number[])
-
-  for (let i = 0; i <= m; i++) {
-    dp[i]![0] = i
-  }
-  for (let j = 0; j <= n; j++) {
-    dp[0]![j] = j
-  }
-
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      if (s1[i - 1] === s2[j - 1]) {
-        dp[i]![j] = dp[i - 1]![j - 1]!
-      } else {
-        dp[i]![j] = Math.min(
-          dp[i - 1]![j]! + 1, // deletion
-          dp[i]![j - 1]! + 1, // insertion
-          dp[i - 1]![j - 1]! + 1 // substitution
-        )
-      }
-    }
-  }
-
-  return dp[m]![n]!
 }
 
 function sleep(ms: number): Promise<void> {

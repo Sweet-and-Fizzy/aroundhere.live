@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { regionAccess } from '../../utils/region-visibility'
+import { publicArtist } from '../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -193,7 +194,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     events,
-    artists,
+    artists: artists.map(publicArtist),
     venues,
     filteredCount: events.length,
     totalCount,

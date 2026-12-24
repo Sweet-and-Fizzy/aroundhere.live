@@ -1,5 +1,6 @@
 import prisma from '../../../utils/prisma'
 import { regionAccess } from '../../../utils/region-visibility'
+import { publicEventArtists } from '../../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')
@@ -121,6 +122,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...eventData,
+    eventArtists: publicEventArtists(eventData.eventArtists),
     interestedCount,
     goingCount,
     userAttendanceStatus: userAttendance?.status ?? null,
