@@ -207,11 +207,19 @@ export const notificationService = new NotificationService()
  * Send a simple Slack notification (for general alerts like scraper approvals)
  */
 export async function sendSlackNotification(message: string, blocks?: SlackBlock[]): Promise<void> {
+  await deliverSlackNotification(message, blocks)
+}
+
+/**
+ * The same, for a caller that needs another record when the message does not
+ * arrive. Never throws. Returns whether Slack took the message.
+ */
+export async function deliverSlackNotification(message: string, blocks?: SlackBlock[]): Promise<boolean> {
   const webhookUrl = process.env.SLACK_WEBHOOK_URL
 
   if (!webhookUrl) {
     console.log('[Slack] Webhook not configured, skipping notification')
-    return
+    return false
   }
 
   try {
@@ -229,8 +237,10 @@ export async function sendSlackNotification(message: string, blocks?: SlackBlock
     if (!response.ok) {
       console.error('[Slack] Failed to send notification:', response.status)
     }
+    return response.ok
   } catch (error) {
     console.error('[Slack] Error sending notification:', error)
+    return false
   }
 }
 

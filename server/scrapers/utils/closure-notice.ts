@@ -5,6 +5,12 @@
  * The status word has to sit where a status goes: alone, at the start, at the
  * end, or set off by a dash, colon or bracket. "The Cancelled Podcast Live",
  * "Closed Circuit" and "Behind Closed Doors" are names, and stay events.
+ *
+ * Due to be retired: the classifier now holds venue notices for review (see
+ * classify-events.ts), which keeps the listing and tells the admins, where this
+ * drops it silently. Remove this once that has proven itself in production, and
+ * give cancelled and postponed shows their own handling first, since the
+ * classifier treats those as events.
  */
 
 const OFF = '(?:cancel+ed|postponed)'

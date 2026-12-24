@@ -6,7 +6,7 @@ vi.mock('../../services/embeddings', () => ({
   generateEmbeddings: vi.fn(async () => []),
   buildEventEmbeddingText: vi.fn(() => ''),
 }))
-vi.mock('../../services/notifications', () => ({ sendSlackNotification: vi.fn() }))
+vi.mock('../../services/notifications', () => ({ sendSlackNotification: vi.fn(), deliverSlackNotification: vi.fn() }))
 
 const { classifyPendingEvents, classifySingleEvent } = await import('../classify-events')
 

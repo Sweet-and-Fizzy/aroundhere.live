@@ -59,6 +59,7 @@ export function adminLinks(user: NavUser | null | undefined): NavLink[] {
     { label: 'Scrapers', icon: 'i-heroicons-code-bracket', to: '/admin/scrapers' },
     { label: 'Spotify', icon: 'i-heroicons-musical-note', to: '/admin/spotify' },
     { label: 'Cancelled Events', icon: 'i-heroicons-x-circle', to: '/admin/events/cancelled' },
+    { label: 'Held Events', icon: 'i-heroicons-eye-slash', to: '/admin/events/held' },
   ]
   if (user.role === 'ADMIN') links.push({ label: 'Users', icon: 'i-heroicons-users', to: '/admin/users' })
   return links

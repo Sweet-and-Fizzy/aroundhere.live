@@ -80,6 +80,11 @@ describe('account links', () => {
     expect(links).not.toContain('/admin/users')
   })
 
+  it('show admins and moderators the list of held listings', () => {
+    expect(adminLinks(moderator).map(l => l.to)).toContain('/admin/events/held')
+    expect(adminLinks(admin).map(l => l.to)).toContain('/admin/events/held')
+  })
+
   it('show an admin the Users page too', () => {
     expect(adminLinks(admin).map(l => l.to)).toEqual([...adminLinks(moderator).map(l => l.to), '/admin/users'])
   })
