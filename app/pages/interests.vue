@@ -248,6 +248,17 @@ async function refreshTasteProfile() {
   }
 }
 
+// A link to #artists arrives before the page has loaded its sections, so the
+// page goes there once they are in place
+const route = useRoute()
+onMounted(() => {
+  watch(loading, async (isLoading) => {
+    if (isLoading || route.hash !== '#artists') return
+    await nextTick()
+    document.getElementById('artists')?.scrollIntoView()
+  }, { immediate: true })
+})
+
 // Load interest description and recommendations on mount
 onMounted(async () => {
   try {
@@ -594,7 +605,7 @@ useSeoMeta({
         </UCard>
 
         <!-- Favorite Artists -->
-        <UCard>
+        <UCard id="artists">
           <template #header>
             <div class="flex items-center justify-between gap-4">
               <div class="flex items-center gap-2">

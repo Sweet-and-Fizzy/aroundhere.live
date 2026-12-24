@@ -1,13 +1,38 @@
 import { eventTimeLabel } from './event-times'
 import { Resend } from 'resend'
-import { createCheckedSend } from './email-send'
+import { createCheckedSend, wasWithheld } from './email-send'
 import { reportEmailFailure } from '../services/alerting'
 import { eventLocationName, eventLocationCity } from '../../shared/utils/eventLocation'
-import { AREA_PROMPT_LINE, AREA_PROMPT_LINK, AREA_PROMPT_SUBJECT, areaNoteText, areaPromptUrl, firstEmailIntro, interestsNoteText, pickDetailLine, weeklyEmailBlocks } from './email-weekly-blocks'
+import { AREA_PROMPT_LINE, AREA_PROMPT_LINK, AREA_PROMPT_SUBJECT, LINK_STYLE, areaNoteText, areaPromptUrl, firstEmailIntro, interestsNoteText, pickDetailLine, weeklyEmailBlocks } from './email-weekly-blocks'
 import { createUnsubscribeToken } from './unsubscribe-token'
+import { artistAlertFollowLine, artistAlertIntro } from './email-artist-alert-blocks'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 const sendEmail = createCheckedSend(options => resend.emails.send(options), reportEmailFailure)
+
+/**
+ * How a send that a job records turned out. `withheld` means the dev server
+ * held the message back: nothing went, and nothing went wrong, so the job must
+ * neither record it as sent nor count it as a failure.
+ */
+export type SendOutcome = { success: true } | { success: false, withheld: true } | { success: false, withheld?: false, error: unknown }
+
+function sendOutcome(result: { id: string } | null): SendOutcome {
+  return wasWithheld(result) ? { success: false, withheld: true } : { success: true }
+}
+
+const ARTIST_ALERT_UNSUBSCRIBE_LINK = 'Turn off artist alerts'
+const ARTIST_ALERT_ALL_EVENTS_LINK = 'See all events'
+const ARTIST_ALERT_FOLLOWED_LINK = 'Artists you follow'
+const ARTIST_ALERT_WHY = 'You\'re getting this because you follow these artists. You can turn off artist alerts and keep following them.'
+
+// The heading over each day's shows, in the weekly listings and artist alerts
+const DAY_HEADING_STYLE = 'font-weight: 600; color: #374151; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px;'
+
+function artistAlertMoreLine(moreCount: number): string {
+  if (moreCount <= 0) return ''
+  return `${moreCount} more new ${moreCount === 1 ? 'show' : 'shows'} will be in your next alert.`
+}
 
 // Default timezone for formatting dates in emails (fallback if venue/region timezone not available)
 const DEFAULT_TIMEZONE = 'America/New_York'
@@ -143,13 +168,13 @@ interface FavoriteEvent {
   startsAt: Date
   startTimeUnknown?: boolean
   imageUrl?: string | null
+  // The time zone of the area the show is in
+  timezone?: string
   venue: {
     name: string
     city?: string | null
   }
   matchedArtists: string[]
-  matchedVenue: boolean
-  matchedGenres: string[]
 }
 
 export async function sendMagicLinkEmail(email: string, magicLink: string) {
@@ -298,104 +323,120 @@ If you didn't request a password reset, you can safely ignore this email.
 }
 
 /**
- * Send artist alert email when favorite artists have new shows
+ * Send an artist alert: shows by artists the person follows, newly listed in
+ * their area. `moreCount` is how many further shows are waiting for the next
+ * alert because this one was full.
  */
 export async function sendFavoriteNotificationEmail(
   email: string,
-  events: FavoriteEvent[]
-) {
-  const config = useRuntimeConfig()
-  const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
-  const logoUrl = `${baseUrl}/around-here-logo-email.png`
-
-  // Group events by date
-  const eventsByDate = new Map<string, FavoriteEvent[]>()
-  for (const event of events) {
-    const dateKey = new Date(event.startsAt).toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'America/New_York',
-    })
-    if (!eventsByDate.has(dateKey)) {
-      eventsByDate.set(dateKey, [])
-    }
-    eventsByDate.get(dateKey)!.push(event)
-  }
-
-  // Generate HTML for events
-  const eventsHtml = Array.from(eventsByDate.entries())
-    .map(([date, dateEvents]) => {
-      const eventItems = dateEvents
-        .map((event) => {
-          const artistNames = event.matchedArtists.join(', ')
-
-          const time = eventTimeLabel(event)
-
-          const imageHtml = event.imageUrl
-            ? `<td style="padding: 12px 12px 12px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top; width: 80px;">
-                <a href="${baseUrl}/events/${event.slug}">
-                  <img src="${event.imageUrl}" alt="" style="width: 80px; height: 80px; object-fit: cover; border-radius: 6px; display: block;" />
-                </a>
-              </td>`
-            : ''
-
-          return `
-            <tr>
-              ${imageHtml}
-              <td style="padding: 12px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top;">
-                <a href="${baseUrl}/events/${event.slug}" style="color: #111827; text-decoration: none; font-weight: 500; font-size: 15px;">
-                  ${escapeHtml(event.title)}
-                </a>
-                <div style="color: #6b7280; font-size: 13px; margin-top: 4px;">
-                  ${time} @ ${escapeHtml(event.venue.name)}${event.venue.city ? `, ${escapeHtml(event.venue.city)}` : ''}
-                </div>
-                ${artistNames ? `<div style="color: #9ca3af; font-size: 12px; margin-top: 2px;">Featuring: ${escapeHtml(artistNames)}</div>` : ''}
-              </td>
-            </tr>
-          `
-        })
-        .join('')
-
-      return `
-        <div style="margin-bottom: 24px;">
-          <h3 style="color: #374151; font-size: 14px; font-weight: 600; margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 0.05em;">
-            ${date}
-          </h3>
-          <table style="width: 100%; border-collapse: collapse;">
-            ${eventItems}
-          </table>
-        </div>
-      `
-    })
-    .join('')
-
-  // Generate plain text version
-  const eventsText = Array.from(eventsByDate.entries())
-    .map(([date, dateEvents]) => {
-      const eventItems = dateEvents
-        .map((event) => {
-          const time = eventTimeLabel(event)
-          return `  - ${event.title}\n    ${time} @ ${event.venue.name}\n    ${baseUrl}/events/${event.slug}`
-        })
-        .join('\n\n')
-
-      return `${date}\n${eventItems}`
-    })
-    .join('\n\n')
-
-  const subjectCount = events.length === 1 ? '1 new show' : `${events.length} new shows`
-
-  // Log for local development
-  if (process.dev) {
-    console.log('\n========== FAVORITE NOTIFICATION ==========')
-    console.log(`Email: ${email}`)
-    console.log(`Events: ${events.length}`)
-    console.log('============================================\n')
-  }
+  data: { userId: string; events: FavoriteEvent[]; moreCount: number },
+): Promise<SendOutcome> {
+  const { events, moreCount } = data
 
   try {
-    await sendEmail('favorite notification', {
+    const config = useRuntimeConfig()
+    const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
+    const logoUrl = `${baseUrl}/around-here-logo-email.png`
+
+    // The link turns off artist alerts only, and works without signing in
+    const unsubscribeToken = createUnsubscribeToken(data.userId, process.env.NUXT_SESSION_PASSWORD ?? '', 'artist-alerts')
+    const unsubscribePageUrl = `${baseUrl}/unsubscribe?token=${unsubscribeToken}`
+    // Where followed artists are managed
+    const followedArtistsUrl = `${baseUrl}/interests#artists`
+
+    // Group events by the day it is where each one happens
+    const eventsByDate = new Map<string, FavoriteEvent[]>()
+    for (const event of events) {
+      // Written as the weekly listings write a day: "Saturday, Jan 2"
+      const dateKey = new Date(event.startsAt).toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric',
+        timeZone: event.timezone || DEFAULT_TIMEZONE,
+      })
+      if (!eventsByDate.has(dateKey)) {
+        eventsByDate.set(dateKey, [])
+      }
+      eventsByDate.get(dateKey)!.push(event)
+    }
+
+    // Generate HTML for events
+    const eventsHtml = Array.from(eventsByDate.entries())
+      .map(([date, dateEvents]) => {
+        const eventItems = dateEvents
+          .map((event) => {
+            const followLine = artistAlertFollowLine(event.title, event.matchedArtists)
+
+            const time = eventTimeLabel(event, event.timezone || DEFAULT_TIMEZONE)
+
+            // Only an image a mail client can load: a full web address
+            const imageUrl = event.imageUrl && /^https?:\/\//i.test(event.imageUrl) ? event.imageUrl : null
+            const imageHtml = imageUrl
+              ? `<td style="padding: 12px 12px 12px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top; width: 80px;">
+                  <a href="${baseUrl}/events/${event.slug}">
+                    <img src="${escapeHtml(imageUrl)}" alt="" style="width: 80px; height: 80px; object-fit: cover; border-radius: 6px; display: block;" />
+                  </a>
+                </td>`
+              : ''
+
+            return `
+              <tr>
+                ${imageHtml}
+                <td style="padding: 12px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top;">
+                  <a href="${baseUrl}/events/${event.slug}" style="color: #111827; text-decoration: none; font-weight: 500; font-size: 15px;">
+                    ${escapeHtml(event.title)}
+                  </a>
+                  <div style="color: #6b7280; font-size: 13px; margin-top: 4px;">
+                    ${time} @ ${escapeHtml(event.venue.name)}${event.venue.city ? `, ${escapeHtml(event.venue.city)}` : ''}
+                  </div>
+                  ${followLine ? `<div style="color: #9ca3af; font-size: 12px; margin-top: 2px;">${escapeHtml(followLine)}</div>` : ''}
+                </td>
+              </tr>
+            `
+          })
+          .join('')
+
+        return `
+          <div style="margin-bottom: 24px;">
+            <div style="${DAY_HEADING_STYLE}">
+              ${date}
+            </div>
+            <table style="width: 100%; border-collapse: collapse;">
+              ${eventItems}
+            </table>
+          </div>
+        `
+      })
+      .join('')
+
+    // Generate plain text version
+    const eventsText = Array.from(eventsByDate.entries())
+      .map(([date, dateEvents]) => {
+        const eventItems = dateEvents
+          .map((event) => {
+            const time = eventTimeLabel(event, event.timezone || DEFAULT_TIMEZONE)
+            const followLine = artistAlertFollowLine(event.title, event.matchedArtists)
+            return `  - ${event.title}\n    ${time} @ ${event.venue.name}\n${followLine ? `    ${followLine}\n` : ''}    ${baseUrl}/events/${event.slug}`
+          })
+          .join('\n\n')
+
+        return `${date.toUpperCase()}\n${eventItems}`
+      })
+      .join('\n\n')
+
+    const subjectCount = events.length === 1 ? '1 new show' : `${events.length} new shows`
+    const intro = artistAlertIntro(events.length, new Set(events.flatMap(event => event.matchedArtists)).size)
+    const moreLine = artistAlertMoreLine(moreCount)
+
+    // Log for local development
+    if (process.dev) {
+      console.log('\n========== FAVORITE NOTIFICATION ==========')
+      console.log(`Account: ${data.userId}`)
+      console.log(`Events: ${events.length}`)
+      console.log('============================================\n')
+    }
+
+    const result = await sendEmail('favorite notification', {
       from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
       to: email,
       subject: `${subjectCount} from your favorite artists`,
@@ -407,47 +448,49 @@ export async function sendFavoriteNotificationEmail(
           </h2>
 
           <p style="color: #4b5563; font-size: 15px; margin-bottom: 28px;">
-            ${events.length === 1 ? 'A new show has' : `${events.length} new shows have`} been announced featuring artists you follow.
+            ${intro}
           </p>
 
           ${eventsHtml}
 
-          <div style="text-align: center; margin: 32px 0;">
-            <a href="${baseUrl}/"
-               style="background-color: #111827;
-                      color: #ffffff;
-                      text-decoration: none;
-                      padding: 14px 32px;
-                      border-radius: 8px;
-                      font-weight: 600;
-                      font-size: 15px;
-                      display: inline-block;">
-              Browse All Events
-            </a>
-          </div>
+          ${moreLine ? `<p style="color: #4b5563; font-size: 14px; margin: 0 0 16px 0;">${moreLine}</p>` : ''}
+
+          <p style="color: #4b5563; font-size: 14px; margin: 24px 0 0 0;">
+            <a href="${baseUrl}/" style="${LINK_STYLE}">${ARTIST_ALERT_ALL_EVENTS_LINK}</a>
+          </p>
         `,
         footerContent: `
+          <p style="color: #6b7280; font-size: 12px; margin: 0 0 12px 0;">
+            ${escapeHtml(ARTIST_ALERT_WHY)}
+          </p>
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-            <a href="${baseUrl}/interests" style="color: #6b7280; text-decoration: underline;">Manage interests</a>
+            <a href="${followedArtistsUrl}" style="color: #6b7280; text-decoration: underline;">${ARTIST_ALERT_FOLLOWED_LINK}</a>
             &nbsp;•&nbsp;
-            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
+            <a href="${unsubscribePageUrl}" style="color: #6b7280; text-decoration: underline;">${ARTIST_ALERT_UNSUBSCRIBE_LINK}</a>
           </p>
         `,
       }),
       text: `
 New shows from your favorite artists
 
-${events.length === 1 ? 'A new show has' : `${events.length} new shows have`} been announced featuring artists you follow.
+${intro}
 
 ${eventsText}
-
+${moreLine ? `\n${moreLine}\n` : ''}
 ---
-Browse all events: ${baseUrl}/
-Manage interests: ${baseUrl}/interests
+${ARTIST_ALERT_ALL_EVENTS_LINK}: ${baseUrl}/
+
+${ARTIST_ALERT_WHY}
+${ARTIST_ALERT_FOLLOWED_LINK}: ${followedArtistsUrl}
+${ARTIST_ALERT_UNSUBSCRIBE_LINK}: ${unsubscribePageUrl}
       `.trim(),
+      headers: {
+        'List-Unsubscribe': `<${baseUrl}/api/unsubscribe?token=${unsubscribeToken}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
     })
 
-    return { success: true }
+    return sendOutcome(result)
   } catch (error) {
     console.error('Failed to send favorite notification email:', error)
     return { success: false, error }
@@ -693,7 +736,7 @@ interface RecommendationEmailData {
 export async function sendRecommendationEmail(
   email: string,
   data: RecommendationEmailData
-) {
+): Promise<SendOutcome> {
   const config = useRuntimeConfig()
   const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
   const logoUrl = `${baseUrl}/around-here-logo-email.png`
@@ -796,7 +839,7 @@ export async function sendRecommendationEmail(
   }
 
   try {
-    await sendEmail('weekly recommendations', {
+    const result = await sendEmail('weekly recommendations', {
       from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
       to: email,
       subject,
@@ -852,7 +895,7 @@ export async function sendRecommendationEmail(
       },
     })
 
-    return { success: true }
+    return sendOutcome(result)
   } catch (error) {
     console.error('Failed to send recommendation email:', error)
     return { success: false, error }
@@ -1074,7 +1117,7 @@ function renderWeekendListings(
 
     return `
       <div style="margin-bottom: 20px;">
-        <div style="font-weight: 600; color: #374151; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px;">
+        <div style="${DAY_HEADING_STYLE}">
           ${escapeHtml(day.dayLabel)}
         </div>
         <table class="listing-table" style="width: 100%; border-collapse: collapse;">
@@ -1237,7 +1280,7 @@ function attendancePlainText(events: UpcomingAttendanceEvent[] | undefined, base
 export async function sendAreaPromptEmail(
   email: string,
   data: { userId: string; upcomingAttendanceEvents?: UpcomingAttendanceEvent[] },
-) {
+): Promise<SendOutcome> {
   const config = useRuntimeConfig()
   const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
   const logoUrl = `${baseUrl}/around-here-logo-email.png`
@@ -1261,7 +1304,7 @@ Unsubscribe: ${unsubscribePageUrl}
   `.trim()
 
   try {
-    await sendEmail('choose your area', {
+    const result = await sendEmail('choose your area', {
       from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
       to: email,
       subject: AREA_PROMPT_SUBJECT,
@@ -1305,7 +1348,7 @@ Unsubscribe: ${unsubscribePageUrl}
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
     })
-    return { success: true }
+    return sendOutcome(result)
   } catch (error) {
     console.error('Failed to send choose-your-area email:', error)
     return { success: false, error }

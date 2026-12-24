@@ -334,7 +334,7 @@ useSeoMeta({
             <div>
               <span class="text-sm font-medium">Artist alerts</span>
               <p class="text-xs text-gray-500">
-                Get notified when your favorite artists announce shows
+                An email when your favorite artists have new shows in your area
               </p>
             </div>
             <USwitch

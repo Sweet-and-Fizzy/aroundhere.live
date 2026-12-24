@@ -11,7 +11,16 @@ const COOLDOWN_MS = 6 * 24 * 60 * 60 * 1000
 const SEND_PAUSE_MS = 600
 
 const NOTE_STYLE = 'color: #4b5563; font-size: 14px; margin: 0 0 16px 0;'
-const LINK_STYLE = 'color: #374151; text-decoration: underline;'
+export const LINK_STYLE = 'color: #374151; text-decoration: underline;'
+
+/**
+ * An address counts as confirmed once its owner has proved it is theirs, or
+ * once the account has already had a weekly email (accounts from before
+ * addresses were confirmed). Artist alerts go by the same rule.
+ */
+export const CONFIRMED_ADDRESS = {
+  OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }],
+} satisfies Prisma.UserWhereInput
 
 /**
  * Who the scheduled run writes to. A first email needs a confirmed address,
@@ -24,7 +33,7 @@ export function weeklyRecipientWhere(now: Date): Prisma.UserWhereInput {
     enableRecommendations: true,
     isActive: true,
     AND: [
-      { OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }] },
+      CONFIRMED_ADDRESS,
       {
         OR: [
           {

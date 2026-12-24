@@ -475,3 +475,30 @@ describe('the welcome in the first weekly email', () => {
     expect(sentData().isFirstEmail).toBe(false)
   })
 })
+
+describe('mail withheld on the dev server', () => {
+  const withheld = { success: false, withheld: true }
+
+  it('does not record the week as sent, and is not a failure', async () => {
+    sendRecommendationEmail.mockResolvedValue(withheld)
+    const [row] = seed({ ...account, lastRecommendationSent: lastWeek, areaPromptSentAt: lastWeek, region: pv })
+    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['Someone'] }])
+    const result = await run({})
+
+    expect(sendRecommendationEmail).toHaveBeenCalledOnce()
+    expect(row).toMatchObject({ lastRecommendationSent: lastWeek, areaPromptSentAt: lastWeek })
+    expect(userUpdate).not.toHaveBeenCalled()
+    expect(logCreateMany).not.toHaveBeenCalled()
+    expect(result.results).toMatchObject({ emailsSent: 0, emailsFailed: 0, emailsWithheld: 1, errors: [] })
+  })
+
+  it('does not record that an account was asked to choose an area, and is not a failure', async () => {
+    sendAreaPromptEmail.mockResolvedValue(withheld)
+    const [row] = seed({ ...account, region: null })
+    const result = await run({})
+
+    expect(sendAreaPromptEmail).toHaveBeenCalledOnce()
+    expect(row!.areaPromptSentAt).toBeNull()
+    expect(result.results).toMatchObject({ emailsSent: 0, emailsFailed: 0, emailsWithheld: 1, errors: [] })
+  })
+})

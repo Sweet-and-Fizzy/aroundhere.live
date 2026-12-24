@@ -55,6 +55,7 @@ const nuxtGlobals = {
   createError: 'readonly',
   setResponseHeaders: 'readonly',
   getQuery: 'readonly',
+  getRequestURL: 'readonly',
   // Browser globals
   setTimeout: 'readonly',
   clearTimeout: 'readonly',

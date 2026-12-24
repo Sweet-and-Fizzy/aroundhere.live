@@ -90,6 +90,8 @@ export default defineEventHandler(async (event) => {
     usersProcessed: 0,
     emailsSent: 0,
     emailsFailed: 0,
+    // Held back by the dev server: not sent, not recorded, not a failure
+    emailsWithheld: 0,
     usersSkipped: 0,
     recommendationsLogged: 0,
     tokensUsed: 0,
@@ -195,8 +197,11 @@ export default defineEventHandler(async (event) => {
             continue
           }
           let sent = false
+          let withheld = false
           try {
-            sent = (await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })).success
+            const outcome = await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })
+            sent = outcome.success
+            withheld = !outcome.success && !!outcome.withheld
           } finally {
             // Not sent after all: put things back so the next run tries again
             if (!sent) {
@@ -209,6 +214,8 @@ export default defineEventHandler(async (event) => {
           await pauseBetweenSends()
           if (sent) {
             results.emailsSent++
+          } else if (withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
@@ -426,6 +433,8 @@ export default defineEventHandler(async (event) => {
               where: { id: user.id },
               data: { lastRecommendationSent: new Date(), areaPromptSentAt: null },
             })
+          } else if (emailResult.withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
