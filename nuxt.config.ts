@@ -90,6 +90,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     // Public (exposed to client)
     public: {
       regionName: 'Western Massachusetts',
+      // The area shown when a visitor's own has not been found (yet): a region slug.
+      // Override with NUXT_PUBLIC_DEFAULT_AREA_SLUG.
+      defaultAreaSlug: 'pioneer-valley',
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live',
       // Set at runtime via NUXT_PUBLIC_CARTO_API_KEY; restrict the key to our domains in CARTO's dashboard
       cartoApiKey: '',

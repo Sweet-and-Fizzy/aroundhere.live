@@ -9,7 +9,8 @@ import { PUBLIC_ONLY } from './region-visibility'
 export interface EventListFilters {
   startDate: Date
   endDate?: Date
-  // Region slugs as sent; resolve them to regionIds before building conditions
+  // Region slugs as sent; resolve them to regionIds (visibleRegionIds) before
+  // building conditions. Unresolved, or resolved to none, they match nothing.
   regions?: string[]
   regionIds?: string[]
   regionId?: string
@@ -37,8 +38,15 @@ export interface EventListFilters {
   accountAreaId?: string | null
 }
 
+// The regions named by slug, as ids. Slugs of which none was found (or that no
+// handler looked up) are an empty list, which matches nothing: an unknown or
+// hidden area never means every area.
+function namedRegionIds(filters: EventListFilters): string[] | undefined {
+  return filters.regionIds ?? (filters.regions?.length ? [] : undefined)
+}
+
 function namesRegion(filters: EventListFilters): boolean {
-  return !!filters.regionIds?.length || !!filters.regionId
+  return !!namedRegionIds(filters) || !!filters.regionId
 }
 
 /**
@@ -136,8 +144,9 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
 
   // Regions and cities share the location picker, so city counts ignore both
   if (omit !== 'city') {
-    if (filters.regionIds?.length) {
-      conditions.push({ regionId: { in: filters.regionIds } })
+    const regionIds = namedRegionIds(filters)
+    if (regionIds) {
+      conditions.push({ regionId: { in: regionIds } })
     } else if (filters.regionId) {
       conditions.push({ regionId: filters.regionId })
     }

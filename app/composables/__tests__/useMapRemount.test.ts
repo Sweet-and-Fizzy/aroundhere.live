@@ -52,3 +52,29 @@ describe('a map that reopens because the home area changed', () => {
     expect(quiet.value).toBe(false)
   })
 })
+
+describe('telling what a map reports by itself from a person\'s move', () => {
+  it('is not the person\'s until they have used the map: opening and settling are not enough', () => {
+    const { byPerson, settled, used } = useMapRemount(() => true)
+    expect(byPerson.value).toBe(false)
+    settled()
+    expect(byPerson.value).toBe(false)
+    used()
+    expect(byPerson.value).toBe(true)
+  })
+
+  it('starts again when the map is closed, and when it is rebuilt for a new home area', async () => {
+    const open = ref(true)
+    const { byPerson, used } = useMapRemount(() => open.value)
+    used()
+    open.value = false
+    await nextTick()
+    expect(byPerson.value).toBe(false)
+
+    open.value = true
+    used()
+    picks.value++
+    await nextTick()
+    expect(byPerson.value).toBe(false)
+  })
+})

@@ -12,7 +12,10 @@ import {
   parseStoredFilters,
   serializeFilters,
   toApiFilters,
+  namesPlace as stateNamesPlace,
   venuesWithinRadius,
+  withListedRegions,
+  withVenuesChecked,
   withLocationReset,
   type EventFilterState,
 } from '../lib/eventFilters'
@@ -45,6 +48,9 @@ export function useEventFilters() {
   const restored = useState('event-filters-restored', () => false)
   const restoring = useState('event-filters-restoring', () => false)
   const regionAutoSelected = useState('event-filters-region-auto-selected', () => false)
+  // The person has acted on where the list looks in this visit (an area, town,
+  // venue, the map, "Change area"). From then on nothing automatic changes it.
+  const locationTouched = useState('event-filters-location-touched', () => false)
 
   const apiFilters = computed(() => toApiFilters(filters.value, {
     mapFilteredVenueIds: mapFilteredVenueIds.value,
@@ -80,31 +86,82 @@ export function useEventFilters() {
     })
   }
 
-  // Venue links use slugs; wait for the venue list before mapping them to IDs
+  // Venue links use slugs; wait for the venue list before mapping them to IDs.
+  // With the list known, venues it lacks (by slug or by id, from a link or from
+  // the saved filters) are dropped.
   function resolvePendingVenues(venues: FilterVenue[] | undefined) {
-    if (!venues?.length || pendingVenueSlugs.value.length === 0) return
-    const ids = pendingVenueSlugs.value
-      .map(slug => venues.find(v => v.slug === slug)?.id)
-      .filter((id): id is string => !!id)
-    filters.value = { ...filters.value, selectedVenueIds: ids }
-    pendingVenueSlugs.value = []
+    if (!venues?.length || !restored.value) return
+    let next = filters.value
+    if (pendingVenueSlugs.value.length > 0) {
+      const ids = pendingVenueSlugs.value
+        .map(slug => venues.find(v => v.slug === slug)?.id)
+        .filter((id): id is string => !!id)
+      next = { ...next, selectedVenueIds: ids }
+      pendingVenueSlugs.value = []
+    }
+    next = withVenuesChecked(next, venues.map(v => v.id))
+    if (next !== filters.value) filters.value = next
   }
 
-  // First-time visitors see their detected region; once per session, so clearing it
-  // sticks across navigations. Waits while a venue link is still resolving.
-  function canAutoSelectRegion() {
-    const current = filters.value
-    return !regionAutoSelected.value &&
-      pendingVenueSlugs.value.length === 0 &&
-      current.selectedRegions.length === 0 &&
-      current.selectedCities.length === 0 &&
-      current.selectedVenueIds.length === 0
+  // Whether the filters name an area, town or venue, counting a venue link still resolving
+  function namesPlace() {
+    return pendingVenueSlugs.value.length > 0 || stateNamesPlace(filters.value)
   }
 
+  // Whether a request for events needs an area supplied with it: the filters name
+  // no place and the home area has not been selected yet. (Someone who clears
+  // the location after that sees every area.)
+  function needsArea() {
+    return !regionAutoSelected.value && !namesPlace()
+  }
+
+  // The one automatic change that is saved: with no place named, the list is set
+  // to the visitor's home area. Only ever call it with the real home area, found
+  // in the list this visitor was given. Once per session, so clearing it sticks.
   function autoSelectRegion(slug: string | undefined) {
-    if (!slug || !canAutoSelectRegion()) return
+    if (!slug || !needsArea()) return
     regionAutoSelected.value = true
     filters.value = { ...filters.value, selectedRegions: [slug] }
+  }
+
+  const LOCATION_FIELDS: Array<keyof EventFilterState> = ['selectedRegions', 'selectedCities', 'selectedVenueIds']
+
+  /**
+   * The person did something about where the list looks. From then on their
+   * picks are not reset or replaced by an automatic change (`resetLocation`).
+   * It does not stop areas they may not see being dropped, nor the home area
+   * being selected when no place is named.
+   */
+  function touchLocation() {
+    locationTouched.value = true
+  }
+
+  /** A filter panel setting one field, as the person's own action. */
+  function setField<K extends keyof EventFilterState>(key: K, value: EventFilterState[K]) {
+    if (LOCATION_FIELDS.includes(key)) touchLocation()
+    filters.value = { ...filters.value, [key]: value }
+  }
+
+  /** The person taking one venue out of the filters. */
+  function removeVenue(id: string) {
+    setField('selectedVenueIds', filters.value.selectedVenueIds.filter(v => v !== id))
+  }
+
+  /** Someone signed in or out: what the last person did no longer counts. */
+  function newVisit() {
+    locationTouched.value = false
+  }
+
+  // On the open home page, areas this visitor's list lacks are dropped, and with
+  // no place left named the home area is the default again. Only call with the
+  // list they were actually given (useArea's `listed`): nothing can be checked
+  // against a missing list or someone else's. Once the person has acted the
+  // towns are left, as they may be their picks.
+  function keepListedRegions(listed: string[]) {
+    const next = withListedRegions(filters.value, listed, locationTouched.value)
+    if (next === filters.value) return
+    filters.value = next
+    if (!namesPlace()) regionAutoSelected.value = false
   }
 
   function persist(venues: FilterVenue[] | undefined) {
@@ -154,15 +211,20 @@ export function useEventFilters() {
   }
 
   // The home area changed: the list looks at that area alone, with no towns, venues
-  // or map narrowing. Returns false when it already did.
-  function resetLocation(slug: string): boolean {
+  // or map narrowing. Returns false when it already did. A person changing their
+  // area counts as acting on the location; an `automatic` reset (the home area
+  // following the account or replacing one no longer offered) does nothing once
+  // the person has acted.
+  function resetLocation(slug: string, automatic = false): boolean {
+    if (automatic && locationTouched.value) return false
+    if (!automatic) touchLocation()
     const narrowed = mapFilteredVenueIds.value !== null || mapCenter.value !== null
     mapFilteredVenueIds.value = null
     mapCenter.value = null
     return saveChange(state => withLocationReset(state, slug)) || narrowed
   }
 
-  function clearMapFilter() {
+  function dropMapFilter() {
     mapFilteredVenueIds.value = null
     mapCenter.value = null
     try {
@@ -172,12 +234,19 @@ export function useEventFilters() {
     }
   }
 
-  function resetFilters(currentRegionSlug?: string) {
-    filters.value = {
-      ...defaultFilterState(),
-      selectedRegions: currentRegionSlug ? [currentRegionSlug] : [],
-    }
-    clearMapFilter()
+  /** The person clearing the map narrowing. */
+  function clearMapFilter() {
+    touchLocation()
+    dropMapFilter()
+  }
+
+  // "Reset": every filter back to its default and no place named, which hands
+  // the location back to the automatic default (the home area)
+  function resetFilters() {
+    filters.value = defaultFilterState()
+    locationTouched.value = false
+    regionAutoSelected.value = false
+    dropMapFilter()
     try {
       localStorage.removeItem(STORAGE_KEY)
     } catch {
@@ -200,25 +269,28 @@ export function useEventFilters() {
       filterByFavoriteVenues,
       filterByFavoriteGenres,
     }
-    clearMapFilter()
+    dropMapFilter()
   }
 
-  function onMapVisibleVenues(ids: string[], venues: FilterVenue[]) {
+  // `byPerson` is false for what a map reports as it opens, before anyone moved it
+  function onMapVisibleVenues(ids: string[], venues: FilterVenue[], byPerson = true) {
     const withCoords = venues.filter(v => v.latitude && v.longitude).length
     // Showing nearly every venue counts as no map filter, so zooming out clears it
     if (withCoords === 0 || ids.length / withCoords > 0.9) {
       mapFilteredVenueIds.value = null
       return
     }
+    if (byPerson) touchLocation()
     mapFilteredVenueIds.value = ids
     filters.value = { ...filters.value, selectedVenueIds: filters.value.selectedVenueIds.filter(id => ids.includes(id)) }
   }
 
-  function onMapCenterChanged(center: MapCenter, venues: FilterVenue[]) {
+  function onMapCenterChanged(center: MapCenter, venues: FilterVenue[], byPerson = true) {
     mapCenter.value = center
     // In 'view' mode the map reports visible venues through onMapVisibleVenues
     if (center.radius === 'view') return
     const ids = venuesWithinRadius(venues, center, center.radius)
+    if (byPerson) touchLocation()
     mapFilteredVenueIds.value = ids
     filters.value = { ...filters.value, selectedVenueIds: filters.value.selectedVenueIds.filter(id => ids.includes(id)) }
   }
@@ -233,8 +305,14 @@ export function useEventFilters() {
     isRestoring,
     restore,
     resolvePendingVenues,
-    canAutoSelectRegion,
     autoSelectRegion,
+    needsArea,
+    setField,
+    removeVenue,
+    touchLocation,
+    newVisit,
+    keepListedRegions,
+    namesPlace,
     resetLocation,
     persist,
     resetFilters,

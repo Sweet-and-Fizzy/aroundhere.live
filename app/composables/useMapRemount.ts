@@ -11,19 +11,31 @@ import { ref, watch } from 'vue'
 export function useMapRemount(isOpen: () => boolean) {
   const { picks } = useArea()
   const quiet = ref(false)
+  // A map reports its view as it opens and as it settles on where to open.
+  // That narrows the list but is not the person acting. What it reports once
+  // they have used it (pointer, wheel or key on the map or its controls) is.
+  const byPerson = ref(false)
 
   watch(picks, () => {
     if (isOpen()) quiet.value = true
+    byPerson.value = false
   }, { flush: 'sync' })
   watch(isOpen, (open) => {
-    if (!open) quiet.value = false
+    if (!open) {
+      quiet.value = false
+      byPerson.value = false
+    }
   }, { flush: 'sync' })
 
   return {
     key: picks,
     quiet,
+    byPerson,
     settled: () => {
       quiet.value = false
+    },
+    used: () => {
+      byPerson.value = true
     },
   }
 }

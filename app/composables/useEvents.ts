@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 export interface EventFilters {
   regionId?: string
   regions?: string[]
@@ -106,7 +108,13 @@ export function useEvents() {
     hasMore: false,
   }))
 
+  // Counts requests for events, list or search. An answer is used only while
+  // its request is still the newest, so answers apply in the order asked,
+  // whichever arrives first.
+  const requests = useState('events-requests', () => 0)
+
   async function fetchEvents(filters: EventFilters = {}, append = false) {
+    const request = ++requests.value
     loading.value = true
     error.value = null
 
@@ -140,6 +148,7 @@ export function useEvents() {
         events: Event[]
         pagination: typeof pagination.value
       }>(`/api/events?${params.toString()}`)
+      if (request !== requests.value) return
 
       if (append) {
         events.value = [...events.value, ...response.events]
@@ -148,15 +157,16 @@ export function useEvents() {
       }
       pagination.value = response.pagination
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Failed to fetch events'
+      if (request === requests.value) error.value = e instanceof Error ? e.message : 'Failed to fetch events'
     } finally {
-      loading.value = false
+      if (request === requests.value) loading.value = false
     }
   }
 
   const searchTotalCount = useState('events-search-total', () => 0)
 
   async function searchEvents(filters: EventFilters) {
+    const request = ++requests.value
     loading.value = true
     error.value = null
 
@@ -184,6 +194,7 @@ export function useEvents() {
         filteredCount: number
         totalCount: number
       }>(`/api/search?${params.toString()}`)
+      if (request !== requests.value) return response
 
       events.value = response.events
       searchTotalCount.value = response.totalCount
@@ -196,11 +207,13 @@ export function useEvents() {
       }
       return response
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Search failed'
-      searchTotalCount.value = 0
+      if (request === requests.value) {
+        error.value = e instanceof Error ? e.message : 'Search failed'
+        searchTotalCount.value = 0
+      }
       return { events: [], artists: [], venues: [], filteredCount: 0, totalCount: 0 }
     } finally {
-      loading.value = false
+      if (request === requests.value) loading.value = false
     }
   }
 

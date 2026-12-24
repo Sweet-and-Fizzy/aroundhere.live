@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
-import { regionAccess } from '../../utils/region-visibility'
+import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
 import { publicArtist } from '../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
@@ -34,21 +34,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // If regions are specified, look up region IDs from region slugs
-  let regionIds: string[] | undefined
-  if (regions && regions.length > 0) {
-    const regionRecords = await prisma.region.findMany({
-      where: {
-        slug: {
-          in: regions,
-        }
-      },
-      select: { id: true },
-    })
-    regionIds = regionRecords.map(r => r.id)
-  }
-
   const access = await regionAccess(event)
+
+  // Areas named by slug, among those this visitor may see. None found means no
+  // events, never every area.
+  const regionIds = regions && regions.length > 0
+    ? await visibleRegionIds(prisma, regions, access)
+    : undefined
 
   // Base where clause (date range, status, text search)
   const baseWhere: Prisma.EventWhereInput = {
@@ -80,7 +72,7 @@ export default defineEventHandler(async (event) => {
     ],
   }
 
-  if (regionIds && regionIds.length > 0) {
+  if (regionIds) {
     baseWhere.regionId = { in: regionIds }
   } else if (regionId) {
     baseWhere.regionId = regionId

@@ -4,22 +4,25 @@ import { MAIN_LINKS, accountLinks, adminLinks, phoneMenu } from '~/lib/siteNav'
 
 // The one header every page uses: logo, main links and the account menu, with
 // the links and account folded into a menu below `md`.
-const { user, loggedIn, ready: sessionReady, clear: clearSession } = useUserSession()
+const { user, ready: sessionReady, clear: clearSession } = useUserSession()
 const route = useRoute()
 const router = useRouter()
-const { load: loadArea } = useArea()
+const { start: startArea } = useArea()
 
 const navUser = computed(() => user.value ? { email: user.value.email as string | undefined, role: user.value.role as string | undefined } : null)
 
 const logoPlaying = ref(false)
 
-// The home area is worked out in the browser, and again when someone signs in or out
+// The home area is worked out in the browser, and again when someone signs in or
+// out; a list of areas that could not be loaded is asked for again as the visitor
+// moves about
+let stopArea: (() => void) | undefined
 onMounted(() => {
-  loadArea()
+  stopArea = startArea()
   // The logo's meter keeps still for anyone who asks for less motion
   logoPlaying.value = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 })
-watch(loggedIn, () => loadArea())
+onUnmounted(() => stopArea?.())
 
 const menuOpen = ref(false)
 watch(() => route.fullPath, () => {

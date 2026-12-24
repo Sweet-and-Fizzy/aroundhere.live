@@ -1,7 +1,35 @@
 <script setup lang="ts">
+import { areaMapView, venuesPageView } from '~/lib/area'
+import { venueLinksHtml, type VenueLinkGroup } from '~/lib/venueLinks'
+
 const { data: response } = await useFetch('/api/venues')
 
-const allVenues = computed(() => response.value?.venues || [])
+// The page shows one area alone: its list, its count and its map. That is the
+// home area, by its slug on each venue, so it needs no lookup to have answered:
+// the stored home area shows at once, and on a first visit there is a short wait
+// (nothing listed) and then the area found or the site's default. The map opens
+// on the area and is rebuilt when the area changes. It neither reads nor saves
+// the map position the other maps share, so it cannot pull that position toward
+// another city.
+const { areas, areaSlug } = useArea()
+// The area as the visitor's list has it, for where the map opens; none without the list
+const shownArea = computed(() => areas.value.find(a => a.slug === areaSlug.value) ?? null)
+const view = computed(() => venuesPageView(response.value?.venues || [], areaSlug.value))
+const allVenues = computed(() => view.value.venues)
+
+// The list above needs a script, so the server writes a plain link to every public
+// venue page into a <noscript> block for readers without one. It is the same for
+// everyone (the signed-out rules, whoever is signed in) and is not sent in the
+// page's data.
+if (import.meta.server) {
+  try {
+    const { groups } = await $fetch<{ groups: VenueLinkGroup[] }>('/api/venues/links')
+    const html = venueLinksHtml(groups)
+    if (html) useHead({ noscript: [{ innerHTML: html, tagPosition: 'bodyClose' }] })
+  } catch {
+    // The page still renders without the links
+  }
+}
 
 // Track which venues are visible on the map
 const visibleVenueIds = ref<string[] | null>(null)
@@ -61,8 +89,6 @@ function handleFilter(filters: Record<string, any>) {
 const config = useRuntimeConfig()
 const canonicalUrl = `${config.public.siteUrl}/venues`
 const { regionName } = useCurrentRegion()
-// Changing the home area saves a map view of it; the map reopens there
-const { picks: areaPicks } = useArea()
 
 useSeoMeta({
   title: 'Venues - AroundHere',
@@ -100,7 +126,10 @@ useHead({
         <h1 class="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">
           Venues
         </h1>
-        <p class="text-sm sm:text-lg text-white/90">
+        <p
+          class="text-sm sm:text-lg text-white/90"
+          :class="{ invisible: view.loading }"
+        >
           {{ allVenues.length }} venue{{ allVenues.length === 1 ? '' : 's' }} with live music
         </p>
       </div>
@@ -111,9 +140,9 @@ useHead({
       <ClientOnly>
         <VenueMap
           v-if="allVenues.length > 0"
-          :key="areaPicks"
+          :key="`${areaSlug}-${shownArea?.id ?? ''}`"
           :venues="allVenues"
-          persist-key="mapBounds"
+          :open-on="areaMapView(shownArea)"
           :show-controls="true"
           @visible-venues="onVisibleVenues"
         />
@@ -122,7 +151,10 @@ useHead({
 
     <!-- Filters Count / Status -->
     <div class="mb-4">
-      <p class="text-sm text-gray-600">
+      <p
+        v-if="!view.loading"
+        class="text-sm text-gray-600"
+      >
         Showing {{ venues.length }} of {{ allVenues.length }} venues
       </p>
     </div>
@@ -149,7 +181,14 @@ useHead({
       <!-- Venue List -->
       <main class="flex-1 min-w-0">
         <div
-          v-if="venues.length === 0"
+          v-if="view.loading"
+          class="empty"
+        >
+          Loading venues
+        </div>
+
+        <div
+          v-else-if="venues.length === 0"
           class="empty"
         >
           No venues found.
