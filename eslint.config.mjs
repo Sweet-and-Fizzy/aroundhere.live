@@ -113,6 +113,8 @@ const nuxtGlobals = {
   useCurrentRegion: 'readonly',
   useArea: 'readonly',
   useMapRemount: 'readonly',
+  useEventListLoader: 'readonly',
+  useEventFacets: 'readonly',
   useAccountArea: 'readonly',
   useGenreLabels: 'readonly',
   useEventTypeLabels: 'readonly',

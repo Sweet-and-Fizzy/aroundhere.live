@@ -19,7 +19,7 @@ export interface MapBounds {
 }
 
 // Matches HOLDING_REGION_SLUG on the server: where venues wait to be placed
-const HOLDING_AREA_SLUG = 'other'
+export const HOLDING_AREA_SLUG = 'other'
 
 // Where the visitor's area is looked up from when no map position is saved
 export const DEFAULT_MAP_CENTRE = { lat: 42.32, lng: -72.63 }
@@ -40,6 +40,25 @@ export function listedArea(area: { id: string } | null | undefined, choices: Are
 
 export function areaLabel(name: string): string {
   return name.replace(/^the\s+/i, '')
+}
+
+/**
+ * The name to show for an area a filter names by its slug: the one that came
+ * with the events, else the one in the list this visitor was given. Never the
+ * slug itself, which could be a hidden area's.
+ */
+export function areaNameFor(slug: string, names: Record<string, string>, choices: Area[]): string | null {
+  const name = names[slug] ?? choices.find(c => c.slug === slug)?.name
+  return name ? areaLabel(name) : null
+}
+
+/**
+ * What the venues page lists: the venues of one area, found by the area's slug
+ * on each venue. With no area to show yet it lists nothing and says it is loading.
+ */
+export function venuesPageView<V extends { region?: { slug: string } | null }>(venues: V[], areaSlug: string | null): { loading: boolean, venues: V[] } {
+  if (!areaSlug) return { loading: true, venues: [] }
+  return { loading: false, venues: venues.filter(v => v.region?.slug === areaSlug) }
 }
 
 export interface FooterArea {
@@ -82,4 +101,12 @@ export function boundsAround(lat: number, lng: number, miles: number): MapBounds
   const dLat = miles / MILES_PER_DEGREE
   const dLng = miles / (MILES_PER_DEGREE * Math.cos(lat * Math.PI / 180))
   return { north: lat + dLat, south: lat - dLat, east: lng + dLng, west: lng - dLng }
+}
+
+const FALLBACK_RADIUS_MILES = 25
+
+/** The map view that shows an area, or null when it has no centre. */
+export function areaMapView(area: Area | null | undefined): MapBounds | null {
+  if (typeof area?.centroidLat !== 'number' || typeof area.centroidLng !== 'number') return null
+  return boundsAround(area.centroidLat, area.centroidLng, area.defaultRadius ?? FALLBACK_RADIUS_MILES)
 }

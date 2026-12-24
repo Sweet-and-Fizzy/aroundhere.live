@@ -14,21 +14,34 @@
  *
  * An area is only named once it has been found in the list this visitor was
  * given; until then pages fall back to the site's default name.
+ *
+ * Pages do not wait for the lookups. `areaSlug` is the area to show meanwhile:
+ * the stored home area at once, or on a first visit the site's default area
+ * after a short wait. The lookups have no time limit: an answer is used whenever
+ * it arrives, unless a newer load has started since.
  */
-import { computed } from 'vue'
-import { areaChoices, boundsAround, DEFAULT_MAP_CENTRE, listedArea, savedMapCentre, type Area } from '../lib/area'
+import { computed, watch } from 'vue'
+import { areaChoices, areaMapView, DEFAULT_MAP_CENTRE, HOLDING_AREA_SLUG, listedArea, savedMapCentre, type Area } from '../lib/area'
 import { parseFiltersFromQuery } from '../lib/eventFilters'
 
 // { slug, chosen }: chosen once the person has picked it, false while it is a default
 const HOME_KEY = 'area'
 // The map view every map on the site opens with (VenueMap's persist key)
 const MAP_BOUNDS_KEY = 'mapBounds'
-const FALLBACK_RADIUS_MILES = 25
 
 interface StoredHome {
   slug: string
   chosen: boolean
 }
+
+// How long pages wait for the home area on a first visit before showing the
+// site's default area. A device with a stored home area never waits.
+const FIRST_VISIT_WAIT_MS = 1500
+// A list that could not be loaded is asked for once more after this long
+const RETRY_DELAY_MS = 3000
+// A load that has not answered in this long no longer stops the list being asked
+// for again. Its answer is still used if nothing newer has started by then.
+const STALLED_AFTER_MS = 10000
 
 // Counts loads, so one that finishes after a newer one started changes nothing
 let loads = 0
@@ -65,9 +78,10 @@ function parseHome(raw: string | null): StoredHome | null {
 }
 
 export function useArea() {
+  const config = useRuntimeConfig()
   const { region, setRegion } = useCurrentRegion()
-  const { loggedIn } = useUserSession()
-  const { resetLocation } = useEventFilters()
+  const { loggedIn, user } = useUserSession()
+  const { resetLocation, newVisit } = useEventFilters()
   const route = useRoute()
 
   // Only what /api/regions returned for this visitor, fetched in the browser so a
@@ -83,11 +97,49 @@ export function useArea() {
   // Whether the last load was for someone signed in; null before the first
   const loadedSignedIn = useState<boolean | null>('area-loaded-signed-in', () => null)
 
+  // The list has been loaded for this person and the home area settled against it
+  const checked = useState('area-checked', () => false)
+  // The stored home area's slug, known before any lookup has answered
+  const storedSlug = useState<string | null>('area-stored-slug', () => null)
+  // The first visit's wait is over: with no area found, the default is shown
+  const waited = useState('area-waited', () => false)
+  // When the load now on its way started; null with none
+  const busySince = useState<number | null>('area-busy-since', () => null)
+  // The one automatic second try for a list that could not be loaded has been used
+  const retried = useState('area-retried', () => false)
+
   const readHome = (): StoredHome | null => unsaved.value ?? parseHome(read(HOME_KEY))
 
   // The area to show. Null until the list has it, so one the list lacks is never named.
   const current = computed(() => listedArea(region.value, areas.value))
   const canChange = computed(() => areas.value.length > 1)
+  // The slugs of the list, once it is known to be this visitor's: null while a
+  // load is on its way, when the list could not be loaded, and from the moment
+  // someone signs in or out until their own list has arrived
+  // The holding area is never in the list; the server gives it to those who see
+  // hidden areas (accessFor in server/utils/region-visibility.ts), so for them it
+  // counts as listed, last.
+  const seesHolding = computed(() => {
+    const role = (user?.value as { role?: string } | null | undefined)?.role
+    return role === 'ADMIN' || role === 'MODERATOR'
+  })
+  const listed = computed(() => checked.value && loadedSignedIn.value === loggedIn.value && areas.value.length > 0
+    ? [...areas.value.map(a => a.slug), ...(seesHolding.value ? [HOLDING_AREA_SLUG] : [])]
+    : null)
+  // The area pages show and ask for by slug when the filters name no place.
+  // Only the home area found in the list is ever shown by name or saved; the rest
+  // are for requests alone (the server refuses a slug this visitor may not see):
+  // the stored home area before it is checked, the site's default after a first
+  // visit's short wait, and, with the list known and no home area in it, the
+  // default if listed or else the first listed area. Null when none can be found.
+  const defaultSlug = (config.public.defaultAreaSlug as string | undefined) || null
+  const areaSlug = computed(() => {
+    if (current.value) return current.value.slug
+    if (listed.value) return defaultSlug && listed.value.includes(defaultSlug) ? defaultSlug : listed.value[0]!
+    return region.value?.slug ?? storedSlug.value ?? (waited.value ? defaultSlug : null)
+  })
+  // A first visit's short wait for the area is still running
+  const areaPending = computed(() => !waited.value)
 
   async function fetchAreas(): Promise<Area[]> {
     try {
@@ -132,23 +184,73 @@ export function useArea() {
     return [selectedRegions, selectedCities, selectedVenueIds, parsed.venueSlugs].some(list => list?.length)
   }
 
-  // The list looks at the area alone, and maps open on it. False when both already did.
-  function resetTo(area: Area): boolean {
-    if (!resetLocation(area.slug)) return false
-    if (typeof area.centroidLat === 'number' && typeof area.centroidLng === 'number') {
-      const view = boundsAround(area.centroidLat, area.centroidLng, area.defaultRadius ?? FALLBACK_RADIUS_MILES)
-      write(MAP_BOUNDS_KEY, JSON.stringify(view))
-    }
+  // The list looks at the area alone, and maps open on it. False when both already
+  // did, and when it is `automatic` (not the person's own change of area) and the
+  // person has acted on where the list looks in this visit.
+  function resetTo(area: Area, automatic = false): boolean {
+    if (!resetLocation(area.slug, automatic)) return false
+    const view = areaMapView(area)
+    if (view) write(MAP_BOUNDS_KEY, JSON.stringify(view))
     picks.value++
     return true
   }
 
   /**
    * Work out the home area. Run in the browser when a page is first loaded and
-   * again when someone signs in or out. Pages see nothing until it has settled.
+   * again when someone signs in or out. Pages are not held up by it (areaSlug).
    */
   async function load() {
     const run = ++loads
+    busySince.value = Date.now()
+    storedSlug.value = readHome()?.slug ?? null
+    if (!waited.value) {
+      setTimeout(() => {
+        waited.value = true
+      }, FIRST_VISIT_WAIT_MS)
+    }
+    const found = await findHome(run)
+    if (run !== loads) return
+    busySince.value = null
+    waited.value = true
+    checked.value = found
+    if (!found && !retried.value) {
+      retried.value = true
+      setTimeout(() => {
+        if (run === loads) load()
+      }, RETRY_DELAY_MS)
+    }
+  }
+
+  /** Ask again for a list that could not be loaded. Nothing to do with one in hand or on its way. */
+  function refresh() {
+    if (checked.value) return
+    if (busySince.value !== null && Date.now() - busySince.value < STALLED_AFTER_MS) return
+    load()
+  }
+
+  /**
+   * For the header, once per page load: work out the home area, again when
+   * someone signs in or out, and ask again for a missing list when the visitor
+   * comes back to the tab or moves to another page. Returns a function that stops it.
+   */
+  function start(): () => void {
+    load()
+    const stopSession = watch(loggedIn, () => load())
+    const stopRoute = watch(() => route.fullPath, () => refresh())
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stopSession()
+      stopRoute()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }
+
+  // True when the home area was settled against this visitor's list. A newer
+  // load having started, or no list, is false.
+  async function findHome(run: number): Promise<boolean> {
     // After signing in or out, what was held was the last person's: their list can
     // include areas this one may not see, so none of it stays up while this loads
     const personChanged = loadedSignedIn.value !== null && loadedSignedIn.value !== loggedIn.value
@@ -156,6 +258,8 @@ export function useArea() {
     if (personChanged) {
       areas.value = []
       setRegion(null)
+      retried.value = false
+      newVisit()
     }
 
     const [list, account, guess] = await Promise.all([
@@ -163,7 +267,7 @@ export function useArea() {
       loggedIn.value ? fetchAccountArea() : null,
       readHome() ? null : fetchNearest(savedMapCentre(read(MAP_BOUNDS_KEY)) ?? DEFAULT_MAP_CENTRE),
     ])
-    if (run !== loads) return
+    if (run !== loads) return false
     // Read now, not before the requests: a choice made while they were on their
     // way is the one that stands
     const stored = readHome()
@@ -172,10 +276,10 @@ export function useArea() {
     // no area is named. For the same person the stored area still stands (and what
     // is on screen stays); with none, the guess does for this visit.
     if (list.length === 0) {
-      if (personChanged) return
+      if (personChanged) return false
       if (stored && region.value?.slug !== stored.slug) setRegion({ id: '', name: '', slug: stored.slug })
       if (!stored) setRegion(guess && { ...guess, name: '' })
-      return
+      return false
     }
     areas.value = list
 
@@ -190,7 +294,7 @@ export function useArea() {
       if (mine && mine.id !== home.id) {
         storeHome(mine, false)
         // A link that names a place decides what is shown; the home area still follows
-        if (!addressNamesPlace()) resetTo(mine)
+        if (!addressNamesPlace()) resetTo(mine, true)
       } else {
         setRegion(home)
       }
@@ -207,10 +311,10 @@ export function useArea() {
       // left. The replacement is guessed from the default centre, not from the map
       // view the old area left behind.
       const replacement = mine ?? listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
-      if (run !== loads) return
+      if (run !== loads) return false
       if (replacement) {
         storeHome(replacement, false)
-        resetTo(replacement)
+        resetTo(replacement, true)
       } else {
         unsaved.value = null
         try {
@@ -221,6 +325,7 @@ export function useArea() {
         setRegion(null)
       }
     }
+    return true
   }
 
   /**
@@ -260,7 +365,12 @@ export function useArea() {
     current,
     canChange,
     picks,
+    listed,
+    areaSlug,
+    areaPending,
     load,
+    refresh,
+    start,
     choose,
     setHomeArea,
     followAccountArea,

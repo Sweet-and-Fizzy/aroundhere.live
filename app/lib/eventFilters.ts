@@ -174,6 +174,31 @@ export function withLocationReset(state: EventFilterState, slug: string): EventF
   return already ? state : { ...state, selectedRegions: [slug], selectedCities: [], selectedVenueIds: [] }
 }
 
+// Areas named by a link or by saved filters are only as good as the list this
+// visitor was given: one it lacks is misspelt, gone, or hidden from them. The
+// listed ones stay. When none is listed, the towns that came with them go too,
+// which leaves no place named (the home area is then the default again) unless
+// a venue is named. With `keepTowns` the towns stay: the person has been
+// picking places, so they may be theirs.
+export function withListedRegions(state: EventFilterState, listed: string[], keepTowns = false): EventFilterState {
+  const kept = state.selectedRegions.filter(slug => listed.includes(slug))
+  if (kept.length === state.selectedRegions.length) return state
+  if (kept.length > 0 || keepTowns) return { ...state, selectedRegions: kept }
+  return { ...state, selectedRegions: [], selectedCities: [] }
+}
+
+export function namesPlace(state: EventFilterState): boolean {
+  return state.selectedRegions.length > 0 || state.selectedCities.length > 0 || state.selectedVenueIds.length > 0
+}
+
+// Venues named by a link or by saved filters are only as good as the venue list
+// this visitor was given: one it lacks would match nothing and empty the list,
+// so those are dropped.
+export function withVenuesChecked(state: EventFilterState, known: string[]): EventFilterState {
+  const kept = state.selectedVenueIds.filter(id => known.includes(id))
+  return kept.length === state.selectedVenueIds.length ? state : { ...state, selectedVenueIds: kept }
+}
+
 export interface ApiFilterContext {
   mapFilteredVenueIds: string[] | null
   favorites: FavoritesForFilters

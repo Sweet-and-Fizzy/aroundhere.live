@@ -5,7 +5,7 @@ import { fromZonedTime } from 'date-fns-tz'
 import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../services/recommendations'
 import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } from '../../utils/event-query'
 import { accountArea, usableAreaIds } from '../../utils/account-area'
-import { regionAccess } from '../../utils/region-visibility'
+import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -38,7 +38,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const filters = parseEventListQuery(query, timezone)
-  filters.includeHidden = (await regionAccess(event)).seesHidden
+  const access = await regionAccess(event)
+  filters.includeHidden = access.seesHidden
   const { startDate, endDate } = filters
   const limit = Math.min(parseInt(query.limit as string) || 50, 100)
   const offset = parseInt(query.offset as string) || 0
@@ -131,11 +132,7 @@ export default defineEventHandler(async (event) => {
 
   // If regions are specified, look up region IDs from region slugs
   if (filters.regions?.length) {
-    const regionRecords = await prisma.region.findMany({
-      where: { slug: { in: filters.regions } },
-      select: { id: true },
-    })
-    filters.regionIds = regionRecords.map(r => r.id)
+    filters.regionIds = await visibleRegionIds(prisma, filters.regions, access)
   }
 
   // The favorite artist and genre switches fall back to the account's area

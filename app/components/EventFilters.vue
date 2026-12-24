@@ -13,7 +13,6 @@ import GenreFilter from '~/components/filters/GenreFilter.vue'
 
 type CalendarDateRange = DateRange | any
 
-const { region: currentRegion } = useCurrentRegion()
 // Changing the home area saves a map view of it; an open map reopens there
 const { loggedIn } = useUserSession()
 const { favorites } = useFavorites()
@@ -43,15 +42,16 @@ const {
   onMapVisibleVenues: setMapVisibleVenues,
   onMapCenterChanged: setMapCenter,
   clearMapFilter,
+  setField,
+  removeVenue: removeSharedVenue,
+  touchLocation,
 } = useEventFilters()
 
 // Writable view of one field of the shared filter state
 function filterField<K extends keyof EventFilterState>(key: K) {
   return computed<EventFilterState[K]>({
     get: () => filters.value[key],
-    set: (value) => {
-      filters.value = { ...filters.value, [key]: value }
-    },
+    set: value => setField(key, value),
   })
 }
 
@@ -131,7 +131,7 @@ const locationPopoverOpen = ref(false)
 const MAP_BOUNDS_KEY = 'mapBounds'
 const mapAccordionOpen = ref<string | undefined>(undefined)
 // Rebuilt when the home area changes, without narrowing the list as it reopens
-const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => mapAccordionOpen.value !== undefined)
+const { key: mapKey, quiet: mapQuiet, byPerson: mapByPerson, settled: onMapReady, used: onMapUsed } = useMapRemount(() => mapAccordionOpen.value !== undefined)
 
 // Venues with coordinates for the map
 const venuesWithCoords = computed(() =>
@@ -140,7 +140,7 @@ const venuesWithCoords = computed(() =>
 
 function onMapVisibleVenues(venueIds: string[]) {
   if (mapQuiet.value) return
-  setMapVisibleVenues(venueIds, venuesWithCoords.value)
+  setMapVisibleVenues(venueIds, venuesWithCoords.value, mapByPerson.value)
 }
 
 // Track if map has been customized (search, locate, etc.)
@@ -148,7 +148,7 @@ const mapHasCustomCenter = computed(() => mapCenter.value !== null)
 
 function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
   if (mapQuiet.value) return
-  setMapCenter(center, venuesWithCoords.value)
+  setMapCenter(center, venuesWithCoords.value, mapByPerson.value)
 }
 
 function resetMap() {
@@ -179,7 +179,7 @@ const hasActiveFilters = computed(() => {
 
 // Reset all filters to defaults, keeping the current region
 function resetFilters() {
-  resetSharedFilters(currentRegion.value?.slug)
+  resetSharedFilters()
 }
 
 // Date preset labels for display
@@ -188,6 +188,7 @@ const datePresetLabels: Record<string, string> = { ...DATE_PRESET_LABELS, custom
 // A venue from outside the selected area brings its area along, so it is not hidden
 function pickVenue(venueId: string) {
   const city = props.venues?.find(v => v.id === venueId)?.city
+  touchLocation()
   filters.value = withVenuePicked(filters.value, { id: venueId, city }, props.facets?.cityRegions ?? {})
 }
 
@@ -364,9 +365,9 @@ watch(customDateRange, (newRange) => {
                   @toggle-region-selection="toggleRegionSelection"
                   @toggle-city="city => expandedCities.has(city) ? expandedCities.delete(city) : expandedCities.add(city)"
                   @toggle-city-selection="toggleCitySelection"
-                  @toggle-venue="venueId => selectedVenueIds.includes(venueId) ? selectedVenueIds.splice(selectedVenueIds.indexOf(venueId), 1) : pickVenue(venueId)"
+                  @toggle-venue="venueId => selectedVenueIds.includes(venueId) ? removeSharedVenue(venueId) : pickVenue(venueId)"
                   @select-venue="pickVenue"
-                  @remove-venue="venueId => selectedVenueIds.splice(selectedVenueIds.indexOf(venueId), 1)"
+                  @remove-venue="removeSharedVenue"
                 />
               </div>
             </template>
@@ -398,6 +399,9 @@ watch(customDateRange, (newRange) => {
                 @visible-venues="onMapVisibleVenues"
                 @center-changed="onMapCenterChanged"
                 @ready="onMapReady"
+                @pointerdown.capture="onMapUsed"
+                @wheel.capture.passive="onMapUsed"
+                @keydown.capture="onMapUsed"
               />
             </ClientOnly>
             <div class="flex items-center justify-between mt-2">

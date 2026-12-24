@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import type { H3Event } from 'h3'
 
 /**
@@ -58,4 +58,17 @@ export async function regionAccess(event: H3Event): Promise<RegionAccess> {
   const access = accessFor(role)
   if (access.seesHidden) setHeader(event, 'Cache-Control', 'private, no-store')
   return access
+}
+
+/**
+ * The ids of the regions a request names by slug, among those this visitor may
+ * see. A slug that is unknown or hidden from them is left out, so the result can
+ * be empty: the caller must then find nothing, never everything.
+ */
+export async function visibleRegionIds(prisma: PrismaClient, slugs: string[], access: RegionAccess): Promise<string[]> {
+  const regions = await prisma.region.findMany({
+    where: { slug: { in: slugs }, ...access.region },
+    select: { id: true },
+  })
+  return regions.map(region => region.id)
 }

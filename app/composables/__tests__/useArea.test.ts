@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ref, type Ref } from 'vue'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { nextTick, ref, type Ref } from 'vue'
 import { useArea } from '../useArea'
 import { useCurrentRegion } from '../useCurrentRegion'
 import { useEventFilters } from '../useEventFilters'
@@ -17,10 +17,11 @@ vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
   if (!store.has(key)) store.set(key, ref(init?.()))
   return store.get(key)
 })
-vi.stubGlobal('useRoute', () => ({ query }))
+const path = ref('/')
+vi.stubGlobal('useRoute', () => ({ query, get fullPath() { return path.value } }))
 vi.stubGlobal('useFavorites', () => ({ favorites: ref({ artists: [], venues: [], genres: [] }), loaded: ref(false) }))
 vi.stubGlobal('useUserSession', () => session)
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { regionName: 'Western Massachusetts' } }))
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { regionName: 'Western Massachusetts', defaultAreaSlug: 'pioneer-valley' } }))
 vi.stubGlobal('useCurrentRegion', useCurrentRegion)
 vi.stubGlobal('useEventFilters', useEventFilters)
 
@@ -64,6 +65,7 @@ beforeEach(() => {
   store.clear()
   localStorage.clear()
   query = {}
+  path.value = '/'
   session.loggedIn.value = false
   server = { regions: [boston, valley, upstate], accountRegion: null, nearest: valley }
   requests = []
@@ -680,6 +682,590 @@ describe('browsing is not choosing', () => {
   })
 
   it('offers nothing for filters to feed the home area with', () => {
-    expect(Object.keys(useArea()).sort()).toEqual(['areas', 'canChange', 'choose', 'current', 'followAccountArea', 'load', 'picks', 'setHomeArea'])
+    expect(Object.keys(useArea()).sort()).toEqual(['areaPending', 'areaSlug', 'areas', 'canChange', 'choose', 'current', 'followAccountArea', 'listed', 'load', 'picks', 'refresh', 'setHomeArea', 'start'])
+  })
+})
+
+// Lets the answers that are ready be used, without moving the clock
+const answered = () => vi.advanceTimersByTimeAsync(0)
+
+describe('the area pages show while the home area is being worked out', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const hang = () => {
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    return release
+  }
+
+  it('is the stored home area at once, before any lookup has answered', async () => {
+    storeHome('boston', true)
+    const release = hang()
+    const { areaSlug, current, load } = useArea()
+    const loading = load()
+    expect(areaSlug.value).toBe('boston')
+    expect(current.value).toBeNull()
+    release()
+    await loading
+    expect(areaSlug.value).toBe('boston')
+    expect(current.value).toEqual(boston)
+  })
+
+  it('on a first visit is nothing for a moment, then the site\'s default area, never no area', async () => {
+    vi.useFakeTimers()
+    hang()
+    const { areaSlug, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(1499)
+    expect(areaSlug.value).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(areaSlug.value).toBe('pioneer-valley')
+    expect(home()).toBeNull()
+  })
+
+  it('on a first visit is the area found as soon as it is found', async () => {
+    server.nearest = boston
+    const { areaSlug, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('boston')
+  })
+
+  it('is the default area straight away when the lookups fail, without waiting out the moment', async () => {
+    server.regions = new Error('down')
+    server.nearest = null
+    const { areaSlug, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('pioneer-valley')
+  })
+
+  it('is the stored area even when the list could not be loaded, and the default with nothing stored', async () => {
+    storeHome('upstate', true)
+    server.regions = new Error('down')
+    const { areaSlug, current, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('upstate')
+    expect(current.value).toBeNull()
+  })
+})
+
+describe('a slow answer', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('is used when it arrives, exactly as one on time would have been', async () => {
+    vi.useFakeTimers()
+    server.nearest = boston
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    const { areaSlug, areas, current, listed, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(areaSlug.value).toBe('pioneer-valley')
+    expect(listed.value).toBeNull()
+
+    release()
+    await answered()
+
+    expect(areas.value.map(a => a.slug)).toEqual(['boston', 'pioneer-valley', 'upstate'])
+    expect(current.value).toEqual(boston)
+    expect(areaSlug.value).toBe('boston')
+    expect(listed.value).toEqual(['boston', 'pioneer-valley', 'upstate'])
+    expect(home()).toEqual({ slug: 'boston', chosen: false })
+  })
+
+  it('replaces a stored home area the list turns out not to have, with the full reset', async () => {
+    vi.useFakeTimers()
+    storeHome('nyc', true)
+    saveFilters({ selectedRegions: ['nyc'], selectedCities: ['Brooklyn'] })
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    const { areaSlug, current, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(areaSlug.value).toBe('nyc')
+    expect(savedFilters().selectedRegions).toEqual(['nyc'])
+
+    release()
+    await answered()
+
+    expect(current.value).toEqual(valley)
+    expect(areaSlug.value).toBe('pioneer-valley')
+    expect(savedFilters()).toMatchObject({ selectedRegions: ['pioneer-valley'], selectedCities: [] })
+  })
+
+  it('is not used when it belongs to a load from before someone signed out', async () => {
+    vi.useFakeTimers()
+    signIn(null)
+    server.signedInRegions = [boston, valley, hidden]
+    storeHome('nyc', true)
+    let releaseAdmin!: () => void
+    hold = new Promise(resolve => (releaseAdmin = resolve))
+    const { areas, current, listed, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(6000)
+
+    session.loggedIn.value = false
+    server.regions = new Error('down')
+    hold = null
+    load()
+    await answered()
+    releaseAdmin()
+    await answered()
+
+    expect(areas.value).toEqual([])
+    expect(current.value).toBeNull()
+    expect(listed.value).toBeNull()
+  })
+})
+
+describe('the list this visitor was given', () => {
+  it('is not given out until the home area has been settled against it', async () => {
+    storeHome('nyc', true)
+    let release!: () => void
+    holdNearest = new Promise(resolve => (release = resolve))
+    const { areas, listed, load } = useArea()
+    const loading = load()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(areas.value.length).toBe(3)
+    expect(listed.value).toBeNull()
+    release()
+    await loading
+    expect(listed.value).toEqual(['boston', 'pioneer-valley', 'upstate'])
+  })
+
+  it('is not given out when it could not be loaded', async () => {
+    server.regions = new Error('down')
+    const { listed, load } = useArea()
+    await load()
+    expect(listed.value).toBeNull()
+  })
+
+  it('is not given out from the moment someone signs in or out until theirs has loaded', async () => {
+    signIn(null)
+    server.signedInRegions = [boston, valley, hidden]
+    const { listed, load } = useArea()
+    await load()
+    expect(listed.value).toEqual(['boston', 'pioneer-valley', 'nyc'])
+
+    // Signed out, and the header has not started the next load yet
+    session.loggedIn.value = false
+    expect(listed.value).toBeNull()
+
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    const loading = load()
+    expect(listed.value).toBeNull()
+    release()
+    await loading
+    expect(listed.value).toEqual(['boston', 'pioneer-valley', 'upstate'])
+  })
+})
+
+describe('a list that could not be loaded', () => {
+  afterEach(() => vi.useRealTimers())
+  const listRequests = () => requests.filter(r => r.url === '/api/regions').length
+
+  it('is asked for once more after a short delay, and used', async () => {
+    vi.useFakeTimers()
+    storeHome('boston', true)
+    server.regions = new Error('down')
+    const { current, listed, load } = useArea()
+    await load()
+    expect(listed.value).toBeNull()
+    server.regions = [boston, valley, upstate]
+
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(listRequests()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(listRequests()).toBe(2)
+    expect(current.value).toEqual(boston)
+    expect(listed.value).toEqual(['boston', 'pioneer-valley', 'upstate'])
+  })
+
+  it('is not asked for over and over on its own', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    await useArea().load()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(listRequests()).toBe(2)
+  })
+
+  it('is asked for again when the visitor comes back to the tab or moves to another page', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    const { current, start } = useArea()
+    const stop = start()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(listRequests()).toBe(2)
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    await answered()
+    expect(listRequests()).toBe(3)
+
+    path.value = '/venues'
+    await nextTick()
+    await answered()
+    expect(listRequests()).toBe(4)
+
+    server.regions = [boston, valley, upstate]
+    path.value = '/'
+    await nextTick()
+    await answered()
+    expect(current.value).toEqual(valley)
+
+    // With the list in hand there is nothing to ask again
+    path.value = '/venues'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await nextTick()
+    await answered()
+    expect(listRequests()).toBe(5)
+    stop()
+  })
+
+  it('is not asked for again while an answer is still on its way', async () => {
+    vi.useFakeTimers()
+    hold = new Promise(() => {})
+    const { refresh, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(6000)
+    refresh()
+    refresh()
+    expect(listRequests()).toBe(1)
+  })
+})
+
+describe('what the header starts', () => {
+  it('works out the home area, and again when someone signs in or out', async () => {
+    const { current, start } = useArea()
+    const stop = start()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(current.value).toEqual(valley)
+
+    signIn({ id: 'r2' })
+    await nextTick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(current.value).toEqual(boston)
+
+    stop()
+    const before = requests.length
+    session.loggedIn.value = false
+    path.value = '/elsewhere'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await nextTick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(requests.length).toBe(before)
+  })
+})
+
+describe('the area pages ask for when the list is known and holds no home area', () => {
+  it('is the site\'s default area when the list has it', async () => {
+    server.nearest = hidden
+    const { areaSlug, current, load } = useArea()
+    await load()
+    expect(current.value).toBeNull()
+    expect(areaSlug.value).toBe('pioneer-valley')
+  })
+
+  it('is the first listed area when the list does not have the default', async () => {
+    server.regions = [boston, upstate]
+    server.nearest = null
+    const { areaSlug, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('boston')
+  })
+
+  it('follows the device\'s home area as it is stored, replaced and removed', async () => {
+    const { areaSlug, setHomeArea, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('pioneer-valley')
+    setHomeArea('upstate')
+    expect(areaSlug.value).toBe('upstate')
+
+    // The list is gone and so is what was on screen: the stored slug still answers
+    server.regions = new Error('down')
+    session.loggedIn.value = true
+    await load()
+    expect(areaSlug.value).toBe('upstate')
+
+    // Changed in another tab meanwhile: the next load reads it again
+    storeHome('boston', true)
+    await load()
+    expect(areaSlug.value).toBe('boston')
+
+    // Stored but no longer offered, and nothing listed can replace it
+    server.regions = [upstate]
+    server.nearest = null
+    storeHome('nyc', true)
+    await load()
+    expect(home()).toBeNull()
+    server.regions = new Error('down')
+    session.loggedIn.value = false
+    await load()
+    expect(areaSlug.value).toBe('pioneer-valley')
+  })
+})
+
+describe('whether the area is still being worked out', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('is so on a first visit until an area is found or the short wait is over', async () => {
+    vi.useFakeTimers()
+    hold = new Promise(() => {})
+    const { areaPending, load } = useArea()
+    expect(areaPending.value).toBe(true)
+    load()
+    await vi.advanceTimersByTimeAsync(1499)
+    expect(areaPending.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(areaPending.value).toBe(false)
+  })
+
+  it('is over, with no area at all, when nothing can be found and no default is set', async () => {
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { regionName: 'Western Massachusetts', defaultAreaSlug: '' } }))
+    server.regions = new Error('down')
+    server.nearest = null
+    const { areaPending, areaSlug, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBeNull()
+    expect(areaPending.value).toBe(false)
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { regionName: 'Western Massachusetts', defaultAreaSlug: 'pioneer-valley' } }))
+  })
+})
+
+describe('an answer that comes after the person has acted on where the list looks', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const pickedTowns = () => {
+    const f = useEventFilters()
+    f.setField('selectedRegions', ['boston'])
+    f.setField('selectedCities', ['Cambridge', 'Somerville'])
+    return f
+  }
+
+  it('from the retried list does not reset their filters to the account\'s area, though the home area still follows it', async () => {
+    vi.useFakeTimers()
+    signIn({ id: 'r1' })
+    storeHome('boston', false)
+    server.regions = new Error('down')
+    openHomePage()
+    const { current, picks, load } = useArea()
+    await load()
+    const f = pickedTowns()
+    localStorage.setItem('mapBounds', MAP_VIEW)
+
+    server.regions = [boston, valley, upstate]
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(current.value).toEqual(valley)
+    expect(home()).toEqual({ slug: 'pioneer-valley', chosen: false })
+    expect(f.filters.value).toMatchObject({ selectedRegions: ['boston'], selectedCities: ['Cambridge', 'Somerville'] })
+    expect(localStorage.getItem('mapBounds')).toBe(MAP_VIEW)
+    expect(picks.value).toBe(0)
+  })
+
+  it('replacing a home area no longer offered does not reset their filters either', async () => {
+    vi.useFakeTimers()
+    storeHome('nyc', true)
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    openHomePage()
+    const { current, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(2000)
+    const f = pickedTowns()
+
+    release()
+    await answered()
+
+    expect(current.value).toEqual(valley)
+    expect(f.filters.value).toMatchObject({ selectedRegions: ['boston'], selectedCities: ['Cambridge', 'Somerville'] })
+  })
+
+  it('does reset them for the next person: signing in or out starts a new visit', async () => {
+    signIn(null)
+    server.signedInRegions = [boston, valley, hidden]
+    storeHome('nyc', true)
+    openHomePage()
+    const { load } = useArea()
+    await load()
+    const f = useEventFilters()
+    f.setField('selectedRegions', ['nyc'])
+    f.setField('selectedCities', ['Brooklyn'])
+
+    session.loggedIn.value = false
+    await load()
+
+    expect(f.filters.value).toMatchObject({ selectedRegions: ['pioneer-valley'], selectedCities: [] })
+  })
+
+  it('their own change of area still resets the filters', async () => {
+    openHomePage()
+    const { setHomeArea, load } = useArea()
+    await load()
+    const f = pickedTowns()
+    setHomeArea('upstate')
+    expect(f.filters.value).toMatchObject({ selectedRegions: ['upstate'], selectedCities: [] })
+  })
+})
+
+describe('asking again for a list that could not be loaded', () => {
+  afterEach(() => vi.useRealTimers())
+  const listRequests = () => requests.filter(r => r.url === '/api/regions').length
+
+  it('gives up on a request that has stalled, after a while, so it does not block asking again', async () => {
+    vi.useFakeTimers()
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    const { current, refresh, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(9999)
+    refresh()
+    expect(listRequests()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    hold = null
+    refresh()
+    expect(listRequests()).toBe(2)
+    await answered()
+    expect(current.value).toEqual(valley)
+
+    // The stalled one answers at last: it is no longer the latest, and changes nothing
+    server.nearest = boston
+    release()
+    await answered()
+    expect(current.value).toEqual(valley)
+  })
+
+  it('honours a stalled request that answers while it is still the latest', async () => {
+    vi.useFakeTimers()
+    let release!: () => void
+    hold = new Promise(resolve => (release = resolve))
+    const { current, load } = useArea()
+    load()
+    await vi.advanceTimersByTimeAsync(60000)
+    release()
+    await answered()
+    expect(current.value).toEqual(valley)
+  })
+
+  it('does not make the automatic second try after a newer load has started', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    const { load } = useArea()
+    await load()
+    await vi.advanceTimersByTimeAsync(1000)
+    server.regions = [boston, valley, upstate]
+    await load()
+    const before = listRequests()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(listRequests()).toBe(before)
+  })
+
+  it('makes the automatic second try again for a later failure, once a list has been loaded in between', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    const { load } = useArea()
+    await load()
+    server.regions = [boston, valley, upstate]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(listRequests()).toBe(2)
+
+    signIn(null)
+    server.regions = new Error('down')
+    await load()
+    expect(listRequests()).toBe(3)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(listRequests()).toBe(4)
+  })
+
+  it('makes it again for the next person after it was used up for the last', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    const { load } = useArea()
+    await load()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(listRequests()).toBe(2)
+
+    signIn(null)
+    await load()
+    expect(listRequests()).toBe(3)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(listRequests()).toBe(4)
+  })
+
+  it('asks for the next person\'s list even though the last person\'s was in hand', async () => {
+    const { refresh, load } = useArea()
+    await load()
+    signIn(null)
+    server.regions = new Error('down')
+    await load()
+    const before = listRequests()
+    refresh()
+    expect(listRequests()).toBe(before + 1)
+  })
+
+  it('does not ask when the tab is hidden, and stops asking altogether when the header goes', async () => {
+    vi.useFakeTimers()
+    server.regions = new Error('down')
+    const { start } = useArea()
+    const stop = start()
+    await vi.advanceTimersByTimeAsync(60000)
+    const before = listRequests()
+
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await answered()
+    expect(listRequests()).toBe(before)
+    state.mockRestore()
+
+    stop()
+    document.dispatchEvent(new Event('visibilitychange'))
+    path.value = '/somewhere'
+    await nextTick()
+    await answered()
+    expect(listRequests()).toBe(before)
+  })
+})
+
+describe('the home area stored on the device', () => {
+  it('is read again by each load, not remembered from the first', async () => {
+    storeHome('boston', true)
+    const { areaSlug, load } = useArea()
+    await load()
+    expect(areaSlug.value).toBe('boston')
+
+    storeHome('upstate', true)
+    server.regions = new Error('down')
+    signIn(null)
+    await load()
+    expect(areaSlug.value).toBe('upstate')
+  })
+})
+
+describe('the list of areas this visitor may see', () => {
+  const as = (role: string | null) => {
+    (session as { user?: unknown }).user = ref(role ? { role } : null)
+  }
+  afterEach(() => {
+    delete (session as { user?: unknown }).user
+  })
+
+  it.each([['ADMIN', true], ['MODERATOR', true], ['USER', false], [null, false]] as const)(
+    'for role %s has the group of venues with no area: %s', async (role, has) => {
+      as(role)
+      const { listed, load } = useArea()
+      await load()
+      expect(listed.value!.includes('other')).toBe(has)
+      expect(listed.value![0]).not.toBe('other')
+    })
+})
+
+describe('the area asked for when the list could not be loaded', () => {
+  it('is the nearest area found, on a first visit', async () => {
+    server.regions = new Error('down')
+    server.nearest = boston
+    const { areaSlug, current, load } = useArea()
+    await load()
+    expect(current.value).toBeNull()
+    expect(areaSlug.value).toBe('boston')
   })
 })

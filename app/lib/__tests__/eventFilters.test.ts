@@ -12,7 +12,10 @@ import {
   serializeFilters,
   shareableQuery,
   toApiFilters,
+  namesPlace,
   venuesWithinRadius,
+  withListedRegions,
+  withVenuesChecked,
   withLocationReset,
   withVenuePicked,
 } from '../eventFilters'
@@ -249,5 +252,71 @@ describe('withLocationReset', () => {
     const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] }
     withLocationReset(state, 'boston')
     expect(state).toMatchObject({ selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] })
+  })
+})
+
+describe('withListedRegions', () => {
+  const listed = ['pioneer-valley', 'in-the-berkshires']
+
+  it('returns the same state when every area named is in the list', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['in-the-berkshires'], selectedCities: ['Lenox'] }
+    expect(withListedRegions(state, listed)).toBe(state)
+  })
+  it('returns the same state when no area is named', () => {
+    const state = { ...defaultFilterState(), selectedCities: ['Lenox'] }
+    expect(withListedRegions(state, listed)).toBe(state)
+  })
+  it('drops an area the list does not have, keeping the other filters', () => {
+    const state = { ...defaultFilterState(), datePreset: 'weekend', selectedGenres: ['folk'], selectedRegions: ['berkshires'] }
+    expect(withListedRegions(state, listed)).toEqual({ ...state, selectedRegions: [] })
+  })
+  it('keeps the listed areas of a mix, and the towns and venues with them', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['nyc', 'in-the-berkshires', 'nope'], selectedCities: ['Lenox'], selectedVenueIds: ['v1'] }
+    expect(withListedRegions(state, listed)).toEqual({ ...state, selectedRegions: ['in-the-berkshires'] })
+  })
+  it('drops the towns that came with areas of which none is listed', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['nyc'], selectedCities: ['Brooklyn'] }
+    expect(withListedRegions(state, listed)).toEqual({ ...state, selectedRegions: [], selectedCities: [] })
+  })
+  it('leaves the place to a venue named beside them', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['berkshires'], selectedCities: ['Lenox'], selectedVenueIds: ['v1'] }
+    expect(withListedRegions(state, listed)).toEqual({ ...state, selectedRegions: [], selectedCities: [] })
+  })
+  it('treats the group of venues with no area like any other: kept only when the list has it', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['other'] }
+    expect(withListedRegions(state, [...listed, 'other'])).toBe(state)
+    expect(withListedRegions(state, listed)).toEqual({ ...state, selectedRegions: [] })
+  })
+  it('keeps the towns when told they are the person\'s own picks', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['nyc'], selectedCities: ['Lenox'] }
+    expect(withListedRegions(state, listed, true)).toEqual({ ...state, selectedRegions: [] })
+  })
+})
+
+describe('withVenuesChecked', () => {
+  const known = ['v1', 'v2']
+
+  it('returns the same state when every venue named is one this visitor has', () => {
+    const state = { ...defaultFilterState(), selectedVenueIds: ['v2'] }
+    expect(withVenuesChecked(state, known)).toBe(state)
+  })
+  it('drops venues that are not among theirs and keeps the rest, and everything else', () => {
+    const state = { ...defaultFilterState(), datePreset: 'weekend', selectedRegions: ['berkshires'], selectedCities: ['Lenox'], selectedVenueIds: ['nope', 'v1'] }
+    expect(withVenuesChecked(state, known)).toEqual({ ...state, selectedVenueIds: ['v1'] })
+  })
+  it('leaves no place named when the only venue named was not theirs', () => {
+    const state = { ...defaultFilterState(), selectedVenueIds: ['nope'] }
+    expect(withVenuesChecked(state, known)).toEqual(defaultFilterState())
+  })
+})
+
+describe('namesPlace', () => {
+  it('is false when no area, town or venue is named', () => {
+    expect(namesPlace(defaultFilterState())).toBe(false)
+  })
+  it('is true for an area, a town or a venue', () => {
+    expect(namesPlace({ ...defaultFilterState(), selectedRegions: ['berkshires'] })).toBe(true)
+    expect(namesPlace({ ...defaultFilterState(), selectedCities: ['Lenox'] })).toBe(true)
+    expect(namesPlace({ ...defaultFilterState(), selectedVenueIds: ['v1'] })).toBe(true)
   })
 })

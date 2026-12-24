@@ -83,22 +83,13 @@ watch(viewMode, (newMode) => {
   localStorage.setItem('eventViewMode', newMode)
 })
 
-// Shared filter state; the panels edit it and this page fetches when it changes
-const {
-  apiFilters,
-  pendingVenueSlugs,
-  restore,
-  resolvePendingVenues,
-  canAutoSelectRegion,
-  autoSelectRegion,
-  persist,
-  clearFiltersKeepSearch,
-} = useEventFilters()
-// The header works out the home area (useArea); this page waits for it
-const { region: currentRegion, loaded: currentRegionLoaded } = useCurrentRegion()
-
-// The filters behind the events on screen; facets, paging and the search hints follow these
-const currentFilters = ref<EventFilters>({})
+// Shared filter state; the panels edit it, and the loader asks for events when it
+// changes. The header works out the home area; the loader does not wait on it
+// except on a first visit, briefly (waitingForArea).
+const { clearFiltersKeepSearch } = useEventFilters()
+const { currentFilters, waitingForArea, start: startEventList, stop: stopEventList } = useEventListLoader(venues, { error: eventsError, fetchEvents, searchEvents })
+onMounted(startEventList)
+onUnmounted(stopEventList)
 
 // Refetch when attendance changes and myEvents filter is active
 watch(attendance, () => {
@@ -223,127 +214,13 @@ const recommendationScores = computed(() => {
   return map
 })
 
-// Fetch facet counts based on current filters (including search query)
-const facetParams = computed(() => {
-  const params: Record<string, string> = {}
-  if (currentFilters.value.q) params.q = currentFilters.value.q
-  if (currentFilters.value.startDate) params.startDate = currentFilters.value.startDate
-  if (currentFilters.value.endDate) params.endDate = currentFilters.value.endDate
-  if (currentFilters.value.venueIds?.length) params.venueIds = currentFilters.value.venueIds.join(',')
-  if (currentFilters.value.genres?.length) params.genres = currentFilters.value.genres.join(',')
-  if (currentFilters.value.cities?.length) params.cities = currentFilters.value.cities.join(',')
-  if (currentFilters.value.eventTypes?.length) params.eventTypes = currentFilters.value.eventTypes.join(',')
-  if (currentFilters.value.musicOnly !== undefined) params.musicOnly = String(currentFilters.value.musicOnly)
-  if (currentFilters.value.nonMusicOnly) params.nonMusicOnly = 'true'
-  if (currentFilters.value.regions?.length) params.regions = currentFilters.value.regions.join(',')
-  if (currentFilters.value.favoriteArtistIds?.length) params.favoriteArtistIds = currentFilters.value.favoriteArtistIds.join(',')
-  if (currentFilters.value.favoriteVenueIds?.length) params.favoriteVenueIds = currentFilters.value.favoriteVenueIds.join(',')
-  if (currentFilters.value.favoriteGenres?.length) params.favoriteGenres = currentFilters.value.favoriteGenres.join(',')
-  if (currentFilters.value.favoritesOnly) params.favoritesOnly = 'true'
-  return params
-})
-
-// Facets data - fetched manually to avoid useFetch watch causing scroll issues
-interface FacetsData {
-  venueCounts: Record<string, number>
-  genreCounts: Record<string, number>
-  typeCounts: Record<string, number>
-  cityCounts: Record<string, number>
-  cityRegions: Record<string, string>
-  musicCount: number
-  nonMusicCount: number
-}
-const facetsData = ref<FacetsData | null>(null)
-
-// Fetch facets when filters change
-watch(facetParams, async (params) => {
-  try {
-    facetsData.value = await $fetch<FacetsData>('/api/events/facets', { params })
-  } catch {
-    // Ignore facet fetch errors
-  }
-}, { immediate: true })
-
-const facets = computed(() => facetsData.value ?? undefined)
-
-// Fetch only when the filters actually differ from the last request, since the
-// computed filters re-evaluate on unrelated changes (favorites loading, restores)
-// Kept across navigations, since the loaded events persist in useState too
-const lastRequestKey = useState('event-filters-last-request', () => '')
-let regionFallback: ReturnType<typeof setTimeout> | undefined
-async function requestEvents(filters: EventFilters) {
-  clearTimeout(regionFallback)
-  regionFallback = undefined
-  const key = JSON.stringify(filters)
-  if (key === lastRequestKey.value) return
-  lastRequestKey.value = key
-  currentFilters.value = filters
-  if (filters.q) {
-    await searchEvents(filters)
-  } else {
-    await fetchEvents(filters)
-  }
-  // Let the same filters be tried again after a failure
-  if (eventsError.value && lastRequestKey.value === key) {
-    lastRequestKey.value = ''
-  }
-}
+// Counts beside each filter option, for the filters behind the events on screen
+const { facets } = useEventFacets(currentFilters)
 
 // Clear filters and search again (for "search all events" hint)
 function searchAllEvents() {
   clearFiltersKeepSearch()
 }
-
-// Saved filters only exist in the browser, so they're applied after mount to keep
-// hydration matching the server render
-let searchTimeout: ReturnType<typeof setTimeout> | undefined
-onMounted(() => {
-  restore(venues.value)
-
-  // Reflect the restored filters in the URL right away, so it can be shared
-  persist(venues.value)
-
-  // Events persist across navigations via useState, so a return trip with the same
-  // filters shows them as-is; a link with new filters fetches
-  if (events.value.length > 0 && JSON.stringify(apiFilters.value) === lastRequestKey.value) {
-    currentFilters.value = apiFilters.value
-  } else if (pendingVenueSlugs.value.length === 0) {
-    if (canAutoSelectRegion() && !currentRegionLoaded.value) {
-      // First visit: wait briefly for region detection so the first request already
-      // uses the visitor's region, falling back to defaults if detection is slow
-      regionFallback = setTimeout(() => requestEvents(apiFilters.value), 1500)
-    } else {
-      requestEvents(apiFilters.value)
-    }
-  }
-
-  // Registered after the first request so restoring doesn't fetch twice
-  watch(apiFilters, (next, prev) => {
-    persist(venues.value)
-    clearTimeout(searchTimeout)
-    // Typing in search waits for a pause; any other change fetches right away
-    const onlySearchChanged = prev && JSON.stringify({ ...next, q: undefined }) === JSON.stringify({ ...prev, q: undefined })
-    if (onlySearchChanged) {
-      searchTimeout = setTimeout(() => requestEvents(apiFilters.value), 300)
-    } else {
-      requestEvents(next)
-    }
-  })
-
-  watch(venues, (list) => resolvePendingVenues(list))
-
-  watch(currentRegionLoaded, (loaded) => {
-    if (!loaded) return
-    autoSelectRegion(currentRegion.value?.slug)
-    // Release a first request that was waiting on the region
-    if (regionFallback) requestEvents(apiFilters.value)
-  }, { immediate: true })
-})
-
-onUnmounted(() => {
-  clearTimeout(searchTimeout)
-  clearTimeout(regionFallback)
-})
 
 async function loadMore() {
   const newOffset = pagination.value.offset + pagination.value.limit
@@ -639,7 +516,7 @@ useHead({
         <div class="flex flex-col gap-1 mb-3 sm:mb-4 px-1">
           <div class="flex justify-between items-center">
             <h2 class="text-sm sm:text-lg font-semibold text-gray-700">
-              <span v-if="loading">Loading...</span>
+              <span v-if="loading || waitingForArea">Loading...</span>
               <span v-else-if="isSearching">
                 {{ events.length }} result{{ events.length !== 1 ? 's' : '' }} for "{{ currentFilters.q }}"
               </span>
@@ -729,7 +606,7 @@ useHead({
         <!-- Event List -->
         <EventList
           :events="events"
-          :loading="loading"
+          :loading="loading || waitingForArea"
           :view-mode="viewMode"
           :active-event-types="currentFilters.eventTypes"
           :recommendation-reasons="recommendationReasons"

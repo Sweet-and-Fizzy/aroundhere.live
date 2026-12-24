@@ -190,3 +190,17 @@ describe('favorite artists and genres keep to an area', () => {
     expect(favoritesNeedAccountArea(filters({}))).toBe(false)
   })
 })
+
+describe('areas named by slug', () => {
+  it('match nothing when none of them was found', () => {
+    expect(eventFilterConditions(filters({ regions: ['berkshires'], regionIds: [] }))).toContainEqual({ regionId: { in: [] } })
+  })
+
+  it('match nothing when a handler never looked them up', () => {
+    expect(eventFilterConditions(filters({ regions: ['berkshires'] }))).toContainEqual({ regionId: { in: [] } })
+  })
+
+  it('still count as naming an area for the favorite switches, so the account\'s area is not used instead', () => {
+    expect(favoritesNeedAccountArea(filters({ favoriteArtistIds: ['a1'], regions: ['berkshires'], regionIds: [] }))).toBe(false)
+  })
+})

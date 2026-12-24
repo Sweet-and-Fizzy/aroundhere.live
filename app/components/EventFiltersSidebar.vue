@@ -14,7 +14,6 @@ import LocationFilter from '~/components/filters/LocationFilter.vue'
 
 type CalendarDateRange = DateRange | any
 
-const { region: currentRegion } = useCurrentRegion()
 // Changing the home area saves a map view of it; an open map reopens there
 
 // User session for favorites filter
@@ -46,15 +45,16 @@ const {
   onMapVisibleVenues: setMapVisibleVenues,
   onMapCenterChanged: setMapCenter,
   clearMapFilter,
+  setField,
+  removeVenue: removeSharedVenue,
+  touchLocation,
 } = useEventFilters()
 
 // Writable view of one field of the shared filter state
 function filterField<K extends keyof EventFilterState>(key: K) {
   return computed<EventFilterState[K]>({
     get: () => filters.value[key],
-    set: (value) => {
-      filters.value = { ...filters.value, [key]: value }
-    },
+    set: value => setField(key, value),
   })
 }
 
@@ -135,7 +135,7 @@ const {
 const showMap = ref(false)
 const showMapModal = ref(false)
 // Rebuilt when the home area changes, without narrowing the list as it reopens
-const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => showMapModal.value)
+const { key: mapKey, quiet: mapQuiet, byPerson: mapByPerson, settled: onMapReady, used: onMapUsed } = useMapRemount(() => showMapModal.value)
 
 // Shared localStorage key for map bounds
 const MAP_BOUNDS_KEY = 'mapBounds'
@@ -166,12 +166,12 @@ const availableGenres = computed(() => {
 
 function onMapVisibleVenues(venueIds: string[]) {
   if (mapQuiet.value) return
-  setMapVisibleVenues(venueIds, venuesWithCoords.value)
+  setMapVisibleVenues(venueIds, venuesWithCoords.value, mapByPerson.value)
 }
 
 function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
   if (mapQuiet.value) return
-  setMapCenter(center, venuesWithCoords.value)
+  setMapCenter(center, venuesWithCoords.value, mapByPerson.value)
 }
 
 function resetMap() {
@@ -219,7 +219,7 @@ const activeFilterCount = computed(() => {
 
 // Reset all filters to defaults, keeping the current region
 function resetFilters() {
-  resetSharedFilters(currentRegion.value?.slug)
+  resetSharedFilters()
   showMapModal.value = false
 }
 
@@ -395,6 +395,7 @@ const selectedVenueObjects = locationSelectedVenueObjects
 // Picking a venue keeps the selected area, the same as the phone panel
 function pickVenue(venueId: string) {
   const city = props.venues?.find(v => v.id === venueId)?.city
+  touchLocation()
   filters.value = withVenuePicked(filters.value, { id: venueId, city }, props.facets?.cityRegions ?? {})
 }
 
@@ -405,10 +406,7 @@ function selectVenueFromSearch(venueId: string) {
 }
 
 function removeVenue(venueId: string) {
-  const index = selectedVenueIds.value.indexOf(venueId)
-  if (index !== -1) {
-    selectedVenueIds.value.splice(index, 1)
-  }
+  removeSharedVenue(venueId)
 }
 
 // Toggle venue selection
@@ -417,7 +415,7 @@ function toggleVenue(venueId: string) {
   if (index === -1) {
     pickVenue(venueId)
   } else {
-    selectedVenueIds.value.splice(index, 1)
+    removeSharedVenue(venueId)
   }
 }
 
@@ -577,6 +575,9 @@ onMounted(() => {
                 @visible-venues="onMapVisibleVenues"
                 @center-changed="onMapCenterChanged"
                 @ready="onMapReady"
+                @pointerdown.capture="onMapUsed"
+                @wheel.capture.passive="onMapUsed"
+                @keydown.capture="onMapUsed"
               />
             </ClientOnly>
           </div>

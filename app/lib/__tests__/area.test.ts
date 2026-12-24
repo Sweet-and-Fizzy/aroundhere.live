@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaChoices, areaLabel, boundsAround, footerArea, listedArea, savedMapCentre } from '../area'
+import { areaChoices, areaLabel, areaMapView, areaNameFor, boundsAround, footerArea, listedArea, savedMapCentre, venuesPageView } from '../area'
 
 const valley = { id: 'r1', name: 'the Pioneer Valley', slug: 'pioneer-valley', centroidLat: 42.32, centroidLng: -72.63, defaultRadius: 25 }
 const boston = { id: 'r2', name: 'Boston', slug: 'boston', centroidLat: 42.36, centroidLng: -71.06, defaultRadius: 15 }
@@ -106,5 +106,55 @@ describe('the footer\'s area line and its dialog', () => {
 
   it('shows nothing for an area the list does not have', () => {
     expect(footerArea(areaChoices([boston, valley]), hidden)).toBeNull()
+  })
+})
+
+describe('the name shown for an area a filter names', () => {
+  it('is the name the events gave, without a leading "the"', () => {
+    expect(areaNameFor('pioneer-valley', { 'pioneer-valley': 'the Pioneer Valley' }, [])).toBe('Pioneer Valley')
+  })
+
+  it('is otherwise the name in the list this visitor was given', () => {
+    expect(areaNameFor('boston', {}, areaChoices([boston, valley]))).toBe('Boston')
+  })
+
+  it('is never the slug, which could be a hidden area\'s', () => {
+    expect(areaNameFor('nyc', {}, areaChoices([boston, valley]))).toBeNull()
+  })
+})
+
+describe('the venues page', () => {
+  const venues = [
+    { id: 'v1', region: { slug: 'pioneer-valley' } },
+    { id: 'v2', region: { slug: 'boston' } },
+    { id: 'v3', region: null },
+    { id: 'v4' },
+  ]
+
+  it('shows the venues of the area alone', () => {
+    expect(venuesPageView(venues, 'pioneer-valley')).toEqual({ loading: false, venues: [venues[0]] })
+  })
+
+  it('shows none of them, as loading, while there is no area to show yet', () => {
+    expect(venuesPageView(venues, null)).toEqual({ loading: true, venues: [] })
+  })
+
+  it('shows no venues for an area that has none, or that this visitor has no venues of', () => {
+    expect(venuesPageView(venues, 'nyc')).toEqual({ loading: false, venues: [] })
+  })
+})
+
+describe('the map view of an area', () => {
+  it('reaches the area\'s radius each way from its centre', () => {
+    expect(areaMapView(boston)).toEqual(boundsAround(42.36, -71.06, 15))
+  })
+
+  it('reaches 25 miles when the area has no radius', () => {
+    expect(areaMapView({ ...boston, defaultRadius: null })).toEqual(boundsAround(42.36, -71.06, 25))
+  })
+
+  it('is nothing for an area with no centre, or no area', () => {
+    expect(areaMapView(holding)).toBeNull()
+    expect(areaMapView(null)).toBeNull()
   })
 })

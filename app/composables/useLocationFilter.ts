@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { areaNameFor } from '../lib/area'
 
 export interface Venue {
   id: string
@@ -37,6 +38,7 @@ export function useLocationFilter(
   selectedVenueIds: Ref<string[]>
 ) {
   const { regionName: currentRegionName } = useCurrentRegion()
+  const { areas } = useArea()
 
   // Track expanded state for hierarchical display
   const expandedRegions = ref<Set<string>>(new Set())
@@ -248,11 +250,10 @@ export function useLocationFilter(
     }
   }
 
-  // Helper to get friendly region name from slug, stripping leading "the "
+  // The name for a selected area. One with no name yet (the list is still loading,
+  // or does not have it) is not shown by its slug, which could name a hidden area.
   const getRegionDisplayName = (slug: string): string => {
-    const regionNamesMap = facets.value?.regionNames ?? {}
-    const name = regionNamesMap[slug] || slug
-    return name.replace(/^the /i, '')
+    return areaNameFor(slug, facets.value?.regionNames ?? {}, areas.value) ?? 'Area'
   }
 
   // Generate an intelligent summary label showing regions, cities, or venues

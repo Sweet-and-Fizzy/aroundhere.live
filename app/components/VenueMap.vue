@@ -27,6 +27,7 @@ interface MapCenter {
 const props = defineProps<{
   venues: Venue[]
   persistKey?: string // localStorage key for persisting map bounds
+  openOn?: MapBounds | null // Open on this view; for a map with no persistKey
   showControls?: boolean // Show search, locate, and radius controls
   forceCenter?: boolean // Force center on venues, ignore saved bounds
 }>()
@@ -139,7 +140,7 @@ function onRadiusChange(newRadius: number | 'view') {
 }
 
 // Load saved bounds from localStorage
-const savedBounds = ref<MapBounds | null>(null)
+const savedBounds = ref<MapBounds | null>(props.openOn ?? null)
 if (import.meta.client && props.persistKey) {
   try {
     const saved = localStorage.getItem(props.persistKey)
