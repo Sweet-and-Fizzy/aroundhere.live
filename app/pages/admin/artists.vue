@@ -701,7 +701,7 @@ useSeoMeta({
               <td class="px-6 py-4 whitespace-nowrap">
                 <button
                   class="flex items-center gap-2 hover:bg-gray-100 rounded px-2 py-1 -mx-2 -my-1 transition-colors"
-                  title="Click to edit MusicBrainz match"
+                  :title="artist.musicbrainzMatchNote || 'Click to edit MusicBrainz match'"
                   @click="openMusicBrainzModal(artist)"
                 >
                   <UIcon
@@ -1249,7 +1249,7 @@ useSeoMeta({
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-orange-800 truncate">
-                  {{ musicBrainzSearchArtist.musicbrainzId }}
+                  {{ musicBrainzSearchArtist.musicbrainzName || musicBrainzSearchArtist.musicbrainzId }}
                 </span>
                 <a
                   :href="`https://musicbrainz.org/artist/${musicBrainzSearchArtist.musicbrainzId}`"
@@ -1262,6 +1262,12 @@ useSeoMeta({
                   />
                 </a>
               </div>
+              <p
+                v-if="musicBrainzSearchArtist.musicbrainzMatchNote"
+                class="mt-1 text-xs text-orange-700"
+              >
+                {{ musicBrainzSearchArtist.musicbrainzMatchNote }}
+              </p>
               <div
                 v-if="musicBrainzSearchArtist.musicbrainzTags?.length"
                 class="mt-2 flex flex-wrap gap-1"

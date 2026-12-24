@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { publicArtist } from '../artist-public'
+import { publicArtist, publicEventArtists } from '../artist-public'
 
 const artist = {
   id: 'a',
@@ -15,6 +15,19 @@ const artist = {
   musicbrainzDescription: 'Belarussian rock band',
   musicbrainzTags: ['belarus'],
   musicbrainzRelatedIds: ['other'],
+  website: 'https://torband.by',
+  socialLinks: { instagram: 'https://instagram.com/torband' },
+}
+const internal = {
+  spotifyMatchSource: 'ai',
+  spotifyMatchNote: 'Shared name. Releases are Belarusian rock.',
+  spotifyMatchCheckedAt: new Date(),
+  spotifyMatchTriedAt: new Date(),
+  spotifyMatchFlagged: true,
+  musicbrainzName: 'TOR BAND',
+  musicbrainzSpotifyId: 'sp-tor',
+  musicbrainzMatchNote: 'Name is close but not the same: TOR BAND.',
+  musicbrainzMatchCheckedAt: new Date(),
 }
 
 describe('artist details shown to the public', () => {
@@ -30,7 +43,27 @@ describe('artist details shown to the public', () => {
       musicbrainzDescription: null,
       musicbrainzTags: [],
       musicbrainzRelatedIds: [],
+      website: null,
+      socialLinks: null,
     })
+  })
+
+  it('shows the website and social links of a Spotify-only artist only once MusicBrainz is approved', () => {
+    const hidden = publicArtist({ ...artist, spotifyMatchStatus: 'VERIFIED', musicbrainzMatchStatus: 'NO_MATCH' })
+    expect(hidden).toMatchObject({ website: null, socialLinks: null })
+  })
+
+  it.each(['NEEDS_REVIEW', 'AUTO_MATCHED', 'VERIFIED'])('never shows the notes kept for reviewers, for a match that is %s', (status) => {
+    const shown = publicArtist({ ...artist, ...internal, spotifyMatchStatus: status, musicbrainzMatchStatus: status })
+    for (const field of Object.keys(internal)) expect(shown).not.toHaveProperty(field)
+    expect(JSON.stringify(shown)).not.toContain('TOR BAND.')
+  })
+
+  it('treats the artists on an event the same way', () => {
+    const lineup = publicEventArtists([{ order: 1, artist: { ...artist, ...internal } }])
+    expect(lineup[0]).toMatchObject({ order: 1, artist: { name: 'Rev Tor Band', spotifyId: null, website: null } })
+    expect(lineup[0]!.artist).not.toHaveProperty('musicbrainzMatchNote')
+    expect(lineup[0]!.artist).not.toHaveProperty('spotifyMatchNote')
   })
 
   it.each(['AUTO_MATCHED', 'VERIFIED'])('keeps them for a match that is %s', (status) => {

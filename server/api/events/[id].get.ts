@@ -1,6 +1,7 @@
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
 import { regionAccess } from '../../utils/region-visibility'
+import { publicEventArtists } from '../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
   setCacheHeaders(event)
@@ -52,5 +53,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return eventData
+  return { ...eventData, eventArtists: publicEventArtists(eventData.eventArtists) }
 })
