@@ -14,6 +14,7 @@ import GenreFilter from '~/components/filters/GenreFilter.vue'
 type CalendarDateRange = DateRange | any
 
 const { region: currentRegion } = useCurrentRegion()
+// Changing the home area saves a map view of it; an open map reopens there
 const { loggedIn } = useUserSession()
 const { favorites } = useFavorites()
 
@@ -129,6 +130,8 @@ const locationPopoverOpen = ref(false)
 // Shared localStorage key for map bounds (used across all pages)
 const MAP_BOUNDS_KEY = 'mapBounds'
 const mapAccordionOpen = ref<string | undefined>(undefined)
+// Rebuilt when the home area changes, without narrowing the list as it reopens
+const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => mapAccordionOpen.value !== undefined)
 
 // Venues with coordinates for the map
 const venuesWithCoords = computed(() =>
@@ -136,6 +139,7 @@ const venuesWithCoords = computed(() =>
 )
 
 function onMapVisibleVenues(venueIds: string[]) {
+  if (mapQuiet.value) return
   setMapVisibleVenues(venueIds, venuesWithCoords.value)
 }
 
@@ -143,6 +147,7 @@ function onMapVisibleVenues(venueIds: string[]) {
 const mapHasCustomCenter = computed(() => mapCenter.value !== null)
 
 function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
+  if (mapQuiet.value) return
   setMapCenter(center, venuesWithCoords.value)
 }
 
@@ -386,11 +391,13 @@ watch(customDateRange, (newRange) => {
           <div class="p-2">
             <ClientOnly>
               <VenueMap
+                :key="mapKey"
                 :venues="venuesWithCoords"
                 :persist-key="MAP_BOUNDS_KEY"
                 :show-controls="true"
                 @visible-venues="onMapVisibleVenues"
                 @center-changed="onMapCenterChanged"
+                @ready="onMapReady"
               />
             </ClientOnly>
             <div class="flex items-center justify-between mt-2">

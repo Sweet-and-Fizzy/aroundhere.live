@@ -13,6 +13,7 @@ import {
   shareableQuery,
   toApiFilters,
   venuesWithinRadius,
+  withLocationReset,
   withVenuePicked,
 } from '../eventFilters'
 
@@ -211,5 +212,42 @@ describe('shareableQuery', () => {
   })
   it('says so when an "only from my" switch was on', () => {
     expect(shareableQuery({ ...defaultFilterState(), filterByFavoriteGenres: true }, venues).leftOutPersonal).toBe(true)
+  })
+})
+
+describe('withLocationReset', () => {
+  it('shows that area alone and clears towns and venues', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley', 'berkshires'], selectedCities: ['Northampton'], selectedVenueIds: ['v1'] }
+    expect(withLocationReset(state, 'boston')).toMatchObject({ selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] })
+  })
+  it('clears a town ticked with no area named', () => {
+    const state = { ...defaultFilterState(), selectedCities: ['Northampton'] }
+    expect(withLocationReset(state, 'boston')).toEqual({ ...defaultFilterState(), selectedRegions: ['boston'] })
+  })
+  it('clears towns and venues even when the area is the one already named', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['boston'], selectedCities: ['Cambridge'], selectedVenueIds: ['v9'] }
+    expect(withLocationReset(state, 'boston')).toMatchObject({ selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] })
+  })
+  it('keeps dates, kinds, genres, the search and the personal filters', () => {
+    const state = {
+      ...defaultFilterState(),
+      searchQuery: 'jazz',
+      datePreset: 'weekend',
+      selectedGenres: ['folk'],
+      selectedEventTypes: ['COMEDY'],
+      recommended: true,
+      filterByFavoriteArtists: true,
+      selectedRegions: ['pioneer-valley'],
+    }
+    expect(withLocationReset(state, 'boston')).toEqual({ ...state, selectedRegions: ['boston'] })
+  })
+  it('returns the same state when the location is already exactly that area', () => {
+    const state = { ...defaultFilterState(), datePreset: 'today', selectedRegions: ['boston'] }
+    expect(withLocationReset(state, 'boston')).toBe(state)
+  })
+  it('does not change the given state', () => {
+    const state = { ...defaultFilterState(), selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] }
+    withLocationReset(state, 'boston')
+    expect(state).toMatchObject({ selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] })
   })
 })

@@ -166,4 +166,74 @@ describe('useEventFilters', () => {
     autoSelectRegion('pioneer-valley')
     expect(canAutoSelectRegion()).toBe(false)
   })
+
+  describe('resetting the location to an area', () => {
+    const saved = () => JSON.parse(localStorage.getItem('eventFilters')!)
+
+    it('shows that area alone on the open list, clears the map narrowing, keeps the rest and saves it', () => {
+      const { filters, mapFilteredVenueIds, mapCenter, restore, resetLocation } = useEventFilters()
+      restore(venues)
+      filters.value = { ...filters.value, datePreset: 'weekend', selectedRegions: ['pioneer-valley'], selectedCities: ['Northampton'], selectedVenueIds: ['v1'] }
+      mapFilteredVenueIds.value = ['v1']
+      mapCenter.value = { lat: 42.3, lng: -72.6, radius: 10 }
+
+      expect(resetLocation('boston')).toBe(true)
+
+      const expected = { datePreset: 'weekend', selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] }
+      expect(filters.value).toMatchObject(expected)
+      expect(saved()).toMatchObject(expected)
+      expect(mapFilteredVenueIds.value).toBeNull()
+      expect(mapCenter.value).toBeNull()
+    })
+
+    it('reaches the home page when done on another page before the list was opened', () => {
+      localStorage.setItem('eventFilters', JSON.stringify({ datePreset: 'today', selectedRegions: ['pioneer-valley'], selectedCities: ['Northampton'] }))
+      const { filters, restore, resetLocation } = useEventFilters()
+
+      resetLocation('boston')
+      restore(venues)
+
+      expect(filters.value).toMatchObject({ datePreset: 'today', selectedRegions: ['boston'], selectedCities: [] })
+    })
+
+    it('reaches the home page for a first-time visitor with nothing saved', () => {
+      const { filters, restore, resetLocation, autoSelectRegion } = useEventFilters()
+
+      resetLocation('boston')
+      restore(venues)
+      autoSelectRegion('pioneer-valley')
+
+      expect(filters.value.selectedRegions).toEqual(['boston'])
+    })
+
+    it('does nothing at all when the location is already exactly that area', () => {
+      const { filters, restore, resetLocation } = useEventFilters()
+      restore(venues)
+      filters.value = { ...filters.value, selectedRegions: ['boston'] }
+      const before = filters.value
+
+      expect(resetLocation('boston')).toBe(false)
+
+      expect(filters.value).toBe(before)
+      expect(localStorage.getItem('eventFilters')).toBeNull()
+    })
+
+    it('still clears a map narrowing when the filters already name just that area', () => {
+      const { filters, mapFilteredVenueIds, restore, resetLocation } = useEventFilters()
+      restore(venues)
+      filters.value = { ...filters.value, selectedRegions: ['boston'] }
+      mapFilteredVenueIds.value = ['v1']
+
+      expect(resetLocation('boston')).toBe(true)
+      expect(mapFilteredVenueIds.value).toBeNull()
+    })
+
+    it('does not put filters in the address of the page it was done on', () => {
+      const before = window.location.href
+      const { restore, resetLocation } = useEventFilters()
+      restore(venues)
+      resetLocation('boston')
+      expect(window.location.href).toBe(before)
+    })
+  })
 })

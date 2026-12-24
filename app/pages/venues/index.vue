@@ -60,12 +60,9 @@ function handleFilter(filters: Record<string, any>) {
 
 const config = useRuntimeConfig()
 const canonicalUrl = `${config.public.siteUrl}/venues`
-const { regionName, updateRegion } = useCurrentRegion()
-
-// Handle map center changes to update region
-function onCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
-  updateRegion(center.lat, center.lng)
-}
+const { regionName } = useCurrentRegion()
+// Changing the home area saves a map view of it; the map reopens there
+const { picks: areaPicks } = useArea()
 
 useSeoMeta({
   title: 'Venues - AroundHere',
@@ -114,11 +111,11 @@ useHead({
       <ClientOnly>
         <VenueMap
           v-if="allVenues.length > 0"
+          :key="areaPicks"
           :venues="allVenues"
           persist-key="mapBounds"
           :show-controls="true"
           @visible-venues="onVisibleVenues"
-          @center-changed="onCenterChanged"
         />
       </ClientOnly>
     </div>
