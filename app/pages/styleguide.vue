@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Event } from '~/composables/useEvents'
+
 // The shared pieces every page is built from, drawn with the real components.
 // It is a working reference and the page the browser accessibility tests check,
 // so it is kept out of search engines and out of the menus.
@@ -23,6 +25,24 @@ const howOftenChoices = [
 ]
 const artistAlerts = ref(true)
 const weeklyEmail = ref(false)
+
+// A drawn stand-in for a poster, so the page loads nothing from outside
+const examplePoster = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="#243b53"/><circle cx="150" cy="150" r="80" fill="#f0b429"/><rect x="40" y="290" width="220" height="18" fill="#fff"/><rect x="40" y="325" width="140" height="12" fill="#fff"/></svg>')}`
+
+const exampleEvent = (over: Partial<Event>) => ({
+  id: 'example',
+  slug: 'example',
+  startsAt: '2026-12-26T20:00:00-05:00',
+  eventType: 'MUSIC',
+  venue: { name: 'The Example Room', city: 'Sampleton', slug: 'the-example-room' },
+  ...over,
+}) as Event
+
+const posters = [
+  exampleEvent({ id: 'p1', title: 'An Example Night', imageUrl: examplePoster }),
+  exampleEvent({ id: 'p2', title: 'Placeholder Trio' }),
+  exampleEvent({ id: 'p3', title: 'An Evening of Sample Chamber Music' }),
+]
 
 const scrapers = [
   { venue: 'The Example Room', lastRun: 'Today, 4:00 AM', found: 41, status: 'Working', ok: true },
@@ -231,6 +251,28 @@ const scrapers = [
         >
           Look at all of Pioneer Valley
         </NuxtLink>
+      </div>
+    </section>
+
+    <section
+      aria-labelledby="sg-posters"
+      class="border-t border-line py-8 grid gap-4"
+    >
+      <h2
+        id="sg-posters"
+        class="text-xl font-bold"
+      >
+        Poster cards
+      </h2>
+      <p class="text-mute max-w-prose">
+        The whole poster, never cropped. With no poster the title is set on the card, stepping down in size as it gets longer.
+      </p>
+      <div class="look-posters">
+        <PosterCard
+          v-for="event in posters"
+          :key="event.id"
+          :event="event"
+        />
       </div>
     </section>
 

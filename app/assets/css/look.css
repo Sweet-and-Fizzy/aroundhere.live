@@ -167,6 +167,10 @@ h1, h2, h3 {
   position: absolute;
   top: -0.55rem;
   right: -0.85rem;
+  /* Above the words and parts that follow, which would otherwise take its clicks */
+  z-index: 2;
+  /* Unseen, it must not take a click meant for the word beneath it */
+  pointer-events: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -184,6 +188,7 @@ h1, h2, h3 {
 .look-part-wrap:hover .look-part-clear,
 .look-part-wrap:focus-within .look-part-clear {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .look-part-clear:hover {
@@ -192,9 +197,14 @@ h1, h2, h3 {
 }
 
 /* Touch screens have no hover, so the clear button is always there */
+/* and sits in the line after its part, where it covers nothing */
 @media (hover: none) {
   .look-part-clear {
+    position: static;
+    margin-left: 0.3rem;
+    vertical-align: middle;
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -226,5 +236,160 @@ h1, h2, h3 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Poster cards. The poster keeps its own shape inside a square space, sitting
+   at the bottom left so it lines up with the title beneath. Pointing at the
+   card lifts the poster off a solid orange block of the same shape. */
+.look-poster {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+.look-poster img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+
+.look-poster img,
+.look-typeset {
+  box-shadow: 0 0 0 var(--look-link);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.look-card:hover .look-poster img,
+.look-card:focus-visible .look-poster img,
+.look-card:hover .look-typeset,
+.look-card:focus-visible .look-typeset {
+  transform: translate(-4px, -4px);
+  box-shadow: 8px 8px 0 var(--look-link);
+}
+
+/* White-background posters glare on a dark page, so they sit slightly dimmed
+   until pointed at */
+.dark .look-poster img {
+  filter: brightness(0.88);
+}
+
+.dark .look-card:hover .look-poster img,
+.dark .look-card:focus-visible .look-poster img {
+  filter: none;
+}
+
+/* No poster: the title set large on a soft grey square. Sizes follow the
+   card's width, so the same rule holds at every column width. */
+.look-typeset {
+  aspect-ratio: 1;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 7%;
+  border-radius: 8px;
+  background: var(--look-soft);
+  color: var(--look-ink);
+  overflow: hidden;
+}
+
+.look-typeset-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+
+.look-typeset-title.l { font-size: 19cqw; }
+.look-typeset-title.m { font-size: 14cqw; }
+.look-typeset-title.s { font-size: 10.4cqw; line-height: 1.08; }
+
+.look-typeset-kind {
+  font-size: max(0.78rem, 6.3cqw);
+  font-weight: 600;
+  color: var(--look-mute);
+}
+
+/* A day of events: the big date at the left, staying in view while its
+   events scroll, and the posters beside it */
+.look-day {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1.4rem 0;
+  border-top: 1px solid var(--look-line);
+}
+
+.look-stamp {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  padding-left: 0.75rem;
+  border-left: 6px solid var(--look-ink);
+}
+
+.look-stamp-day {
+  display: block;
+  font: 700 2.75rem/0.95 var(--font-display);
+}
+
+.look-stamp-weekday {
+  display: block;
+  margin-top: 0.25rem;
+  font-weight: 600;
+}
+
+.look-stamp-month {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--look-mute);
+}
+
+.look-posters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 1.6rem 1.4rem;
+}
+
+/* Narrow screens: the date becomes one line above its events, two posters across */
+@media (max-width: 767px) {
+  .look-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .look-stamp {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0 0 0.35rem;
+    border-left: 0;
+    border-bottom: 2px solid var(--look-ink);
+  }
+
+  .look-stamp-weekday {
+    order: -1;
+    margin: 0;
+    font: 700 1.5rem var(--font-display);
+  }
+
+  .look-stamp-day {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+
+  .look-posters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem 0.9rem;
   }
 }

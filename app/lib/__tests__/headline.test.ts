@@ -166,9 +166,35 @@ describe('the headline sentence', () => {
 
   it('gives each part a label for screen readers', () => {
     expect(parts({ datePreset: 'weekend' }).map(p => p.label)).toEqual([
-      'Change what, currently everything',
+      'Change what, currently Everything',
       'Change dates, currently this weekend',
       'Change where, currently the Pioneer Valley',
     ])
+    // A name keeps its capitals
+    expect(parts({ selectedVenueIds: ['v1'] }).at(-1)!.label).toBe('Change where, currently Iron Horse')
+  })
+})
+
+describe('wording the adversarial review caught', () => {
+  it('lower-cases every word of a later name, not only the first', () => {
+    expect(text({ selectedEventTypes: ['COMEDY', 'OPEN_MIC'] })).toBe('Comedy and open mic on any day around the Pioneer Valley')
+    const twoWords: HeadlineNames = { ...names, eventType: type => ({ COMEDY: 'Comedy', OPEN_MIC: 'Open Mic' })[type], genre: slug => ({ 'hip-hop': 'Hip-Hop', 'singer-songwriter': 'Singer-Songwriter', 'rnb': 'R&B' })[slug] }
+    expect(buildHeadline(state({ selectedEventTypes: ['COMEDY', 'OPEN_MIC'] }), twoWords).text).toContain('Comedy and open mic')
+    expect(buildHeadline(state({ selectedGenres: ['hip-hop', 'singer-songwriter'] }), twoWords).text).toContain('Hip-Hop and singer-songwriter')
+    expect(buildHeadline(state({ selectedGenres: ['hip-hop', 'rnb'] }), twoWords).text).toContain('Hip-Hop and R&B')
+  })
+
+  it('says when the list is only saved events, and lets that be cleared', () => {
+    expect(text({ myEvents: 'all' })).toBe('Everything on any day around the Pioneer Valley, only events I saved')
+    expect(text({ myEvents: 'interested' })).toContain(', only events I\'m interested in')
+    expect(text({ myEvents: 'going' })).toContain(', only events I\'m going to')
+    const saved = parts({ myEvents: 'going' }).at(-1)!
+    expect(saved.opens).toBe('myEvents')
+    expect(saved.clears).toBe('saved')
+  })
+
+  it('cuts a very long search short, so the sentence stays on the page', () => {
+    const long = 'a'.repeat(80)
+    expect(text({ searchQuery: long })).toBe(`Results for “${'a'.repeat(40)}…” around the Pioneer Valley`)
   })
 })

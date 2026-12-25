@@ -145,7 +145,7 @@ export function whereSummary(state: EventFilterState, names: HeadlineNames, mapN
 }
 
 // The two groups read better here without "All"
-const GROUP_NAMES: Record<string, string> = { ALL_MUSIC: 'Music', OTHER_EVENTS: 'Other events' }
+export const GROUP_NAMES: Record<string, string> = { ALL_MUSIC: 'Music', OTHER_EVENTS: 'Other events' }
 
 // Up to two by name; more, or any without a name yet, as a count
 function namedOrCounted(ids: string[], lookup: (id: string) => string | undefined, one: string, many: string): string {

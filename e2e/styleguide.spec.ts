@@ -90,3 +90,21 @@ test('the logo bars move when motion is allowed', async ({ page }) => {
   await expect(page.locator(logoBars).first()).toBeVisible()
   await expect.poll(() => dimmedBars(page), { timeout: 4000 }).toBeGreaterThan(0)
 })
+
+test('shows a poster card, and a typeset card where there is no poster', async ({ page }) => {
+  const withPoster = page.getByRole('link', { name: /An Example Night/ })
+  await expect(withPoster.locator('img')).toBeVisible()
+  await expect(withPoster.getByRole('heading', { level: 3 })).toBeVisible()
+  await expect(withPoster).toContainText('8:00 PM at The Example Room, Sampleton')
+
+  // With no poster the title is set on the card itself, once
+  const typeset = page.getByRole('link', { name: /Placeholder Trio/ })
+  await expect(typeset.locator('.look-typeset-title')).toHaveText('Placeholder Trio')
+  await expect(typeset.locator('.look-typeset-kind')).toHaveText('Live Music')
+})
+
+test('lifts a poster off an orange block when the card is focused', async ({ page }) => {
+  const card = page.getByRole('link', { name: /An Example Night/ })
+  await card.focus()
+  await expect(card.locator('img')).toHaveCSS('box-shadow', 'rgb(235, 100, 0) 8px 8px 0px 0px')
+})

@@ -61,6 +61,10 @@ describe('toApiFilters', () => {
     expect(toApiFilters(defaultFilterState(), { mapVenueIds: null, favorites: noFavs }))
       .toMatchObject({ musicOnly: false, venueIds: undefined, q: undefined })
   })
+  it('does not send a search of only spaces, which the server refuses', () => {
+    expect(toApiFilters({ ...defaultFilterState(), searchQuery: '  ' }, { mapVenueIds: null, favorites: noFavs }).q).toBeUndefined()
+    expect(toApiFilters({ ...defaultFilterState(), searchQuery: ' jazz ' }, { mapVenueIds: null, favorites: noFavs }).q).toBe('jazz')
+  })
   it('sends every ticked venue beside a map area: the server keeps the ones inside it', () => {
     const state = { ...defaultFilterState(), selectedVenueIds: ['a', 'b'], mapArea: { kind: 'bounds' as const, south: 42, west: -73, north: 43, east: -72 } }
     expect(toApiFilters(state, { mapVenueIds: ['b', 'c'], favorites: noFavs })).toMatchObject({ venueIds: ['a', 'b'], mapBounds: '42,-73,43,-72' })
