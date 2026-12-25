@@ -5,7 +5,7 @@
  * narrow to that. Only a move the person made should narrow it: not the map
  * opening, fitting itself, making room for a popup, or changing size.
  */
-import { boundsArea, nearArea, type MapAreaFilter } from '../../shared/utils/mapArea'
+import { boundsArea, nearArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 
 /** Something that happened on the map, reduced to what the decision needs. */
 export interface MapGesture {

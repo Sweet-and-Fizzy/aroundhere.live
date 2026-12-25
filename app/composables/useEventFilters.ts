@@ -20,7 +20,7 @@ import {
   type BroughtAlong,
   type EventFilterState,
 } from '../lib/eventFilters'
-import { venueIdsInMapArea, type MapAreaFilter } from '../../shared/utils/mapArea'
+import { venueIdsInMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 
 const STORAGE_KEY = 'eventFilters'
 const MAP_BOUNDS_KEY = 'mapBounds'

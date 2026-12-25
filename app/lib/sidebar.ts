@@ -4,7 +4,7 @@
 import { areaChoices, areaLabel, HOLDING_AREA_SLUG, type Area } from './area'
 import { WHEN_LABELS, type EventFilterState } from './eventFilters'
 import type { HeadlineNames } from './headline'
-import type { MapAreaFilter } from '../../shared/utils/mapArea'
+import type { MapAreaFilter } from '~~/shared/utils/mapArea'
 
 // In the order the sidebar shows them
 export const SIDEBAR_SECTIONS = ['when', 'where', 'what', 'forYou', 'myEvents'] as const
