@@ -19,29 +19,40 @@
         <NuxtPage />
       </main>
 
+      <BackToTop />
+
       <!-- Footer -->
       <footer class="bg-soft border-t border-line">
-        <div class="max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-mute text-sm space-y-2">
-          <p>Event details may change. Always check the venue website before heading out.</p>
-          <AreaControl />
-          <ColorModeSwitch />
-          <p>
-            AroundHere
-            <span class="mx-2">·</span>
+        <div class="max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto pl-4 sm:pl-6 lg:pl-8 pr-20 py-8 text-sm text-mute grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
+          <!-- Room on the right keeps the back-to-top button off the links -->
+          <div class="space-y-2">
+            <p>Event details may change. Always check the venue website before heading out.</p>
+            <AreaControl />
+            <ColorModeSwitch />
+          </div>
+          <nav
+            aria-label="About this site"
+            class="flex flex-wrap gap-x-6 gap-y-2"
+          >
             <NuxtLink
               to="/how-it-works"
-              class="hover:text-ink"
+              class="look-link"
             >
-              How It Works
+              About
             </NuxtLink>
-            <span class="mx-2">·</span>
+            <NuxtLink
+              to="/contact"
+              class="look-link"
+            >
+              Contact
+            </NuxtLink>
             <NuxtLink
               to="/privacy"
-              class="hover:text-ink"
+              class="look-link"
             >
               Privacy
             </NuxtLink>
-          </p>
+          </nav>
         </div>
       </footer>
     </div>

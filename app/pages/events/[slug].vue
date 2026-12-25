@@ -1299,8 +1299,6 @@ useHead({
         </div>
       </section>
     </div>
-
-    <BackToTop />
     <FloatingChatButton always-visible />
 
     <!-- Report Modal -->

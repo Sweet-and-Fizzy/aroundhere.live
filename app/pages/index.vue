@@ -638,8 +638,6 @@ useHead({
       </main>
     </div>
 
-    <BackToTop />
-
     <!-- Floating Chat Button - Mobile/Tablet only (hidden on desktop) -->
     <FloatingChatButton ref="floatingChatRef" />
   </div>

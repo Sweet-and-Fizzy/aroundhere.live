@@ -461,8 +461,6 @@ useHead({
         :hide-venue="true"
       />
     </div>
-
-    <BackToTop />
     <FloatingChatButton always-visible />
 
     <VenueClaimModal
