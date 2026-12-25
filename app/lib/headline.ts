@@ -129,7 +129,8 @@ function whereSegments(state: EventFilterState, names: HeadlineNames, mapNarrowe
     out.push('in ', part(towns.length <= 2 ? towns.join(' and ') : count(towns.length, 'town', 'towns'), 'where', 'places'))
   }
 
-  if (out.length) out.push(' ')
+  // A venue, a town or the map area already says where, more exactly than the area would
+  if (out.length) return out
   const regions = state.selectedRegions
   const named = nameUpToTwo(regions, names.region)
   if (named) out.push('around ', part(named, 'where'))

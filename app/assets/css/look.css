@@ -33,6 +33,17 @@
   --look-header: #111317;
 }
 
+/* The yellow marker-pen stroke behind a link or a part of the headline, slightly
+   uneven at the edges like a real highlighter. It is drawn at full size and
+   uncovered from the left, so its shape does not stretch as it appears. What
+   covers it is a block of the colour behind the text: --behind-text, which a
+   container with its own background sets (see .look-on-soft). The underline
+   fades as the stroke arrives. */
+:root {
+  --behind-text: var(--look-paper);
+  --marker-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.5,3.2 C18,1.2 37,4 58,2.2 S88,3.4 99,1.6 L100,16.6 C82,18.8 61,16.2 41,18 S11,16.8 0,18.4 Z' fill='%23fffc44'/%3E%3C/svg%3E");
+}
+
 @theme inline {
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
@@ -103,18 +114,93 @@ h1, h2, h3 {
   margin-left: -0.3em;
   margin-right: -0.3em;
   cursor: pointer;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.5,3.2 C18,1.2 37,4 58,2.2 S88,3.4 99,1.6 L100,16.6 C82,18.8 61,16.2 41,18 S11,16.8 0,18.4 Z' fill='%23fffc44'/%3E%3C/svg%3E") left center / 0 100% no-repeat;
-  transition: background-size 0.22s ease-out;
+  background:
+    linear-gradient(var(--behind-text), var(--behind-text)) right center / 100% 100% no-repeat,
+    var(--marker-stroke) left center / 100% 100% no-repeat;
+  transition: background-size 0.22s ease-out, text-decoration-color 0.22s ease-out;
 }
 
 .look-link:hover {
-  background-size: 100% 100%;
+  background-size: 0 100%, 100% 100%;
   color: var(--look-on-marker);
+  text-decoration-color: transparent;
 }
 
 .look-link-danger {
   color: var(--look-danger);
   text-decoration-color: var(--look-danger);
+}
+
+/* A part of the home page headline that can be changed: bold, underlined in
+   orange, with the yellow marker stroke when pointed at. Its small clear button shows when
+   the part is pointed at or reached by keyboard. */
+.look-part {
+  font-weight: 700;
+  color: var(--look-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+  padding: 0.05em 0.25em;
+  margin-left: -0.25em;
+  margin-right: -0.25em;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--behind-text), var(--behind-text)) right center / 100% 100% no-repeat,
+    var(--marker-stroke) left center / 100% 100% no-repeat;
+  transition: background-size 0.22s ease-out, text-decoration-color 0.22s ease-out;
+}
+
+.look-part:hover {
+  background-size: 0 100%, 100% 100%;
+  color: var(--look-on-marker);
+  text-decoration-color: transparent;
+}
+
+.look-part-wrap {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* Sits on the part's top right corner, so it takes no room in the sentence */
+.look-part-clear {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--look-paper);
+  box-shadow: 0 0 0 1.5px var(--look-ink);
+  color: var(--look-ink);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s, background-color 0.14s;
+}
+
+.look-part-wrap:hover .look-part-clear,
+.look-part-wrap:focus-within .look-part-clear {
+  opacity: 1;
+}
+
+.look-part-clear:hover {
+  background: var(--look-marker);
+  color: var(--look-on-marker);
+}
+
+/* Touch screens have no hover, so the clear button is always there */
+@media (hover: none) {
+  .look-part-clear {
+    opacity: 1;
+  }
+}
+
+/* Links that sit on the soft grey, such as the footer's */
+.look-on-soft {
+  --behind-text: var(--look-soft);
 }
 
 /* A link in the dark header: a yellow line grows under it on hover and stays

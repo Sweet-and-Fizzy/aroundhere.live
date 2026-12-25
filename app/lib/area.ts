@@ -43,6 +43,14 @@ export function areaLabel(name: string): string {
 }
 
 /**
+ * An area's name as it reads inside a sentence ("around the Pioneer Valley"):
+ * the full name, with the "the" that the short label drops. Never the slug.
+ */
+export function areaNameInSentence(slug: string, names: Record<string, string>, choices: Area[]): string | null {
+  return names[slug] ?? choices.find(c => c.slug === slug)?.name ?? null
+}
+
+/**
  * The name to show for an area a filter names by its slug: the one that came
  * with the events, else the one in the list this visitor was given. Never the
  * slug itself, which could be a hidden area's.

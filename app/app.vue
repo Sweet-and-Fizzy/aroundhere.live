@@ -22,7 +22,7 @@
       <BackToTop />
 
       <!-- Footer -->
-      <footer class="bg-soft border-t border-line">
+      <footer class="bg-soft border-t border-line look-on-soft">
         <div class="max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto pl-4 sm:pl-6 lg:pl-8 pr-20 py-8 text-sm text-mute grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
           <!-- Room on the right keeps the back-to-top button off the links -->
           <div class="space-y-2">
