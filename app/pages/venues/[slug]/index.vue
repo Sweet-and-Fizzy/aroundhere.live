@@ -459,6 +459,7 @@ useHead({
         :events="events"
         :view-mode="viewMode"
         :hide-venue="true"
+        :day-heading-level="3"
       />
     </div>
     <FloatingChatButton always-visible />

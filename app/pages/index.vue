@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
 import type { HeadlineSection } from '~/lib/headline'
-import type { EventFilters } from '~/composables/useEvents'
+import type { Event, EventFilters } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
+import { typesetSize } from '~/lib/posterCard'
 
 const { events, loading, error: eventsError, pagination, searchTotalCount, fetchEvents, searchEvents } = useEvents()
 const { attendance } = useEventAttendance()
@@ -65,6 +66,58 @@ async function openFilter(section: HeadlineSection) {
     : sidebarEl.value?.querySelector<HTMLElement>(`[data-sidebar-section="${section}"]`)
   target?.focus()
 }
+
+// In the list view, the poster of the row being pointed at (or its title set
+// as a card, when it has none) is laid over the filters, where there is a pointer
+const { formatTime } = useEventTime()
+const canPeek = ref(false)
+const peekEvent = ref<Event | null>(null)
+// The last poster shown stays while it fades out
+const peekShown = ref<Event | null>(null)
+// A poster that will not load gives way to the title card
+const peekFailed = ref(false)
+// While someone is typing or choosing in the filters, the preview must not hide them
+const sidebarFocused = ref(false)
+let hoverQuery: ReturnType<typeof window.matchMedia> | null = null
+const onHoverChange = () => { canPeek.value = hoverQuery?.matches ?? false }
+onMounted(() => {
+  // A laptop with a touch screen can switch between pointer and touch
+  hoverQuery = window.matchMedia('(hover: hover)')
+  onHoverChange()
+  hoverQuery.addEventListener('change', onHoverChange)
+})
+onBeforeUnmount(() => hoverQuery?.removeEventListener('change', onHoverChange))
+function onPeek(event: Event | null) {
+  peekEvent.value = event
+  if (event && event.id !== peekShown.value?.id) {
+    peekShown.value = event
+    peekFailed.value = false
+  }
+}
+function onSidebarFocusOut(e: FocusEvent) {
+  const next = e.relatedTarget as Node | null
+  if (!next || !(e.currentTarget as HTMLElement).contains(next)) sidebarFocused.value = false
+}
+const peekPoster = computed(() => peekFailed.value ? null : peekShown.value?.imageUrl ?? null)
+const peekOn = computed(() => canPeek.value
+  && viewMode.value === 'compact'
+  && !sidebarCollapsed.value
+  && sidebarTab.value === 'filters'
+  && !sidebarFocused.value
+  && !!peekEvent.value)
+// With no poster, the title set large as on the posters view
+const { getEventTypeLabel } = useEventTypeLabels()
+const peekKind = computed(() => peekShown.value ? getEventTypeLabel(peekShown.value.eventType) : null)
+
+const peekWhen = computed(() => {
+  const event = peekShown.value
+  if (!event) return ''
+  const timezone = event.venue?.region?.timezone || 'America/New_York'
+  const day = new Date(event.startsAt).toLocaleDateString('en-US', { weekday: 'long', timeZone: timezone })
+  const time = event.startTimeUnknown ? null : formatTime(event.startsAt, timezone)
+  const place = eventLocationName(event)
+  return [time ? `${day} ${time}` : day, place].filter(Boolean).join(' at ')
+})
 
 // Track active sidebar tab for dynamic width
 const sidebarTab = ref<'filters' | 'chat'>('filters')
@@ -196,6 +249,8 @@ useHead({
         ref="sidebarEl"
         class="hidden lg:block flex-shrink-0 transition-all duration-300 ease-in-out relative"
         :class="sidebarCollapsed ? 'lg:w-0' : (sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72')"
+        @focusin="sidebarFocused = true"
+        @focusout="onSidebarFocusOut"
       >
         <div class="sticky top-4 flex flex-col relative">
           <div
@@ -212,6 +267,49 @@ useHead({
               :result-count="events.length"
               @tab-change="handleTabChange"
             />
+          </div>
+
+          <div
+            v-if="peekShown"
+            class="look-peek"
+            :class="{ on: peekOn }"
+            aria-hidden="true"
+          >
+            <!-- A new element for each event, so the last poster never sits
+                 under the next event's title while its own loads -->
+            <img
+              v-if="peekPoster"
+              :key="peekShown.id"
+              :src="peekPoster"
+              alt=""
+              @error="peekFailed = true"
+            >
+            <div
+              v-else
+              class="look-typeset"
+            >
+              <span
+                class="look-typeset-title"
+                :class="typesetSize(peekShown.title)"
+              >{{ peekShown.title }}</span>
+              <span
+                v-if="peekKind"
+                class="look-typeset-kind"
+              >{{ peekKind }}</span>
+            </div>
+            <!-- The title is on the card itself when there is no poster -->
+            <p
+              v-if="peekPoster"
+              class="font-display font-bold text-[17px] leading-tight mt-2.5"
+            >
+              {{ peekShown.title }}
+            </p>
+            <p
+              class="text-sm text-mute"
+              :class="{ 'mt-2.5': !peekPoster }"
+            >
+              {{ peekWhen }}
+            </p>
           </div>
 
           <!-- Collapse Button - sticks out from left edge -->
@@ -346,6 +444,7 @@ useHead({
           :active-event-types="currentFilters.eventTypes"
           :recommendation-reasons="recommendationReasons"
           :recommendation-scores="recommendationScores"
+          @peek="onPeek"
         />
 
         <!-- Load More / Pagination -->
