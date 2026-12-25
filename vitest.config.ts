@@ -1,10 +1,12 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   test: {
     environment: 'happy-dom',
     globals: true,
+    // Browser tests in e2e/ run with Playwright (npm run test:browser), not here
+    exclude: [...configDefaults.exclude, 'e2e/**', '.nuxt/**', '.output/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

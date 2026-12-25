@@ -23,6 +23,7 @@ const nuxtGlobals = {
   defineExpose: 'readonly',
   withDefaults: 'readonly',
   // Nuxt client
+  useColorMode: 'readonly',
   useRoute: 'readonly',
   useRouter: 'readonly',
   useFetch: 'readonly',

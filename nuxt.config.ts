@@ -44,7 +44,7 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap' },
       ],
       script: [
         {
@@ -101,9 +101,10 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 
   modules: ['@nuxt/ui', '@nuxtjs/mdc', 'nuxt-auth-utils'],
 
-  // Force light mode by default
+  // Follow the device's light or dark setting unless the visitor chooses one
   colorMode: {
-    preference: 'light',
+    preference: 'system',
+    fallback: 'light',
   },
 
   // Nuxt UI configuration

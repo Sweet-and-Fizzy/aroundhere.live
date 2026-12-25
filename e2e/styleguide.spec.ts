@@ -1,0 +1,92 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+// The pattern page shows every shared piece (buttons, fields, choices, messages),
+// so checking it checks the theme each page is built from.
+
+test.beforeEach(async ({ page }) => {
+  // Test runs must not show up in the site's visitor statistics
+  await page.route(/googletagmanager\.com|google-analytics\.com/, route => route.abort())
+  await page.goto('/styleguide')
+  await expect(page.getByRole('heading', { level: 1, name: 'Pattern sheet' })).toBeVisible()
+})
+
+test('has no accessibility failures at WCAG 2.2 AA', async ({ page }) => {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze()
+
+  expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+})
+
+test('follows the device into dark mode', async ({ page, colorScheme }) => {
+  const isDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
+  expect(isDark).toBe(colorScheme === 'dark')
+
+  await expect(page.locator('body')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(17, 19, 23)' : 'rgb(255, 255, 255)')
+})
+
+test('lets the visitor choose dark over the device setting, and remembers it', async ({ page, colorScheme }) => {
+  const other = colorScheme === 'dark' ? 'Light' : 'Dark'
+  await page.getByRole('radio', { name: other, exact: true }).check()
+  await expect(page.locator('html')).toHaveClass(new RegExp(other.toLowerCase()))
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(new RegExp(other.toLowerCase()))
+})
+
+test('the first Tab reaches a skip link that moves to the main content', async ({ page }) => {
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to the main content' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#main-content$/)
+})
+
+test('shows a green focus ring on a field reached by keyboard', async ({ page, colorScheme }) => {
+  const field = page.getByLabel('Name')
+  await field.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(field).toBeFocused()
+
+  await expect(field).toHaveCSS('outline-color', colorScheme === 'dark' ? 'rgb(9, 255, 22)' : 'rgb(6, 154, 15)')
+  await expect(field).toHaveCSS('outline-style', 'solid')
+})
+
+test('a switch that is on has a green knob', async ({ page }) => {
+  const knob = page.getByRole('switch', { name: 'Artist alerts' }).locator('span').first()
+  await expect(knob).toHaveCSS('background-color', 'rgb(9, 255, 22)')
+})
+
+test('a button that cannot be used keeps its colours when pointed at', async ({ page, colorScheme }) => {
+  const button = page.getByRole('button', { name: 'Not available' })
+  const ink = colorScheme === 'dark' ? 'rgb(241, 241, 238)' : 'rgb(21, 23, 28)'
+  await button.hover({ force: true })
+  await expect(button).toHaveCSS('color', ink)
+  await expect(button).not.toHaveCSS('background-color', 'rgb(255, 252, 68)')
+})
+
+// The About page is where the logo's bars animate.
+const logoBars = 'main svg rect'
+const dimmedBars = (page: import('@playwright/test').Page) =>
+  page.locator(logoBars).evaluateAll(bars => bars.filter(bar => bar.getAttribute('opacity') !== '1').length)
+
+test.describe('when the device asks for less motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('the logo bars all show and hold still', async ({ page }) => {
+    await page.goto('/how-it-works')
+    await expect(page.locator(logoBars).first()).toBeVisible()
+    await page.waitForTimeout(700)
+    expect(await dimmedBars(page)).toBe(0)
+  })
+})
+
+test('the logo bars move when motion is allowed', async ({ page }) => {
+  await page.goto('/how-it-works')
+  await expect(page.locator(logoBars).first()).toBeVisible()
+  await expect.poll(() => dimmedBars(page), { timeout: 4000 }).toBeGreaterThan(0)
+})

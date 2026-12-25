@@ -6,6 +6,12 @@
 import { startScraperWorker, stopScraperWorker } from '../queues/scraper.worker'
 
 export default defineNitroPlugin((nitroApp) => {
+  // The browser tests start a copy of the site that must not pick up scraper jobs
+  if (process.env.SCRAPER_WORKER === 'off') {
+    console.log('[ScraperWorker] Not started (SCRAPER_WORKER=off)')
+    return
+  }
+
   // Start worker when server starts
   console.log('[ScraperWorker] Initializing scraper job queue worker...')
   startScraperWorker()

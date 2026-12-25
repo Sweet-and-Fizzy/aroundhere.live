@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, redesign]
   push:
-    branches: [main]
+    branches: [main, redesign]
 
 jobs:
   lint-and-typecheck:
@@ -34,29 +34,17 @@ jobs:
       - name: Build
         run: npm run build
 
-  # Future: Add tests
-  # test:
-  #   runs-on: ubuntu-latest
-  #   services:
-  #     postgres:
-  #       image: postgis/postgis:16-3.4
-  #       env:
-  #         POSTGRES_PASSWORD: postgres
-  #         POSTGRES_DB: local_music_test
-  #       ports:
-  #         - 5432:5432
-  #       options: >-
-  #         --health-cmd pg_isready
-  #         --health-interval 10s
-  #         --health-timeout 5s
-  #         --health-retries 5
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '24'
-  #         cache: 'npm'
-  #     - run: npm ci
-  #     - run: npm test
-  #       env:
-  #         DATABASE_URL: postgresql://postgres:postgres@localhost:5432/local_music_test
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Install the browser for browser tests
+        run: npx playwright install --with-deps chromium
+
+      # Accessibility, keyboard and light/dark checks against the built site.
+      # The page they open needs no database, and the mail key is a placeholder.
+      - name: Browser tests
+        run: npx playwright test
+        env:
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/local_music"
+          NUXT_SESSION_PASSWORD: "ci-only-session-password-with-at-least-32-characters"
+          RESEND_API_KEY: "re_placeholder_not_a_key"
