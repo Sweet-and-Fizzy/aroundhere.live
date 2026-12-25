@@ -1,0 +1,128 @@
+/*
+ * The site's look: named colours, type and the few rules every page shares.
+ * Colours are named for their job, not their hue, and each has a light and a
+ * dark value. app/lib/__tests__/lookTokens.test.ts holds them to WCAG 2.2 AA,
+ * so change a value here and the test says whether it still passes.
+ */
+
+:root, .light {
+  --look-paper: #ffffff;
+  --look-ink: #15171c;
+  --look-on-ink: #ffffff;
+  --look-soft: #f1f2f4;
+  --look-line: #dcdee3;
+  --look-mute: #5d616b;
+  --look-marker: #fffc44;
+  --look-on-marker: #15171c;
+  --look-link: #eb6400;
+  --look-on: #09ff16;
+  --look-focus: #069a0f;
+  --look-danger: #b3260a;
+  --look-header: #15171c;
+}
+
+.dark {
+  --look-paper: #111317;
+  --look-ink: #f1f1ee;
+  --look-on-ink: #111317;
+  --look-soft: #1e2127;
+  --look-line: #2c3038;
+  --look-mute: #a3a7b0;
+  --look-focus: #09ff16;
+  --look-danger: #ff8a6e;
+  --look-header: #111317;
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: var(--look-paper);
+  --color-ink: var(--look-ink);
+  --color-on-ink: var(--look-on-ink);
+  --color-soft: var(--look-soft);
+  --color-line: var(--look-line);
+  --color-mute: var(--look-mute);
+  --color-marker: var(--look-marker);
+  --color-on-marker: var(--look-on-marker);
+  --color-link: var(--look-link);
+  --color-on: var(--look-on);
+  --color-focus: var(--look-focus);
+  --color-danger: var(--look-danger);
+  --color-header: var(--look-header);
+}
+
+/* The component library takes its colours from the same names. */
+:root, .light, .dark {
+  --ui-radius: 0.333rem;
+  --ui-primary: var(--look-ink);
+  --ui-error: var(--look-danger);
+  --ui-bg: var(--look-paper);
+  --ui-bg-muted: var(--look-soft);
+  --ui-bg-elevated: var(--look-soft);
+  --ui-bg-accented: var(--look-line);
+  --ui-bg-inverted: var(--look-ink);
+  --ui-text: var(--look-ink);
+  --ui-text-highlighted: var(--look-ink);
+  --ui-text-toned: var(--look-ink);
+  --ui-text-muted: var(--look-mute);
+  --ui-text-dimmed: var(--look-mute);
+  --ui-text-inverted: var(--look-on-ink);
+  --ui-border: var(--look-line);
+  --ui-border-muted: var(--look-line);
+  --ui-border-accented: var(--look-ink);
+  --ui-border-inverted: var(--look-ink);
+}
+
+body {
+  background: var(--look-paper);
+  color: var(--look-ink);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* One focus ring everywhere: green, outside the control's own edge. Items inside
+   an open menu or list are left to the component, which highlights the row. */
+:focus-visible:not([role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]) {
+  outline: 3px solid var(--look-focus);
+  outline-offset: 2px;
+}
+
+/* A text link: orange underline, and a yellow marker stroke on hover. */
+.look-link {
+  color: var(--look-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  padding: 0.05em 0.3em;
+  margin-left: -0.3em;
+  margin-right: -0.3em;
+  cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.5,3.2 C18,1.2 37,4 58,2.2 S88,3.4 99,1.6 L100,16.6 C82,18.8 61,16.2 41,18 S11,16.8 0,18.4 Z' fill='%23fffc44'/%3E%3C/svg%3E") left center / 0 100% no-repeat;
+  transition: background-size 0.22s ease-out;
+}
+
+.look-link:hover {
+  background-size: 100% 100%;
+  color: var(--look-on-marker);
+}
+
+.look-link-danger {
+  color: var(--look-danger);
+  text-decoration-color: var(--look-danger);
+}
+
+/* People who ask their device for less motion get none of ours. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
