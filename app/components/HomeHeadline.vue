@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
 import type { FacetsData } from '~/composables/useEventFacets'
 import { areaNameInSentence } from '~/lib/area'
 import { buildHeadline, type HeadlinePart, type HeadlineSection } from '~/lib/headline'
 import { anythingToClear, withHeadlineCleared } from '~/lib/headlineActions'
-import { defaultAreaShown } from '~/lib/sidebar'
+import { defaultAreaShown, GROUP_NAMES } from '~/lib/sidebar'
 
 // The home page's heading: a sentence saying what the list shows, whose
 // underlined parts open the filter that sets them. Beneath it, the count, a way
@@ -23,7 +24,7 @@ const emit = defineEmits<{
 const viewMode = defineModel<'card' | 'compact'>('viewMode', { required: true })
 
 const { loggedIn, ready: sessionReady } = useUserSession()
-const { filters, mapNarrows, needsArea, touchLocation, clearMapFilter, resetFilters } = useEventFilters()
+const { filters, mapNarrows, needsArea, touchLocation, clearMapNarrowing, resetFilters } = useEventFilters()
 const { areas, areaSlug } = useArea()
 const { getEventTypeLabel } = useEventTypeLabels()
 const { getGenreLabel } = useGenreLabels()
@@ -32,27 +33,55 @@ const { getGenreLabel } = useGenreLabels()
 // filters, so the sentence names it too
 const shown = computed(() => {
   const area = defaultAreaShown(needsArea(), areaSlug.value)
-  return area ? { ...filters.value, selectedRegions: [area] } : filters.value
+  return {
+    ...filters.value,
+    ...(area ? { selectedRegions: [area] } : {}),
+    // The personal filters do nothing for a visitor who is not signed in, so
+    // ones left over from an earlier visit are not claimed
+    ...(loggedIn.value
+      ? {}
+      : { myEvents: null, recommended: false, filterByFavoriteArtists: false, filterByFavoriteVenues: false, filterByFavoriteGenres: false }),
+  }
 })
 
 const headline = computed(() => buildHeadline(shown.value, {
   // Never a raw slug, which could name a hidden area
   region: slug => areaNameInSentence(slug, props.facets?.regionNames ?? {}, areas.value) ?? undefined,
   venue: id => props.venues.find(v => v.id === id)?.name,
-  eventType: type => getEventTypeLabel(type) ?? undefined,
+  eventType: type => GROUP_NAMES[type] ?? getEventTypeLabel(type) ?? undefined,
   genre: slug => props.genreLabels[slug] ?? getGenreLabel(slug),
 }, { mapNarrowed: mapNarrows.value }))
 
 const canClear = computed(() => anythingToClear(shown.value, mapNarrows.value))
 
+const sentenceEl = ref<HTMLElement | null>(null)
+
+// A clear button goes away once pressed, so focus moves to the part it belonged
+// to, or to the first part, to keep a keyboard user's place
+async function focusPart(index: number) {
+  await nextTick()
+  const parts = sentenceEl.value?.querySelectorAll<HTMLElement>('.look-part')
+  ;(parts?.[index] ?? parts?.[0])?.focus()
+}
+
 function clearPart(part: HeadlinePart) {
   if (!part.clears) return
-  if (part.clears === 'places') {
+  const index = headline.value.segments.filter(s => typeof s !== 'string').indexOf(part)
+  if (part.clears === 'places' && mapNarrows.value) {
+    // The same as the sidebar's button: the map stops narrowing, and any ticked
+    // towns and venues show again
+    clearMapNarrowing()
+  } else {
     // Clearing a place is the visitor's own choice about where to look
-    touchLocation()
-    if (mapNarrows.value) clearMapFilter()
+    if (part.clears === 'places') touchLocation()
+    filters.value = withHeadlineCleared(filters.value, part.clears)
   }
-  filters.value = withHeadlineCleared(filters.value, part.clears)
+  focusPart(index)
+}
+
+function clearAll() {
+  resetFilters()
+  focusPart(0)
 }
 
 const countText = computed(() => {
@@ -75,18 +104,25 @@ const areaFigures = computed(() => {
 
 <template>
   <div class="mb-5">
-    <!-- Phones show the count only; the sentence is still read out there -->
+    <!-- Phones show the count only. The sentence is still read out there, as
+         plain words: its buttons would be focusable but invisible. -->
+    <h1 class="sr-only lg:hidden">
+      {{ headline.text }}.
+    </h1>
     <h1
-      class="sr-only lg:not-sr-only font-sans! tracking-normal! text-[1.7rem] leading-snug font-medium max-w-[34ch]"
-      aria-live="polite"
+      ref="sentenceEl"
+      class="hidden lg:block font-sans! tracking-normal! text-[1.7rem] leading-snug font-medium max-w-[48ch]"
     >
       <template
         v-for="(segment, index) in headline.segments"
         :key="index"
       >
-        <template v-if="typeof segment === 'string'">
-          {{ segment }}
-        </template>
+        <!-- Plain words are positioned like the parts, so a part's marker stroke
+             never paints over the word or full stop that follows it -->
+        <span
+          v-if="typeof segment === 'string'"
+          class="relative"
+        >{{ segment }}</span>
         <span
           v-else
           class="look-part-wrap"
@@ -106,7 +142,7 @@ const areaFigures = computed(() => {
           class="w-3.5 h-3.5"
           aria-hidden="true"
         /></button></span>
-      </template>.
+      </template><span class="relative">.</span>
     </h1>
 
     <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
@@ -120,7 +156,7 @@ const areaFigures = computed(() => {
         v-if="canClear"
         type="button"
         class="look-link"
-        @click="resetFilters"
+        @click="clearAll"
       >
         Clear all
       </button>

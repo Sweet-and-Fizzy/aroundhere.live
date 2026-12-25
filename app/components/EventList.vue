@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { dayKey, dayStamp } from '~/lib/posterCard'
 
 const props = defineProps<{
   events: Event[]
@@ -11,8 +12,6 @@ const props = defineProps<{
   recommendationReasons?: Record<string, string[]>
   // Map of event ID to recommendation scores (0-1) for displaying badges
   recommendationScores?: Record<string, number>
-  // Force mobile/stacked layout for EventCards (useful for narrow containers)
-  forceStackedLayout?: boolean
   // Says why the list is empty, in place of the general advice
   emptyMessage?: string
 }>()
@@ -57,12 +56,8 @@ const eventsByDate = computed(() => {
   const grouped = new Map<string, Event[]>()
 
   props.events.forEach(event => {
-    const date = new Date(event.startsAt)
-    // Use local date components instead of UTC to match displayed times
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    const dateKey = `${year}-${month}-${day}`
+    // The day at the venue, to match the times shown
+    const dateKey = dayKey(event.startsAt, event.venue?.region?.timezone || 'America/New_York')
 
     if (!grouped.has(dateKey)) {
       grouped.set(dateKey, [])
@@ -170,40 +165,42 @@ function formatDateHeader(date: Date): string {
       </p>
     </UCard>
 
-    <!-- Events List - Card View (Grouped by Date) -->
+    <!-- Posters: each day under its big date -->
     <div
       v-if="viewMode === 'card'"
       v-show="events.length > 0"
-      class="space-y-6 relative"
       :class="{ 'opacity-50 pointer-events-none': loading }"
     >
-      <div
+      <section
         v-for="dateGroup in eventsByDate"
         :key="dateGroup.dateKey"
+        class="look-day"
       >
-        <!-- Date Header -->
-        <div class="flex items-center gap-3 mb-3">
-          <h3 class="font-semibold text-gray-700 text-sm sm:text-base whitespace-nowrap">
-            {{ formatDateHeader(dateGroup.date) }}
-          </h3>
-          <div class="flex-1 h-px bg-gray-300" />
-        </div>
+        <h2 class="look-stamp">
+          <span class="sr-only">{{ dayStamp(dateGroup.date).full }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-day"
+          >{{ dayStamp(dateGroup.date).day }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-weekday"
+          >{{ dayStamp(dateGroup.date).weekday }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-month"
+          >{{ dayStamp(dateGroup.date).month }}</span>
+        </h2>
 
-        <!-- Events for this date -->
-        <TransitionGroup
-          name="event-list"
-          tag="div"
-          class="space-y-3"
-        >
-          <EventCard
+        <div class="look-posters">
+          <PosterCard
             v-for="event in dateGroup.events"
             :key="event.id"
             :event="event"
             :recommendation-reason="getRecommendationReason(event.id)"
-            :force-stacked-layout="forceStackedLayout"
           />
-        </TransitionGroup>
-      </div>
+        </div>
+      </section>
     </div>
 
     <!-- Events List - Compact View (Grouped by Date) -->
@@ -269,28 +266,3 @@ function formatDateHeader(date: Date): string {
     </div>
   </div>
 </template>
-
-<style>
-.event-list-enter-active {
-  transition: all 0.3s ease;
-}
-
-.event-list-leave-active {
-  transition: all 0.2s ease;
-  position: absolute;
-  width: 100%;
-}
-
-.event-list-enter-from {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.event-list-leave-to {
-  opacity: 0;
-}
-
-.event-list-move {
-  transition: transform 0.3s ease;
-}
-</style>

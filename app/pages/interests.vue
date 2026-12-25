@@ -943,7 +943,6 @@ useSeoMeta({
                 :events="recommendations"
                 :view-mode="recViewMode"
                 :recommendation-reasons="recommendationReasonsMap"
-                force-stacked-layout
                 hide-venue
               />
 

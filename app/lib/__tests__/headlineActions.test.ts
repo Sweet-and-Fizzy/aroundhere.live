@@ -104,3 +104,21 @@ describe('anythingToClear', () => {
     expect(anythingToClear(state({ searchQuery: '   ' }), false)).toBe(false)
   })
 })
+
+describe('what the adversarial review caught', () => {
+  it('clears the saved-events choice', () => {
+    expect(withHeadlineCleared(state({ myEvents: 'going' }), 'saved').myEvents).toBeNull()
+  })
+
+  it('has nothing to clear when both groups of event are chosen, which is everything', () => {
+    expect(anythingToClear(state({ selectedEventTypes: ['ALL_MUSIC', 'OTHER_EVENTS'] }), false)).toBe(false)
+  })
+
+  it('has nothing to clear for a custom range with no dates yet', () => {
+    expect(anythingToClear(state({ datePreset: 'custom', customDateRange: null }), false)).toBe(false)
+  })
+
+  it('has nothing to clear for a search of only spaces', () => {
+    expect(anythingToClear(state({ searchQuery: '  ' }), false)).toBe(false)
+  })
+})

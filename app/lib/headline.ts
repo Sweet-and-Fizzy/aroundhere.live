@@ -2,8 +2,8 @@
 // whose parts the page renders as buttons. Pure; the page supplies the names.
 import type { EventFilterState } from './eventFilters'
 
-export type HeadlineSection = 'what' | 'when' | 'where' | 'search' | 'forYou'
-export type HeadlineClears = 'what' | 'types' | 'genres' | 'when' | 'places' | 'search' | 'mine'
+export type HeadlineSection = 'what' | 'when' | 'where' | 'search' | 'forYou' | 'myEvents'
+export type HeadlineClears = 'what' | 'types' | 'genres' | 'when' | 'places' | 'search' | 'mine' | 'saved'
 
 export interface HeadlinePart {
   text: string
@@ -32,14 +32,11 @@ export interface HeadlineNames {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const SECTION_NOUN: Record<HeadlineSection, string> = { what: 'what', when: 'dates', where: 'where', search: 'search', forYou: 'your filters' }
+const SECTION_NOUN: Record<HeadlineSection, string> = { what: 'what', when: 'dates', where: 'where', search: 'search', forYou: 'your filters', myEvents: 'saved events' }
 
-// "Comedy" becomes "comedy" mid-sentence; "DJ" and "R&B" keep their capitals
-function midSentence(word: string): string {
-  const second = word.charAt(1)
-  return second && second === second.toLowerCase() && second !== second.toUpperCase()
-    ? word.charAt(0).toLowerCase() + word.slice(1)
-    : word
+// "Open Mic" becomes "open mic" mid-sentence; "DJ" and "R&B" keep their capitals
+function midSentence(text: string): string {
+  return text.replace(/(^|[\s-])([A-Z])(?=[a-z])/g, (_, before: string, letter: string) => before + letter.toLowerCase())
 }
 
 function capitalise(text: string): string {
@@ -64,7 +61,7 @@ function part(text: string, opens: HeadlineSection, clears?: HeadlineClears): He
     opens,
     clearable: clears !== undefined,
     ...(clears ? { clears } : {}),
-    label: `Change ${SECTION_NOUN[opens]}, currently ${midSentence(text)}`,
+    label: `Change ${SECTION_NOUN[opens]}, currently ${text}`,
   }
 }
 
@@ -171,6 +168,21 @@ function mineSegments(state: EventFilterState): Array<string | HeadlinePart> {
   return [', ', part(`only from my ${list}`, 'forYou', 'mine')]
 }
 
+// The saved-events choice, which no other part shows
+const SAVED_WORDS: Record<string, string> = {
+  all: 'only events I saved',
+  interested: 'only events I\'m interested in',
+  going: 'only events I\'m going to',
+}
+
+function savedSegments(state: EventFilterState): Array<string | HeadlinePart> {
+  const words = state.myEvents ? SAVED_WORDS[state.myEvents] : undefined
+  return words ? [', ', part(words, 'myEvents', 'saved')] : []
+}
+
+// A search long enough to push the sentence off the page is cut short
+const LONGEST_SEARCH_SHOWN = 40
+
 export interface HeadlineOptions {
   /** The map is narrowing the list to the venues in view. */
   mapNarrowed?: boolean
@@ -187,12 +199,13 @@ export function buildHeadline(state: EventFilterState, names: HeadlineNames, opt
 
   if (query) {
     return finish('search', [
-      ['Results for ', part(`“${query}”`, 'search', 'search')],
+      ['Results for ', part(`“${query.length > LONGEST_SEARCH_SHOWN ? `${query.slice(0, LONGEST_SEARCH_SHOWN)}…` : query}”`, 'search', 'search')],
       whenSegments(state, false),
       whereSegments(state, names, mapNarrowed),
       mineSegments(state),
+      savedSegments(state),
     ])
   }
 
-  return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state)])
+  return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state), savedSegments(state)])
 }

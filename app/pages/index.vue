@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
+import type { HeadlineSection } from '~/lib/headline'
 import type { EventFilters } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 
@@ -49,9 +50,9 @@ const sidebarEl = ref<HTMLElement | null>(null)
 const sidebarRef = ref<{ showFilters: () => void } | null>(null)
 const phoneFiltersEl = ref<HTMLElement | null>(null)
 
-async function openFilter(section: 'what' | 'when' | 'where' | 'search' | 'forYou') {
+async function openFilter(section: HeadlineSection) {
   // Below `lg` the filters are the block above the list
-  if (!window.matchMedia('(min-width: 1024px)').matches) {
+  if (!window.matchMedia('(min-width: 64rem)').matches) {
     phoneFiltersEl.value?.scrollIntoView({ block: 'start' })
     return
   }

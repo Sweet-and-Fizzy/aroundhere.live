@@ -360,7 +360,7 @@ export function toApiFilters(state: EventFilterState, ctx: ApiFilterContext): Ev
     mapNarrows: mapNarrows ? true : undefined,
     // A map narrowing left with no venues lists nothing, with no request
     nowhere: mapEmptyReason(state, ctx.mapVenueIds, ctx.unmappedVenueIds) ? true : undefined,
-    q: state.searchQuery || undefined,
+    q: state.searchQuery.trim() || undefined,
     genres: state.selectedGenres.length > 0 ? [...state.selectedGenres] : undefined,
     ...eventTypesToApi(state.selectedEventTypes),
     favoriteArtistIds: state.filterByFavoriteArtists && favorites.artists.length > 0 ? favorites.artists.map(a => a.id) : undefined,
