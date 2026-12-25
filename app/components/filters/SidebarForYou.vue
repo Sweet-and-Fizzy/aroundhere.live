@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useId } from 'vue'
+// Unique, since the sidebar can be on the page twice
+const uid = useId()
 import type { FavoriteKind, ForYouSwitch } from '~/lib/sidebar'
 
 // The For you section of the desktop sidebar: the switches come from forYouSwitches
@@ -30,10 +33,10 @@ const emit = defineEmits<{
     <div
       class="space-y-1 pt-3 border-t border-gray-200"
       role="group"
-      aria-labelledby="for-you-only-heading"
+      :aria-labelledby="`${uid}-only`"
     >
       <p
-        id="for-you-only-heading"
+        :id="`${uid}-only`"
         class="text-xs text-gray-500 font-medium uppercase tracking-wide"
       >
         Only from my
@@ -47,7 +50,7 @@ const emit = defineEmits<{
           <input
             type="checkbox"
             :checked="row.on"
-            :aria-describedby="row.empty ? `for-you-none-${row.kind}` : undefined"
+            :aria-describedby="row.empty ? `${uid}-none-${row.kind}` : undefined"
             class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             @change="emit('toggle', row.kind, !row.on)"
           >
@@ -63,7 +66,7 @@ const emit = defineEmits<{
         </label>
         <p
           v-if="row.empty"
-          :id="`for-you-none-${row.kind}`"
+          :id="`${uid}-none-${row.kind}`"
           class="pl-6 pb-1 text-xs text-gray-500"
         >
           You haven't picked any yet.
