@@ -2,7 +2,7 @@
 // the shared state lives in useEventFilters.
 import { parseDate, type CalendarDate } from '@internationalized/date'
 import type { EventFilters } from '../composables/useEvents'
-import { MAP_AREA_KEYS, mapAreaQuery, readMapArea, type MapAreaFilter } from '../../shared/utils/mapArea'
+import { MAP_AREA_KEYS, mapAreaQuery, readMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 
 export interface CalendarDateRange {
   start: CalendarDate
