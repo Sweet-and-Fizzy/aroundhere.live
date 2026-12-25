@@ -88,21 +88,21 @@ describe('the headline sentence', () => {
   })
 
   it('names up to two venues and counts more', () => {
-    expect(text({ selectedVenueIds: ['v1', 'v2'] })).toBe('Everything on any day at Iron Horse and The Parlor Room around the Pioneer Valley')
-    expect(text({ selectedVenueIds: ['v1', 'v2', 'v3'] })).toBe('Everything on any day at 3 venues around the Pioneer Valley')
+    expect(text({ selectedVenueIds: ['v1', 'v2'] })).toBe('Everything on any day at Iron Horse and The Parlor Room')
+    expect(text({ selectedVenueIds: ['v1', 'v2', 'v3'] })).toBe('Everything on any day at 3 venues')
   })
 
   it('counts venues it cannot name yet', () => {
-    expect(text({ selectedVenueIds: ['v1', 'unknown'] })).toBe('Everything on any day at 2 venues around the Pioneer Valley')
+    expect(text({ selectedVenueIds: ['v1', 'unknown'] })).toBe('Everything on any day at 2 venues')
   })
 
   it('names up to two towns and counts more', () => {
-    expect(text({ selectedCities: ['Northampton', 'Easthampton'] })).toBe('Everything on any day in Northampton and Easthampton around the Pioneer Valley')
-    expect(text({ selectedCities: ['Northampton', 'Easthampton', 'Holyoke'] })).toBe('Everything on any day in 3 towns around the Pioneer Valley')
+    expect(text({ selectedCities: ['Northampton', 'Easthampton'] })).toBe('Everything on any day in Northampton and Easthampton')
+    expect(text({ selectedCities: ['Northampton', 'Easthampton', 'Holyoke'] })).toBe('Everything on any day in 3 towns')
   })
 
   it('prefers venues to towns when both are chosen', () => {
-    expect(text({ selectedCities: ['Northampton'], selectedVenueIds: ['v1'] })).toBe('Everything on any day at Iron Horse around the Pioneer Valley')
+    expect(text({ selectedCities: ['Northampton'], selectedVenueIds: ['v1'] })).toBe('Everything on any day at Iron Horse')
   })
 
   it('makes places clearable and opens Where', () => {
@@ -126,7 +126,7 @@ describe('the headline sentence', () => {
       datePreset: 'month',
       selectedVenueIds: ['v1', 'v2', 'v3', 'a', 'b'],
       selectedRegions: ['pioneer-valley', 'berkshires', 'hartford'],
-    })).toBe('Music and comedy, 4 genres, in the next 30 days at 5 venues in 3 areas')
+    })).toBe('Music and comedy, 4 genres, in the next 30 days at 5 venues')
   })
 
   it('shows only the dates while For you is on', () => {
@@ -153,7 +153,7 @@ describe('the headline sentence', () => {
 
   it('says when the map is narrowing the list', () => {
     const headline = buildHeadline(state({ selectedVenueIds: ['v1'] }), names, { mapNarrowed: true })
-    expect(headline.text).toBe('Everything on any day in the map area around the Pioneer Valley')
+    expect(headline.text).toBe('Everything on any day in the map area')
     expect(headline.segments.find(s => typeof s !== 'string' && s.clears === 'places')).toMatchObject({ opens: 'where', clearable: true })
   })
 

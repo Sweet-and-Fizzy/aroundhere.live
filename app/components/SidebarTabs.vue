@@ -91,8 +91,14 @@ function openChatWithMessage(message: string) {
 }
 
 // Expose methods for the page
+// Bring the filters forward, for the headline's parts
+function showFilters() {
+  activeTab.value = 'filters'
+}
+
 defineExpose({
   openChatWithMessage,
+  showFilters,
 })
 </script>
 

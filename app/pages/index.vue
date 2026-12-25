@@ -1,68 +1,10 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
 import type { EventFilters } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 
-const { loggedIn, ready: sessionReady } = useUserSession()
-const { favorites, loading: favoritesLoading } = useFavorites()
 const { events, loading, error: eventsError, pagination, searchTotalCount, fetchEvents, searchEvents } = useEvents()
 const { attendance } = useEventAttendance()
-
-// Fetch user preferences to check for taste profile
-const hasTasteProfile = ref(false)
-const preferencesLoading = ref(false)
-
-async function fetchUserPreferences() {
-  if (!loggedIn.value) {
-    hasTasteProfile.value = false
-    return
-  }
-  preferencesLoading.value = true
-  try {
-    const prefs = await $fetch('/api/user/preferences')
-    hasTasteProfile.value = prefs.hasTasteProfile ?? false
-  } catch {
-    hasTasteProfile.value = false
-  } finally {
-    preferencesLoading.value = false
-  }
-}
-
-// Fetch on mount and when login changes
-onMounted(() => {
-  if (loggedIn.value) {
-    fetchUserPreferences()
-  }
-})
-
-watch(loggedIn, (isLoggedIn) => {
-  if (isLoggedIn) {
-    fetchUserPreferences()
-  } else {
-    hasTasteProfile.value = false
-  }
-})
-
-// Computed state for hero section - wait for session, favorites, and preferences to load
-const heroReady = computed(() => {
-  // If session isn't ready yet, we're loading
-  if (!sessionReady.value) return false
-  // If not logged in, we're ready (no favorites to load)
-  if (!loggedIn.value) return true
-  // If logged in but favorites or preferences still loading, not ready
-  if (favoritesLoading.value || preferencesLoading.value) return false
-  return true
-})
-
-// Determine hero state - user has set up interests if they have a taste profile OR favorites
-const hasFavorites = computed(() => {
-  // If user has a taste profile, they've set up interests
-  if (hasTasteProfile.value) return true
-  // Also check traditional favorites
-  return favorites.value.artists.length > 0 ||
-    favorites.value.venues.length > 0 ||
-    favorites.value.genres.length > 0 ||
-    favorites.value.eventTypes.length > 0
-})
 
 // Fetch venues and genres for filters
 const { data: venuesData } = await useFetch('/api/venues')
@@ -101,52 +43,26 @@ watch(attendance, () => {
   }
 }, { deep: true })
 
-// Ref to sidebar component for calling methods (desktop)
-const sidebarRef = ref<{
-  openChatWithMessage: (message: string) => void
-} | null>(null)
+// A part of the headline was pressed: show the filter that sets it
+const { open: openSidebarSection } = useSidebarSections()
+const sidebarEl = ref<HTMLElement | null>(null)
+const sidebarRef = ref<{ showFilters: () => void } | null>(null)
+const phoneFiltersEl = ref<HTMLElement | null>(null)
 
-
-// Ref to floating chat button for calling methods (mobile/tablet)
-const floatingChatRef = ref<{
-  openWithMessage: (message: string) => void
-} | null>(null)
-
-// Hero chat input
-const heroChatInput = ref('')
-const heroChatInputRef = ref<HTMLInputElement | null>(null)
-const heroSuggestions = [
-  { icon: '✨', text: 'Recommend something for me' },
-  { icon: '⭐', text: "What's happening this weekend?" },
-]
-
-function focusHeroInput() {
-  // Only focus if user is at the top of the page
-  if (window.scrollY < 100) {
-    heroChatInputRef.value?.focus()
+async function openFilter(section: 'what' | 'when' | 'where' | 'search' | 'forYou') {
+  // Below `lg` the filters are the block above the list
+  if (!window.matchMedia('(min-width: 1024px)').matches) {
+    phoneFiltersEl.value?.scrollIntoView({ block: 'start' })
+    return
   }
-}
-
-function submitHeroChat(messageOrEvent?: string | Event) {
-  const query = typeof messageOrEvent === 'string' ? messageOrEvent : heroChatInput.value.trim()
-  if (!query) return
-
-  // Check if we're on desktop (lg breakpoint = 1024px) or mobile/tablet
-  const isDesktop = window.innerWidth >= 1024
-
-  if (isDesktop) {
-    // Expand sidebar if collapsed
-    if (sidebarCollapsed.value) {
-      sidebarCollapsed.value = false
-    }
-    // Open the chat sidebar on desktop
-    sidebarRef.value?.openChatWithMessage(query)
-  } else {
-    // Open the floating chat drawer on mobile/tablet
-    floatingChatRef.value?.openWithMessage(query)
-  }
-
-  heroChatInput.value = ''
+  sidebarCollapsed.value = false
+  sidebarRef.value?.showFilters()
+  if (section !== 'search') openSidebarSection(section)
+  await nextTick()
+  const target = section === 'search'
+    ? sidebarEl.value?.querySelector<HTMLElement>('input[type="text"], input[type="search"]')
+    : sidebarEl.value?.querySelector<HTMLElement>(`[data-sidebar-section="${section}"]`)
+  target?.focus()
 }
 
 // Track active sidebar tab for dynamic width
@@ -243,7 +159,7 @@ async function loadMore() {
 
 const config = useRuntimeConfig()
 const siteUrl = config.public.siteUrl
-const { regionName, loaded: regionLoaded } = useCurrentRegion()
+const { regionName } = useCurrentRegion()
 
 useSeoMeta({
   title: 'AroundHere - Live Shows',
@@ -272,156 +188,11 @@ useHead({
 
 <template>
   <div class="px-2 sm:px-0">
-    <!-- Hero Section -->
-    <div
-      class="text-white py-6 px-4 sm:py-8 sm:px-6 rounded-lg sm:rounded-xl mb-4 sm:mb-8"
-      style="background: radial-gradient(ellipse at center, #374151 0%, #1f2937 60%, #111827 100%);"
-    >
-      <div class="flex flex-col md:flex-row items-center gap-4 md:gap-8">
-        <!-- Content changes based on user state -->
-        <div class="flex-1 w-full">
-          <!-- Loading state while session/favorites load -->
-          <template v-if="!heroReady">
-            <div class="animate-pulse">
-              <div class="h-6 md:h-7 bg-gray-700 rounded w-2/3 mb-3 mx-auto md:mx-0" />
-              <div class="h-4 bg-gray-700 rounded w-full mb-2 mx-auto md:mx-0" />
-              <div class="h-4 bg-gray-700 rounded w-3/4 mb-4 mx-auto md:mx-0" />
-              <div class="flex gap-3 justify-center md:justify-start">
-                <div class="h-10 w-32 bg-gray-700 rounded-lg" />
-                <div class="h-10 w-28 bg-gray-700 rounded-lg" />
-              </div>
-            </div>
-          </template>
-
-          <!-- State 1: Anonymous user - prompt to sign in -->
-          <template v-else-if="!loggedIn">
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Discover live music<TypeWriter
-                v-if="regionLoaded"
-                :text="` in ${regionName}`"
-                :delay="40"
-                :start-delay="100"
-              />
-            </h2>
-            <p class="text-gray-300 mb-4 text-center md:text-left">
-              Follow your favorite artists and venues. Get notified when they have upcoming shows.
-            </p>
-            <div class="flex flex-wrap gap-3 justify-center md:justify-start">
-              <NuxtLink
-                to="/login"
-                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-gray-900 font-semibold rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                Get Started
-                <UIcon
-                  name="i-heroicons-arrow-right"
-                  class="w-4 h-4"
-                />
-              </NuxtLink>
-              <NuxtLink
-                to="/how-it-works"
-                class="inline-flex items-center gap-2 px-5 py-2.5 border border-gray-500 text-gray-300 font-medium rounded-lg hover:bg-gray-800 hover:border-gray-400 transition-colors"
-              >
-                How It Works
-              </NuxtLink>
-            </div>
-          </template>
-
-          <!-- State 2: Logged in but no interests - prompt to add interests -->
-          <template v-else-if="!hasFavorites">
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Welcome! Let's personalize your experience.
-            </h2>
-            <p class="text-gray-300 mb-4 text-center md:text-left">
-              Tell us what you're into to get personalized recommendations and notifications.
-            </p>
-            <div class="flex flex-wrap gap-3 justify-center md:justify-start">
-              <NuxtLink
-                to="/interests"
-                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-gray-900 font-semibold rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <UIcon
-                  name="i-heroicons-heart-solid"
-                  class="w-4 h-4 text-red-500"
-                />
-                Add Interests
-              </NuxtLink>
-              <span class="text-gray-400 text-sm self-center">
-                takes less than a minute
-              </span>
-            </div>
-          </template>
-
-          <!-- State 3: Has favorites - show chat interface -->
-          <template v-else>
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Ask me about local events<TypeWriter
-                v-if="regionLoaded"
-                :text="` in ${regionName}`"
-                :delay="40"
-                :start-delay="100"
-                @complete="focusHeroInput"
-              />
-            </h2>
-
-            <!-- Input Form -->
-            <form
-              class="flex gap-2 mb-3"
-              @submit.prevent="submitHeroChat"
-            >
-              <div class="flex-1 relative">
-                <input
-                  ref="heroChatInputRef"
-                  v-model="heroChatInput"
-                  type="text"
-                  placeholder="Type your question here"
-                  class="hero-chat-input w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                >
-              </div>
-              <button
-                type="submit"
-                class="px-4 py-3 bg-green-500 hover:bg-green-600 rounded-lg transition-colors flex items-center justify-center"
-                :disabled="!heroChatInput.trim()"
-                aria-label="Send message"
-              >
-                <UIcon
-                  name="i-heroicons-arrow-right"
-                  class="w-5 h-5 text-white"
-                  aria-hidden="true"
-                />
-              </button>
-            </form>
-
-            <!-- Suggestion Chips + Playlist Link -->
-            <div class="flex flex-wrap items-center gap-2 justify-center md:justify-start">
-              <button
-                v-for="suggestion in heroSuggestions"
-                :key="suggestion.text"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-transparent border border-gray-600 rounded-full text-sm text-gray-300 hover:bg-gray-800 hover:border-gray-500 transition-colors"
-                @click="submitHeroChat(suggestion.text)"
-              >
-                <span class="brightness-200 contrast-125">{{ suggestion.icon }}</span>
-                {{ suggestion.text }}
-              </button>
-              <span class="text-gray-500 hidden md:inline">|</span>
-              <span class="text-gray-400 text-sm hidden md:inline">Preview artists on</span>
-              <NuxtLink
-                to="/playlist"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1DB954] hover:bg-[#1ed760] rounded-full text-sm text-white font-medium transition-colors"
-              >
-                <SpotifyIcon class="w-4 h-4" />
-                <span class="hidden md:inline">Our Playlist</span>
-                <span class="md:hidden">Preview Artists</span>
-              </NuxtLink>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-
     <!-- Two-column layout on lg+ screens -->
     <div class="lg:flex lg:gap-6">
       <!-- Sidebar with Tabs - Desktop only -->
       <aside
+        ref="sidebarEl"
         class="hidden lg:block flex-shrink-0 transition-all duration-300 ease-in-out relative"
         :class="sidebarCollapsed ? 'lg:w-0' : (sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72')"
       >
@@ -475,7 +246,10 @@ useHead({
       <!-- Main Content -->
       <main class="flex-1 min-w-0">
         <!-- Compact Filters - Mobile/Tablet only -->
-        <div class="lg:hidden">
+        <div
+          ref="phoneFiltersEl"
+          class="lg:hidden scroll-mt-4"
+        >
           <EventFilters
             :venues="venues"
             :genres="genres"
@@ -515,61 +289,17 @@ useHead({
           </button>
         </div>
 
-        <!-- Results Header -->
-        <div class="flex flex-col gap-1 mb-3 sm:mb-4 px-1">
-          <div class="flex justify-between items-center">
-            <h2 class="text-sm sm:text-lg font-semibold text-gray-700">
-              <span v-if="loading || waitingForArea">Loading...</span>
-              <span v-else-if="isSearching">
-                {{ events.length }} result{{ events.length !== 1 ? 's' : '' }} for "{{ currentFilters.q }}"
-              </span>
-              <span v-else>
-                {{ events.length }} of {{ pagination.total }} events
-              </span>
-            </h2>
+        <HomeHeadline
+          v-model:view-mode="viewMode"
+          :venues="venues"
+          :genre-labels="genreLabels"
+          :facets="facets"
+          :total="isSearching ? events.length : pagination.total"
+          :loading="loading || waitingForArea"
+          @open="openFilter"
+        />
 
-            <!-- View Toggle Buttons -->
-            <div
-              class="flex gap-1 bg-gray-100 rounded-lg p-1"
-              role="group"
-              aria-label="View mode"
-            >
-              <button
-                :class="[
-                  'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                  viewMode === 'card'
-                    ? 'bg-white shadow-sm text-primary-600'
-                    : 'text-gray-600 hover:text-gray-800'
-                ]"
-                aria-label="Card view"
-                :aria-pressed="viewMode === 'card'"
-                @click="viewMode = 'card'"
-              >
-                <UIcon
-                  name="i-heroicons-squares-2x2"
-                  class="w-4 h-4 sm:w-5 sm:h-5"
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                :class="[
-                  'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                  viewMode === 'compact'
-                    ? 'bg-white shadow-sm text-primary-600'
-                    : 'text-gray-600 hover:text-gray-800'
-                ]"
-                aria-label="Compact view"
-                :aria-pressed="viewMode === 'compact'"
-                @click="viewMode = 'compact'"
-              >
-                <UIcon
-                  name="i-heroicons-bars-3"
-                  class="w-4 h-4 sm:w-5 sm:h-5"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-          </div>
+        <div class="flex flex-col gap-1 mb-3 sm:mb-4 px-1">
           <!-- Hint when no results but there are results without filters -->
           <div
             v-if="isSearching && events.length === 0 && searchTotalCount > 0 && !loading"
@@ -639,26 +369,6 @@ useHead({
     </div>
 
     <!-- Floating Chat Button - Mobile/Tablet only (hidden on desktop) -->
-    <FloatingChatButton ref="floatingChatRef" />
+    <FloatingChatButton />
   </div>
 </template>
-
-<style>
-/* Override global input styles for hero chat input */
-.hero-chat-input {
-  color: white !important;
-  caret-color: white;
-}
-
-.hero-chat-input::placeholder {
-  color: #9ca3af !important;
-}
-
-/* Fade transition for region name */
-.fade-enter-active {
-  transition: opacity 0.4s ease;
-}
-.fade-enter-from {
-  opacity: 0;
-}
-</style>

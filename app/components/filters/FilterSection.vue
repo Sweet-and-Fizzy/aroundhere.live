@@ -27,6 +27,7 @@ function handleToggle() {
       class="flex w-full items-center justify-between gap-2 text-left rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
       :aria-expanded="isExpanded"
       :aria-controls="`filter-section-${sectionKey}`"
+      :data-sidebar-section="sectionKey"
       @click="handleToggle"
     >
       <span class="text-sm font-medium text-gray-900 shrink-0">
