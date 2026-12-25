@@ -49,7 +49,7 @@ function confirm() {
       >
         <button
           type="button"
-          class="underline hover:text-gray-700 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-700"
+          class="look-link"
         >
           Change area
         </button>

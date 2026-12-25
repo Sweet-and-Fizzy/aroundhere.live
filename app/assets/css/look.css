@@ -117,6 +117,22 @@ h1, h2, h3 {
   text-decoration-color: var(--look-danger);
 }
 
+/* A link in the dark header: a yellow line grows under it on hover and stays
+   under the page you are on. */
+.look-nav {
+  color: #ffffff;
+  font-weight: 600;
+  padding-bottom: 3px;
+  border-radius: 2px;
+  background: linear-gradient(var(--look-marker), var(--look-marker)) left bottom / 0 2px no-repeat;
+  transition: background-size 0.18s ease-out;
+}
+
+.look-nav:hover,
+.look-nav[aria-current] {
+  background-size: 100% 2px;
+}
+
 /* People who ask their device for less motion get none of ours. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

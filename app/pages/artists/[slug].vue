@@ -382,8 +382,6 @@ useHead({
         </p>
       </div>
     </div>
-
-    <BackToTop />
     <FloatingChatButton always-visible />
   </div>
 </template>

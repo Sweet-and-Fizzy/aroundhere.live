@@ -247,8 +247,6 @@ useHead({
       </main>
     </div>
 
-    <BackToTop />
-
     <!-- Floating Chat Button - Mobile/Tablet only -->
     <FloatingChatButton />
   </div>
