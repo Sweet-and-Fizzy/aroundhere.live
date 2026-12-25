@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { nextTick, useId } from 'vue'
 import type { RegionGroup, CityVenues, Venue } from '~/composables/useLocationFilter'
+import { movedHighlight, searchPlaces, tickState } from '~/lib/sidebar'
 
 const props = defineProps<{
   // Data
@@ -27,6 +29,18 @@ const props = defineProps<{
   showVenues?: boolean
   // Whether to show the search input
   showSearch?: boolean
+  // Show the area level even when the tree holds a single area
+  showAreas?: boolean
+  // The search also finds towns
+  searchTowns?: boolean
+  // End each venue row with a link to the venue's page
+  venueLinks?: boolean
+  // Show chosen towns as removable chips beside the venues, whether or not the
+  // tree has a row for them
+  townChips?: boolean
+  // The area and town ticks and town chips are not applying just now (a map is
+  // deciding the place): shown greyed and not operable. Venue ticks still apply.
+  placesInactive?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -36,7 +50,9 @@ const emit = defineEmits<{
   'toggle-city-selection': [city: string]
   'toggle-venue': [venueId: string]
   'select-venue': [venueId: string]
+  'select-city': [city: string]
   'remove-venue': [venueId: string]
+  'remove-city': [city: string]
 }>()
 
 // Venue search state
@@ -54,6 +70,67 @@ const venueSearchResults = computed(() => {
     .slice(0, 10)
 })
 
+const townSearchResults = computed(() =>
+  props.searchTowns ? searchPlaces(venueSearchQuery.value, props.allVenues ?? []).towns : []
+)
+
+const hasSearchResults = computed(() => venueSearchResults.value.length > 0 || townSearchResults.value.length > 0)
+
+// The results as one list, in the order shown, for the arrow keys
+const searchOptions = computed(() => [
+  ...townSearchResults.value.map(town => ({ kind: 'town' as const, id: town })),
+  ...venueSearchResults.value.map(venue => ({ kind: 'venue' as const, id: venue.id })),
+])
+const highlighted = ref(-1)
+const searchListId = useId()
+const optionId = (index: number) => `${searchListId}-option-${index}`
+const searchOpen = computed(() => showVenueDropdown.value && hasSearchResults.value)
+
+watch(searchOptions, () => {
+  highlighted.value = -1
+})
+
+function onSearchArrow(event: KeyboardEvent) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  if (!searchOptions.value.length) return
+  event.preventDefault()
+  showVenueDropdown.value = true
+  highlighted.value = movedHighlight(highlighted.value, searchOptions.value.length, event.key)
+  nextTick(() => document.getElementById(optionId(highlighted.value))?.scrollIntoView({ block: 'nearest' }))
+}
+
+function chooseHighlighted(event: KeyboardEvent) {
+  const option = searchOpen.value ? searchOptions.value[highlighted.value] : undefined
+  if (!option) return
+  event.preventDefault()
+  if (option.kind === 'town') selectTownFromSearch(option.id)
+  else selectVenueFromSearch(option.id)
+}
+
+function selectTownFromSearch(city: string) {
+  emit('select-city', city)
+  venueSearchQuery.value = ''
+  showVenueDropdown.value = false
+}
+
+// Closes the list and leaves the person in the search box
+function closeSearchOnEscape(event: KeyboardEvent) {
+  if (!showVenueDropdown.value) return
+  // Only the list closes, not a panel the search sits in
+  if (searchOpen.value) event.stopPropagation()
+  showVenueDropdown.value = false
+  highlighted.value = -1
+}
+
+// One area in the tree is drawn as towns alone unless the area level is asked for
+const groupByArea = computed(() =>
+  props.venuesByRegion.length > 1 || (props.showAreas === true && props.venuesByRegion.length === 1)
+)
+
+function regionLabel(region: string, regionName: string): string {
+  return (regionName || region).replace(/^the /i, '')
+}
+
 function onVenueSearchFocus() {
   showVenueDropdown.value = true
 }
@@ -70,6 +147,8 @@ function selectVenueFromSearch(venueId: string) {
   venueSearchQuery.value = ''
   showVenueDropdown.value = false
 }
+
+const shownTownChips = computed(() => props.townChips ? props.selectedCities : [])
 
 function removeVenue(venueId: string) {
   emit('remove-venue', venueId)
@@ -120,23 +199,62 @@ function isVenueSelected(venueId: string): boolean {
           ref="venueSearchInput"
           v-model="venueSearchQuery"
           type="text"
-          placeholder="Search venues..."
+          :placeholder="searchTowns ? 'Find a town or venue' : 'Search venues...'"
+          :aria-label="searchTowns ? 'Find a town or venue' : 'Search venues'"
           class="venue-search-input"
+          role="combobox"
+          aria-autocomplete="list"
+          autocomplete="off"
+          :aria-expanded="searchOpen"
+          :aria-controls="searchListId"
+          :aria-activedescendant="searchOpen && highlighted >= 0 ? optionId(highlighted) : undefined"
           @focus="onVenueSearchFocus"
           @blur="onVenueSearchBlur"
+          @input="showVenueDropdown = true"
+          @keydown.down="onSearchArrow"
+          @keydown.up="onSearchArrow"
+          @keydown.enter="chooseHighlighted"
+          @keydown.esc="closeSearchOnEscape"
         >
       </div>
       <!-- Autocomplete dropdown -->
+      <!-- The results are reached with the arrow keys from the search box, so
+           they are not tab stops and the list never takes the focus -->
       <div
-        v-if="showVenueDropdown && venueSearchResults.length > 0"
+        v-if="searchOpen"
+        :id="searchListId"
         class="venue-dropdown"
+        role="listbox"
+        :aria-label="searchTowns ? 'Towns and venues' : 'Venues'"
       >
         <button
-          v-for="venue in venueSearchResults"
+          v-for="(town, index) in townSearchResults"
+          :id="optionId(index)"
+          :key="`town-${town}`"
+          type="button"
+          role="option"
+          tabindex="-1"
+          :aria-selected="highlighted === index"
+          class="venue-dropdown-item"
+          :class="{ highlighted: highlighted === index }"
+          @mousedown.prevent="selectTownFromSearch(town)"
+          @click="selectTownFromSearch(town)"
+        >
+          <span class="venue-dropdown-name">{{ town }}</span>
+          <span class="option-count">Town</span>
+        </button>
+        <button
+          v-for="(venue, index) in venueSearchResults"
+          :id="optionId(townSearchResults.length + index)"
           :key="venue.id"
           type="button"
+          role="option"
+          tabindex="-1"
+          :aria-selected="highlighted === townSearchResults.length + index"
           class="venue-dropdown-item"
+          :class="{ highlighted: highlighted === townSearchResults.length + index }"
           @mousedown.prevent="selectVenueFromSearch(venue.id)"
+          @click="selectVenueFromSearch(venue.id)"
         >
           <span class="venue-dropdown-name">{{ venue.name }}</span>
           <span
@@ -148,18 +266,18 @@ function isVenueSelected(venueId: string): boolean {
         </button>
       </div>
       <div
-        v-else-if="showVenueDropdown && venueSearchQuery.trim() && venueSearchResults.length === 0"
+        v-else-if="showVenueDropdown && venueSearchQuery.trim() && !hasSearchResults"
         class="venue-dropdown"
       >
         <div class="venue-dropdown-empty">
-          No venues found
+          {{ searchTowns ? 'No towns or venues found' : 'No venues found' }}
         </div>
       </div>
     </div>
 
-    <!-- Selected venue chips -->
+    <!-- Chosen towns (where asked for) and venues, each removable -->
     <div
-      v-if="selectedVenueObjects && selectedVenueObjects.length > 0"
+      v-if="shownTownChips.length > 0 || (selectedVenueObjects && selectedVenueObjects.length > 0)"
       class="venue-chips"
     >
       <TransitionGroup
@@ -167,6 +285,26 @@ function isVenueSelected(venueId: string): boolean {
         tag="div"
         class="venue-chips-list"
       >
+        <span
+          v-for="town in shownTownChips"
+          :key="`town-${town}`"
+          class="venue-chip"
+          :class="{ inactive: placesInactive }"
+        >
+          {{ town }}
+          <button
+            type="button"
+            class="venue-chip-remove"
+            :disabled="placesInactive"
+            :aria-label="`Remove ${town}`"
+            @click="emit('remove-city', town)"
+          >
+            <UIcon
+              name="i-heroicons-x-mark"
+              class="w-3 h-3"
+            />
+          </button>
+        </span>
         <span
           v-for="venue in selectedVenueObjects"
           :key="venue.id"
@@ -176,6 +314,7 @@ function isVenueSelected(venueId: string): boolean {
           <button
             type="button"
             class="venue-chip-remove"
+            :aria-label="`Remove ${venue.name}`"
             @click="removeVenue(venue.id)"
           >
             <UIcon
@@ -187,10 +326,12 @@ function isVenueSelected(venueId: string): boolean {
       </TransitionGroup>
     </div>
 
+    <slot name="before-tree" />
+
     <!-- Location hierarchy -->
     <div class="location-hierarchy">
       <!-- Multiple regions: show region grouping -->
-      <template v-if="venuesByRegion.length > 1">
+      <template v-if="groupByArea">
         <div
           v-for="{ region, regionName, cities, totalEvents } in venuesByRegion"
           :key="region"
@@ -201,18 +342,23 @@ function isVenueSelected(venueId: string): boolean {
             <button
               type="button"
               class="region-header"
+              :aria-expanded="expandedRegions.has(region)"
               @click="toggleRegionExpand(region)"
             >
               <UIcon
                 :name="expandedRegions.has(region) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'"
                 class="w-4 h-4 text-gray-600"
               />
-              <span class="region-name">{{ (regionName || region).replace(/^the /i, '') }}</span>
+              <span class="region-name">{{ regionLabel(region, regionName) }}</span>
               <span class="option-count">{{ totalEvents }}</span>
             </button>
             <button
               type="button"
               class="region-checkbox-btn"
+              role="checkbox"
+              :disabled="placesInactive"
+              :aria-checked="tickState(isRegionFullySelected(region), isRegionPartiallySelected(region))"
+              :aria-label="`All of ${regionLabel(region, regionName)}`"
               :class="{
                 'active': isRegionFullySelected(region),
                 'partial': isRegionPartiallySelected(region)
@@ -244,6 +390,7 @@ function isVenueSelected(venueId: string): boolean {
                 <button
                   type="button"
                   class="city-header"
+                  :aria-expanded="showVenues ? expandedCities.has(city) : undefined"
                   @click="showVenues ? toggleCityExpand(city) : toggleCityCheck(city)"
                 >
                   <UIcon
@@ -257,6 +404,10 @@ function isVenueSelected(venueId: string): boolean {
                 <button
                   type="button"
                   class="city-checkbox-btn"
+                  role="checkbox"
+                  :disabled="placesInactive"
+                  :aria-checked="tickState(isCityFullySelected(city), isCityPartiallySelected(city))"
+                  :aria-label="`All of ${city}`"
                   :class="{
                     'active': isCityFullySelected(city),
                     'partial': isCityPartiallySelected(city)
@@ -280,26 +431,45 @@ function isVenueSelected(venueId: string): boolean {
                 tag="div"
                 class="venue-list"
               >
-                <button
+                <div
                   v-for="venue in cityVenues"
                   :key="venue.id"
-                  type="button"
-                  class="checkbox-option venue-option"
-                  :class="{ active: isVenueSelected(venue.id) }"
-                  @click="toggleVenueCheck(venue.id)"
+                  class="venue-row"
                 >
-                  <span
-                    class="checkbox"
-                    :class="{ checked: isVenueSelected(venue.id) }"
-                  />
-                  <span class="option-label">{{ venue.name }}</span>
-                  <span
-                    v-if="getVenueCount(venue.id)"
-                    class="option-count"
+                  <button
+                    type="button"
+                    class="checkbox-option venue-option"
+                    role="checkbox"
+                    :aria-checked="isVenueSelected(venue.id)"
+                    :class="{ active: isVenueSelected(venue.id) }"
+                    @click="toggleVenueCheck(venue.id)"
                   >
-                    {{ getVenueCount(venue.id) }}
-                  </span>
-                </button>
+                    <span
+                      class="checkbox"
+                      :class="{ checked: isVenueSelected(venue.id) }"
+                    />
+                    <span class="option-label">{{ venue.name }}</span>
+                    <span
+                      v-if="getVenueCount(venue.id)"
+                      class="option-count"
+                    >
+                      {{ getVenueCount(venue.id) }}
+                    </span>
+                  </button>
+                  <NuxtLink
+                    v-if="venueLinks && venue.slug"
+                    :to="`/venues/${venue.slug}`"
+                    class="venue-page-link"
+                    :aria-label="`${venue.name} venue page`"
+                    :title="`${venue.name} venue page`"
+                  >
+                    <UIcon
+                      name="i-heroicons-arrow-right"
+                      class="w-3.5 h-3.5"
+                      aria-hidden="true"
+                    />
+                  </NuxtLink>
+                </div>
               </TransitionGroup>
             </div>
           </div>
@@ -318,6 +488,7 @@ function isVenueSelected(venueId: string): boolean {
             <button
               type="button"
               class="city-header"
+              :aria-expanded="showVenues ? expandedCities.has(city) : undefined"
               @click="showVenues ? toggleCityExpand(city) : toggleCityCheck(city)"
             >
               <UIcon
@@ -331,6 +502,10 @@ function isVenueSelected(venueId: string): boolean {
             <button
               type="button"
               class="city-checkbox-btn"
+              role="checkbox"
+              :disabled="placesInactive"
+              :aria-checked="tickState(isCityFullySelected(city), isCityPartiallySelected(city))"
+              :aria-label="`All of ${city}`"
               :class="{
                 'active': isCityFullySelected(city),
                 'partial': isCityPartiallySelected(city)
@@ -354,30 +529,51 @@ function isVenueSelected(venueId: string): boolean {
             tag="div"
             class="venue-list"
           >
-            <button
+            <div
               v-for="venue in cityVenues"
               :key="venue.id"
-              type="button"
-              class="checkbox-option venue-option"
-              :class="{ active: isVenueSelected(venue.id) }"
-              @click="toggleVenueCheck(venue.id)"
+              class="venue-row"
             >
-              <span
-                class="checkbox"
-                :class="{ checked: isVenueSelected(venue.id) }"
-              />
-              <span class="option-label">{{ venue.name }}</span>
-              <span
-                v-if="getVenueCount(venue.id)"
-                class="option-count"
+              <button
+                type="button"
+                class="checkbox-option venue-option"
+                role="checkbox"
+                :aria-checked="isVenueSelected(venue.id)"
+                :class="{ active: isVenueSelected(venue.id) }"
+                @click="toggleVenueCheck(venue.id)"
               >
-                {{ getVenueCount(venue.id) }}
-              </span>
-            </button>
+                <span
+                  class="checkbox"
+                  :class="{ checked: isVenueSelected(venue.id) }"
+                />
+                <span class="option-label">{{ venue.name }}</span>
+                <span
+                  v-if="getVenueCount(venue.id)"
+                  class="option-count"
+                >
+                  {{ getVenueCount(venue.id) }}
+                </span>
+              </button>
+              <NuxtLink
+                v-if="venueLinks && venue.slug"
+                :to="`/venues/${venue.slug}`"
+                class="venue-page-link"
+                :aria-label="`${venue.name} venue page`"
+                :title="`${venue.name} venue page`"
+              >
+                <UIcon
+                  name="i-heroicons-arrow-right"
+                  class="w-3.5 h-3.5"
+                  aria-hidden="true"
+                />
+              </NuxtLink>
+            </div>
           </TransitionGroup>
         </div>
       </template>
     </div>
+
+    <slot name="after-tree" />
   </div>
 </template>
 
@@ -458,8 +654,14 @@ function isVenueSelected(venueId: string): boolean {
   transition: background-color 0.15s;
 }
 
-.venue-dropdown-item:hover {
+.venue-dropdown-item:hover,
+.venue-dropdown-item.highlighted {
   background-color: #f3f4f6;
+}
+
+.venue-dropdown-item.highlighted {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
 }
 
 .venue-dropdown-name {
@@ -517,6 +719,35 @@ function isVenueSelected(venueId: string): boolean {
 .venue-chip-remove:hover {
   color: #1d4ed8;
   background-color: #dbeafe;
+}
+
+/* Not applying just now: grey, still readable */
+.venue-chip.inactive {
+  color: #4b5563;
+  background-color: #f3f4f6;
+}
+
+.venue-chip.inactive .venue-chip-remove {
+  color: #9ca3af;
+  cursor: default;
+}
+
+.region-checkbox-btn:disabled,
+.city-checkbox-btn:disabled {
+  cursor: default;
+}
+
+.region-checkbox-btn:disabled .checkbox,
+.city-checkbox-btn:disabled .checkbox {
+  border-color: #d1d5db;
+}
+
+.region-checkbox-btn:disabled .checkbox.checked,
+.region-checkbox-btn:disabled .checkbox.partial,
+.city-checkbox-btn:disabled .checkbox.checked,
+.city-checkbox-btn:disabled .checkbox.partial {
+  border-color: #9ca3af;
+  background-color: #9ca3af;
 }
 
 /* Region styles */
@@ -643,6 +874,42 @@ function isVenueSelected(venueId: string): boolean {
   color: #1d4ed8;
 }
 
+.venue-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.venue-row .venue-option {
+  flex: 1;
+  min-width: 0;
+}
+
+.venue-page-link {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  color: #6b7280;
+  border-radius: 0.25rem;
+}
+
+.venue-page-link:hover {
+  color: #2563eb;
+  background: #f3f4f6;
+}
+
+.venue-search-input:focus-visible,
+.region-header:focus-visible,
+.region-checkbox-btn:focus-visible,
+.city-header:focus-visible,
+.city-checkbox-btn:focus-visible,
+.checkbox-option:focus-visible,
+.venue-page-link:focus-visible,
+.venue-dropdown-item:focus-visible,
+.venue-chip-remove:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
 .venue-option {
   font-size: 0.75rem;
 }
@@ -692,14 +959,15 @@ function isVenueSelected(venueId: string): boolean {
   text-align: left;
 }
 
+/* Both meet 4.5:1 on their row, hovered or not */
 .option-count {
   font-size: 0.6875rem;
-  color: #9ca3af;
+  color: #636b78;
   margin-left: auto;
 }
 
 .checkbox-option.active .option-count {
-  color: #60a5fa;
+  color: #1d4ed8;
 }
 
 /* Transitions */

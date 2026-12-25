@@ -4,7 +4,7 @@
  * apply in the order asked: an older request's answer never replaces a newer one's.
  */
 import { computed, ref, watch, type Ref } from 'vue'
-import type { EventFilters } from './useEvents'
+import { sendsMapArea, type EventFilters } from './useEvents'
 
 export interface FacetsData {
   venueCounts: Record<string, number>
@@ -23,6 +23,8 @@ function facetParams(filters: EventFilters): Record<string, string> {
   if (filters.startDate) params.startDate = filters.startDate
   if (filters.endDate) params.endDate = filters.endDate
   if (filters.venueIds?.length) params.venueIds = filters.venueIds.join(',')
+  if (filters.mapBounds) params.mapBounds = filters.mapBounds
+  if (filters.mapNear) params.mapNear = filters.mapNear
   if (filters.genres?.length) params.genres = filters.genres.join(',')
   if (filters.cities?.length) params.cities = filters.cities.join(',')
   if (filters.eventTypes?.length) params.eventTypes = filters.eventTypes.join(',')
@@ -41,8 +43,18 @@ export function useEventFacets(currentFilters: Ref<EventFilters>) {
   const params = computed(() => facetParams(currentFilters.value))
   let requests = 0
 
-  watch(params, async (next) => {
+  // Follows the filters, not the parameters: nowhere and everywhere send the same ones
+  // Nowhere to count, or a map narrowing whose area would not be sent
+  const nowhere = computed(() => currentFilters.value.nowhere === true || !sendsMapArea(currentFilters.value, params.value))
+
+  watch(() => [params.value, nowhere.value] as const, async ([next, nowhere], previous) => {
+    if (previous && JSON.stringify(next) === JSON.stringify(previous[0]) && nowhere === previous[1]) return
     const request = ++requests
+    // Nowhere to count: nothing at once, with no request
+    if (nowhere) {
+      data.value = { venueCounts: {}, genreCounts: {}, typeCounts: {}, cityCounts: {}, cityRegions: {}, regionNames: {}, musicCount: 0, nonMusicCount: 0 }
+      return
+    }
     try {
       const answer = await $fetch<FacetsData>('/api/events/facets', { params: next })
       if (request === requests) data.value = answer

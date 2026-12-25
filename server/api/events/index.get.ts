@@ -4,13 +4,16 @@ import { setCacheHeaders } from '../../utils/cache'
 import { fromZonedTime } from 'date-fns-tz'
 import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../services/recommendations'
 import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } from '../../utils/event-query'
-import { accountArea, usableAreaIds } from '../../utils/account-area'
+import { accountArea, usableAreaIds, USABLE_AREA } from '../../utils/account-area'
+import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
+  // A malformed map area is refused before anything marks the answer cacheable
+  mapAreaOf(query)
 
   // Get user session for "My Events" filter
   const session = await getUserSession(event)
@@ -40,6 +43,9 @@ export default defineEventHandler(async (event) => {
   const filters = parseEventListQuery(query, timezone)
   const access = await regionAccess(event)
   filters.includeHidden = access.seesHidden
+  // A map area is the venues inside it that this visitor may see
+  const mapVenues = filters.mapArea ? await mapAreaVenues(prisma, filters.mapArea, access) : undefined
+  filters.mapVenueIds = mapVenues?.map(venue => venue.id)
   const { startDate, endDate } = filters
   const limit = Math.min(parseInt(query.limit as string) || 50, 100)
   const offset = parseInt(query.offset as string) || 0
@@ -62,20 +68,46 @@ export default defineEventHandler(async (event) => {
 
     // Picks come from the area on the page (only a public, active one counts)
     // and, where there is none, from the account's own area. With neither
-    // there are no picks.
-    let areaIds = await usableAreaIds(prisma, { slugs: filters.regions, id: regionId })
-    if (areaIds.length === 0 && userProfile.regionId) {
-      areaIds = [userProfile.regionId]
+    // there are no picks. A map area is the place when there is one: picks
+    // come from the areas its venues are in and are kept to those venues
+    // below, and the account's area is not used in its place.
+    let areaIds: string[]
+    if (mapVenues) {
+      const regionIds = [...new Set(mapVenues.map(venue => venue.regionId).filter((id): id is string => !!id))]
+      const areas = regionIds.length
+        ? await prisma.region.findMany({ where: { AND: [USABLE_AREA, { id: { in: regionIds } }] }, select: { id: true } })
+        : []
+      areaIds = areas.map(area => area.id)
+      // Areas named beside the map are kept to as well: only those in both
+      if (filters.regions?.length || regionId) {
+        const named = await usableAreaIds(prisma, { slugs: filters.regions, id: regionId })
+        areaIds = areaIds.filter(id => named.includes(id))
+      }
+    } else {
+      areaIds = await usableAreaIds(prisma, { slugs: filters.regions, id: regionId })
+      if (areaIds.length === 0 && userProfile.regionId) {
+        areaIds = [userProfile.regionId]
+      }
     }
 
     // Find candidate events (respects date range and area)
-    const candidateEvents = await findCandidateEvents(
+    const areaEvents = await findCandidateEvents(
       startDate,
       recommendEndDate,
       [], // no excluded events
       100, // limit (not really used)
       areaIds
     )
+    const mapVenueIds = filters.mapVenueIds
+    // With a map area, venues and towns named beside it are kept to as well
+    const namedVenueIds = filters.venueIds?.length ? filters.venueIds : filters.venueId ? [filters.venueId] : undefined
+    const namedCities = filters.cities?.length ? filters.cities : undefined
+    const candidateEvents = mapVenueIds
+      ? areaEvents.filter(candidate => !!candidate.venue &&
+          mapVenueIds.includes(candidate.venue.id) &&
+          (!namedVenueIds || namedVenueIds.includes(candidate.venue.id)) &&
+          (!namedCities || (!!candidate.venue.city && namedCities.includes(candidate.venue.city))))
+      : areaEvents
 
     console.log('[Events API] Found', candidateEvents.length, 'candidate events for recommendations')
 

@@ -12,7 +12,8 @@
  * of its own, from useArea: the home area, else the one stored on the device,
  * else the site's default or the first listed. That area is for the request
  * alone (the server gives nothing for an area this visitor may not see) and the
- * list is asked for again if the home area turns out to be another.
+ * list is asked for again if the home area turns out to be another. While the
+ * map narrows the list no area goes with the request: the map is the place.
  */
 import { computed, ref, watch, type Ref } from 'vue'
 import type { EventFilters } from './useEvents'
@@ -32,7 +33,7 @@ export function useEventListLoader(venues: Ref<FilterVenue[]>, api: EventListApi
     resolvePendingVenues,
     autoSelectRegion,
     keepListedRegions,
-    needsArea,
+    requestNeedsArea,
     persist,
   } = useEventFilters()
   const { areaSlug, areaPending, listed, current: homeArea } = useArea()
@@ -43,10 +44,10 @@ export function useEventListLoader(venues: Ref<FilterVenue[]>, api: EventListApi
     return slug && listed.value?.includes(slug) ? slug : undefined
   })
   // No place is named and there is no area to ask for
-  const lacksArea = computed(() => needsArea() && !areaSlug.value)
+  const lacksArea = computed(() => requestNeedsArea() && !areaSlug.value)
   // What to ask the server for: the filters, with an area when they name no place
   const requestFilters = computed<EventFilters>(() =>
-    needsArea() && areaSlug.value ? { ...apiFilters.value, regions: [areaSlug.value] } : apiFilters.value)
+    requestNeedsArea() && areaSlug.value ? { ...apiFilters.value, regions: [areaSlug.value] } : apiFilters.value)
 
   // The filters behind the events on screen; facets, paging and the search hints follow these
   const currentFilters = ref<EventFilters>({})

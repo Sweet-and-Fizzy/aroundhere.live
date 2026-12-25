@@ -2,6 +2,8 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
 import { publicArtist } from '../../utils/artist-public'
+import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
+import { mapAreaCondition } from '../../utils/event-query'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -26,6 +28,8 @@ export default defineEventHandler(async (event) => {
   const musicOnly = query.musicOnly !== 'false'
   const nonMusicOnly = query.nonMusicOnly === 'true'
   const limit = Math.min(parseInt(query.limit as string) || 20, 50)
+  // A malformed map area is refused here, before anything is looked up
+  const mapArea = mapAreaOf(query)
 
   if (!q) {
     throw createError({
@@ -77,6 +81,13 @@ export default defineEventHandler(async (event) => {
   } else if (regionId) {
     baseWhere.regionId = regionId
   }
+
+  // A map area is a place like a region: the venues inside it that this
+  // visitor may see, for the results and for the count of all results
+  const inMapArea = mapArea
+    ? mapAreaCondition({ mapArea, mapVenueIds: (await mapAreaVenues(prisma, mapArea, access)).map(venue => venue.id) })
+    : undefined
+  if (inMapArea) baseWhere.AND = [inMapArea]
 
   // Build filtered where clause (with all user filters applied)
   // Use AND to combine base conditions with additional filters

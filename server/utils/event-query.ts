@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client'
 import { fromZonedTime } from 'date-fns-tz'
 import { PUBLIC_ONLY } from './region-visibility'
+import { mapAreaOf } from './map-area'
+import type { MapAreaFilter } from '../../shared/utils/mapArea'
 
 /**
  * Filters shared by the events list and the filter facet counts, so the counts
@@ -36,6 +38,20 @@ export interface EventListFilters {
   // says so. Favorite artists and genres are kept to it when the page names
   // no region; left unset or null they match nothing.
   accountAreaId?: string | null
+  // The part of the map the list is narrowed to. The handler looks up the
+  // venues inside it (mapAreaVenues) into mapVenueIds; unresolved, or resolved
+  // to none, it matches nothing.
+  mapArea?: MapAreaFilter
+  mapVenueIds?: string[]
+}
+
+/**
+ * A map area keeps events to the venues inside it. It is one more condition,
+ * beside the rule on hidden regions and never in its place, and no count
+ * leaves it out.
+ */
+export function mapAreaCondition(filters: Pick<EventListFilters, 'mapArea' | 'mapVenueIds'>): Prisma.EventWhereInput | undefined {
+  return filters.mapArea ? { venueId: { in: filters.mapVenueIds ?? [] } } : undefined
 }
 
 // The regions named by slug, as ids. Slugs of which none was found (or that no
@@ -49,15 +65,21 @@ function namesRegion(filters: EventListFilters): boolean {
   return !!namedRegionIds(filters) || !!filters.regionId
 }
 
+// A region or a map area: either is the place the favorite switches keep to
+function namesArea(filters: EventListFilters): boolean {
+  return namesRegion(filters) || !!filters.mapArea
+}
+
 /**
  * A favorite artist or genre can turn up in any area, so those switches keep
- * to the regions on the page or, when there are none, to the account's area.
+ * to the regions or the map area on the page or, when there is neither, to
+ * the account's area.
  * True when the handler has to supply that area (and stop the response being
  * stored by a shared cache). A favorite venue is a place the person chose, so
  * it needs no area.
  */
 export function favoritesNeedAccountArea(filters: EventListFilters): boolean {
-  return (!!filters.favoriteArtistIds?.length || !!filters.favoriteGenres?.length) && !namesRegion(filters)
+  return (!!filters.favoriteArtistIds?.length || !!filters.favoriteGenres?.length) && !namesArea(filters)
 }
 
 export type EventFacet = 'venue' | 'genre' | 'type' | 'city'
@@ -98,6 +120,8 @@ export function parseEventListQuery(query: Record<string, unknown>, timezone: st
     favoriteVenueIds: list(query.favoriteVenueIds),
     favoriteGenres: list(query.favoriteGenres),
     favoritesOnly: query.favoritesOnly === 'true',
+    // Throws a 400 for a malformed one
+    mapArea: mapAreaOf(query),
   }
 }
 
@@ -168,15 +192,18 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
     }
   }
 
+  const inMapArea = mapAreaCondition(filters)
+  if (inMapArea) conditions.push(inMapArea)
+
   if (omit !== 'genre' && filters.genres?.length) {
     conditions.push({ canonicalGenres: { hasSome: filters.genres.map(g => g.toLowerCase()) } })
   }
 
   // Favorites match any of the chosen kinds. Artists and genres stay in the
-  // regions on the page, which are their own condition above (city counts
-  // leave it out, as they do for every filter), or else in the account's
-  // area; with neither they match nothing.
-  const ownArea: Prisma.EventWhereInput = namesRegion(filters)
+  // regions or the map area on the page, which are their own conditions above
+  // (city counts leave the regions out, as they do for every filter), or else
+  // in the account's area; with none of them they match nothing.
+  const ownArea: Prisma.EventWhereInput = namesArea(filters)
     ? {}
     : { regionId: filters.accountAreaId || { in: [] } }
   const favorites: Prisma.EventWhereInput[] = []

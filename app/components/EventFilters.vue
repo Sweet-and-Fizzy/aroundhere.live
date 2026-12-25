@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { nextTick, toRef } from 'vue'
 import type { DateRange } from 'reka-ui'
-import { DATE_PRESET_LABELS, isDefaultEventTypes, withVenuePicked, type EventFilterState } from '~/lib/eventFilters'
+import { DATE_PRESET_LABELS, MAP_EMPTY_MESSAGES, isDefaultEventTypes, withVenuePicked, type EventFilterState } from '~/lib/eventFilters'
+import { narrowsList } from '~/lib/mapUse'
+import { mapCountNote, mapLineIsStale } from '~/lib/sidebar'
+import { venueIdsInMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 
 // Import filter sub-components
 import ForYouFilter from '~/components/filters/ForYouFilter.vue'
@@ -36,12 +39,13 @@ const props = defineProps<{
 const {
   filters,
   mapFilteredVenueIds,
-  mapCenter,
+  mapNarrows,
+  mapEmpty,
   isRestoring,
   resetFilters: resetSharedFilters,
-  onMapVisibleVenues: setMapVisibleVenues,
-  onMapCenterChanged: setMapCenter,
+  onMapArea: setMapArea,
   clearMapFilter,
+  clearMapNarrowing,
   setField,
   removeVenue: removeSharedVenue,
   touchLocation,
@@ -131,25 +135,42 @@ const locationPopoverOpen = ref(false)
 const MAP_BOUNDS_KEY = 'mapBounds'
 const mapAccordionOpen = ref<string | undefined>(undefined)
 // Rebuilt when the home area changes, without narrowing the list as it reopens
-const { key: mapKey, quiet: mapQuiet, byPerson: mapByPerson, settled: onMapReady, used: onMapUsed } = useMapRemount(() => mapAccordionOpen.value !== undefined)
+const { key: mapKey, quiet: mapQuiet, settled: onMapReady } = useMapRemount(() => mapAccordionOpen.value !== undefined)
 
 // Venues with coordinates for the map
 const venuesWithCoords = computed(() =>
   props.venues?.filter(v => v.latitude && v.longitude) || []
 )
 
-function onMapVisibleVenues(venueIds: string[]) {
-  if (mapQuiet.value) return
-  setMapVisibleVenues(venueIds, venuesWithCoords.value, mapByPerson.value)
+// The map decides the place once it narrows the list, so it narrows only when
+// the person moves or zooms it: not as it opens, reopens, or changes size
+const mapShown = ref<MapAreaFilter | null>(null)
+function onMapArea(area: MapAreaFilter, byPerson: boolean) {
+  mapShown.value = area
+  if (!narrowsList(byPerson, mapQuiet.value)) return
+  setMapArea(area, props.venues ?? [], true)
 }
+watch(mapAccordionOpen, (open) => {
+  if (open === undefined) mapShown.value = null
+})
 
-// Track if map has been customized (search, locate, etc.)
-const mapHasCustomCenter = computed(() => mapCenter.value !== null)
+// The line under the map says what is listed. After a turn of the phone, or
+// for a narrowing made in the other panel or by a link, the map can show
+// other venues, and the line says so.
+const mapLine = computed(() => mapCountNote(
+  mapNarrows.value ? mapFilteredVenueIds.value?.length ?? null : null,
+  mapLineIsStale(
+    filters.value.mapArea,
+    mapFilteredVenueIds.value,
+    mapShown.value ? venueIdsInMapArea(props.venues ?? [], mapShown.value) : null,
+  ),
+))
 
-function onMapCenterChanged(center: { lat: number; lng: number; radius: number | 'view' }) {
-  if (mapQuiet.value) return
-  setMapCenter(center, venuesWithCoords.value, mapByPerson.value)
-}
+// While the map narrows the list it is the place: the area and town ticks do
+// not apply until it is cleared, and the panel says so
+const mapNotice = computed(() => mapEmpty.value
+  ? MAP_EMPTY_MESSAGES[mapEmpty.value]
+  : 'The map is deciding where. Clear it to use these.')
 
 function resetMap() {
   clearMapFilter()
@@ -171,7 +192,7 @@ const hasActiveFilters = computed(() => {
     selectedGenres.value.length > 0 ||
     !isDefaultEventTypes(selectedEventTypes.value) ||
     datePreset.value !== 'all' ||
-    mapFilteredVenueIds.value !== null ||
+    mapNarrows.value ||
     myEvents.value !== null ||
     hasActiveForYouFilter.value
   )
@@ -330,7 +351,7 @@ watch(customDateRange, (newRange) => {
                   name="i-lucide-map-pin"
                   class="w-4 h-4 flex-shrink-0"
                 />
-                <span class="truncate">{{ locationLabel }}</span>
+                <span class="truncate">{{ mapNarrows ? 'Map area' : locationLabel }}</span>
                 <UButton
                   v-if="selectedRegions.length > 0 || selectedCities.length > 0 || selectedVenueIds.length > 0"
                   icon="i-lucide-x"
@@ -361,6 +382,7 @@ watch(customDateRange, (newRange) => {
                   :facets="props.facets"
                   :show-venues="true"
                   :show-search="true"
+                  :places-inactive="mapNarrows"
                   @toggle-region="region => expandedRegions.has(region) ? expandedRegions.delete(region) : expandedRegions.add(region)"
                   @toggle-region-selection="toggleRegionSelection"
                   @toggle-city="city => expandedCities.has(city) ? expandedCities.delete(city) : expandedCities.add(city)"
@@ -368,7 +390,25 @@ watch(customDateRange, (newRange) => {
                   @toggle-venue="venueId => selectedVenueIds.includes(venueId) ? removeSharedVenue(venueId) : pickVenue(venueId)"
                   @select-venue="pickVenue"
                   @remove-venue="removeSharedVenue"
-                />
+                >
+                  <template #before-tree>
+                    <div
+                      v-if="mapNarrows"
+                      class="map-narrowing"
+                      role="status"
+                    >
+                      <span class="text-xs text-gray-700">{{ mapNotice }}</span>
+                      <button
+                        type="button"
+                        class="map-narrowing-clear"
+                        aria-label="Clear the map area"
+                        @click="clearMapNarrowing"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </template>
+                </LocationFilter>
               </div>
             </template>
           </UPopover>
@@ -396,24 +436,17 @@ watch(customDateRange, (newRange) => {
                 :venues="venuesWithCoords"
                 :persist-key="MAP_BOUNDS_KEY"
                 :show-controls="true"
-                @visible-venues="onMapVisibleVenues"
-                @center-changed="onMapCenterChanged"
+                :narrowing="filters.mapArea"
+                @area="onMapArea"
                 @ready="onMapReady"
-                @pointerdown.capture="onMapUsed"
-                @wheel.capture.passive="onMapUsed"
-                @keydown.capture="onMapUsed"
               />
             </ClientOnly>
             <div class="flex items-center justify-between mt-2">
-              <p
-                v-if="mapFilteredVenueIds !== null"
-                class="text-xs text-gray-600"
-              >
-                Showing events from {{ mapFilteredVenueIds.length }} venue{{ mapFilteredVenueIds.length === 1 ? '' : 's' }} in view
+              <p class="text-xs text-gray-600">
+                {{ mapLine }}
               </p>
-              <span v-else />
               <UButton
-                v-if="mapFilteredVenueIds !== null || mapHasCustomCenter"
+                v-if="mapNarrows"
                 size="xs"
                 color="neutral"
                 variant="outline"
@@ -589,6 +622,35 @@ watch(customDateRange, (newRange) => {
 </template>
 
 <style scoped>
+/* The map narrowing notice, as in the sidebar */
+.map-narrowing {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  margin-bottom: 0.5rem;
+  background: #eff6ff;
+  border-radius: 0.375rem;
+}
+.map-narrowing-clear {
+  padding: 0.125rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #1d4ed8;
+  background: none;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+.map-narrowing-clear:hover {
+  text-decoration: underline;
+}
+.map-narrowing-clear:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
 /* Ensure grid layout works */
 .filter-grid {
   display: grid;

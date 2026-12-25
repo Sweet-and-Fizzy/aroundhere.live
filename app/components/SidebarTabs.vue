@@ -24,9 +24,14 @@ const emit = defineEmits<{
 
 const STORAGE_KEY = 'sidebarActiveTab'
 
+// Restoring the open sections also runs the one-time move from the old stored
+// sidebar state, which drops a stored chat tab; it has to happen before the tab is read
+const { restore: restoreSections } = useSidebarSections()
+
 // Load active tab from localStorage
 function loadActiveTab(): 'filters' | 'chat' {
   if (import.meta.client) {
+    restoreSections()
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved === 'chat' || saved === 'filters') {

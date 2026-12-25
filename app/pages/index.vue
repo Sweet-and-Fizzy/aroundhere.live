@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { EventFilters } from '~/composables/useEvents'
+import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 
 const { loggedIn, ready: sessionReady } = useUserSession()
 const { favorites, loading: favoritesLoading } = useFavorites()
@@ -86,7 +87,9 @@ watch(viewMode, (newMode) => {
 // Shared filter state; the panels edit it, and the loader asks for events when it
 // changes. The header works out the home area; the loader does not wait on it
 // except on a first visit, briefly (waitingForArea).
-const { clearFiltersKeepSearch } = useEventFilters()
+const { clearFiltersKeepSearch, mapEmpty } = useEventFilters()
+// The map narrowed to a part with no venues: say so, with the way out
+const emptyListMessage = computed(() => mapEmpty.value ? MAP_EMPTY_MESSAGES[mapEmpty.value] : undefined)
 const { currentFilters, waitingForArea, start: startEventList, stop: stopEventList } = useEventListLoader(venues, { error: eventsError, fetchEvents, searchEvents })
 onMounted(startEventList)
 onUnmounted(stopEventList)
@@ -607,6 +610,7 @@ useHead({
         <EventList
           :events="events"
           :loading="loading || waitingForArea"
+          :empty-message="emptyListMessage"
           :view-mode="viewMode"
           :active-event-types="currentFilters.eventTypes"
           :recommendation-reasons="recommendationReasons"
