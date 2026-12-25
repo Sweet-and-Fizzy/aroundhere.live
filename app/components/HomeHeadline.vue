@@ -15,6 +15,8 @@ const props = defineProps<{
   facets?: FacetsData | null
   total: number
   loading: boolean
+  // Phones: the filter bar shortened something, so the filters are written out
+  spellOut?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -109,6 +111,14 @@ const areaFigures = computed(() => {
     <h1 class="sr-only lg:hidden">
       {{ headline.text }}.
     </h1>
+    <!-- Already read out as the heading above -->
+    <p
+      v-if="spellOut"
+      class="lg:hidden text-[15px] leading-snug"
+      aria-hidden="true"
+    >
+      {{ headline.text }}.
+    </p>
     <h1
       ref="sentenceEl"
       class="hidden lg:block font-sans! tracking-normal! text-[1.7rem] leading-snug font-medium max-w-[48ch]"
@@ -145,7 +155,7 @@ const areaFigures = computed(() => {
       </template><span class="relative">.</span>
     </h1>
 
-    <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
+    <div class="mt-1 lg:mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
       <p
         class="text-mute"
         role="status"
@@ -161,8 +171,9 @@ const areaFigures = computed(() => {
         Clear all
       </button>
 
+      <!-- On phones the choice is in the filter bar -->
       <div
-        class="ml-auto inline-flex rounded-lg ring-[1.5px] ring-ink overflow-hidden"
+        class="ml-auto hidden lg:inline-flex rounded-lg ring-[1.5px] ring-ink overflow-hidden"
         role="group"
         aria-label="How events are shown"
       >

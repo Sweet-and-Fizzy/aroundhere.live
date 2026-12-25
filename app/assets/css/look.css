@@ -450,6 +450,109 @@ html:has(.look-rows-wrap) {
   filter: brightness(0.88);
 }
 
+/* Phones and tablets: When, Where and What across the page under the header,
+   pinned while the list scrolls. A thin yellow line marks a part with
+   something chosen. The page's own padding is undone so the bar runs edge to
+   edge, as the header does. */
+.look-phonebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin: -1.5rem -1.5rem 1.25rem;
+  background: var(--look-paper);
+  border-bottom: 1px solid var(--look-line);
+}
+
+.look-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  border-bottom: 1px solid var(--look-line);
+}
+
+.look-bar-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: .6rem .7rem .6rem .8rem;
+  text-align: left;
+  border-left: 1px solid var(--look-line);
+}
+
+.look-bar-cell:first-child {
+  border-left: 0;
+  padding-left: 1.5rem;
+}
+
+.look-bar-cell:last-child {
+  padding-right: 1.5rem;
+}
+
+.look-bar-cell.is-set::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--look-marker);
+}
+
+.look-bar-label {
+  font-size: .8rem;
+  color: var(--look-mute);
+}
+
+.look-bar-answer {
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.look-bar-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .6rem 1.5rem;
+}
+
+.look-bar-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.2rem;
+  border-radius: .5rem;
+  border: 1.5px solid var(--look-ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+
+/* A brief yellow flash on tap is the only press signal on touch */
+@media (hover: none) {
+  .look-bar-cell:active,
+  .look-bar-button:active,
+  .look-bar-choice:active,
+  .look-tap:active {
+    background: var(--look-marker);
+    color: var(--look-on-marker);
+  }
+}
+
+.look-sheet {
+  max-height: 85vh;
+  border-radius: 1rem 1rem 0 0;
+}
+
+.look-sheet-body {
+  overflow-y: auto;
+}
+
 /* People who ask their device for less motion get none of ours. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

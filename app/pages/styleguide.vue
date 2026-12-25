@@ -18,6 +18,7 @@ const report = ref('')
 const comedy = ref(true)
 const openMic = ref(false)
 const howOften = ref('weekly')
+const shownAs = ref<'card' | 'compact'>('card')
 const howOftenChoices = [
   { label: 'Every Wednesday', value: 'weekly' },
   { label: 'Only when an artist I follow is playing', value: 'alerts' },
@@ -305,6 +306,30 @@ const scrapers = [
             :event="event"
           />
         </ul>
+      </div>
+    </section>
+
+    <!-- Shown below the desktop width only, as on the home page -->
+    <section
+      aria-labelledby="sg-phonebar"
+      class="border-t border-line py-8 grid gap-4 lg:hidden"
+    >
+      <h2
+        id="sg-phonebar"
+        class="text-xl font-bold"
+      >
+        Phone filter bar
+      </h2>
+      <div class="relative border border-line pt-6 px-6">
+        <PhoneFilterBar
+          v-model:view-mode="shownAs"
+          :venues="[]"
+          :genres="[]"
+          :genre-labels="{}"
+          :total="12"
+          :result-count="12"
+          :loading="false"
+        />
       </div>
     </section>
 

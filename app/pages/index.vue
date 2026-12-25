@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
 import type { HeadlineSection } from '~/lib/headline'
-import type { Event, EventFilters } from '~/composables/useEvents'
+import type { Event } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 import { typesetSize } from '~/lib/posterCard'
 
@@ -49,12 +49,15 @@ watch(attendance, () => {
 const { open: openSidebarSection } = useSidebarSections()
 const sidebarEl = ref<HTMLElement | null>(null)
 const sidebarRef = ref<{ showFilters: () => void } | null>(null)
-const phoneFiltersEl = ref<HTMLElement | null>(null)
+const phoneBar = ref<{ openSheet: (key: 'when' | 'where' | 'what' | 'forYou') => void, openSearch: () => void } | null>(null)
+// The phone bar had to shorten an answer, so the filters are spelled out under it
+const barShortened = ref(false)
 
 async function openFilter(section: HeadlineSection) {
-  // Below `lg` the filters are the block above the list
+  // Below `lg` the filters open in a sheet from the phone bar
   if (!window.matchMedia('(min-width: 64rem)').matches) {
-    phoneFiltersEl.value?.scrollIntoView({ block: 'start' })
+    if (section === 'search') phoneBar.value?.openSearch()
+    else phoneBar.value?.openSheet(section === 'myEvents' ? 'forYou' : section)
     return
   }
   sidebarCollapsed.value = false
@@ -344,18 +347,18 @@ useHead({
 
       <!-- Main Content -->
       <main class="flex-1 min-w-0">
-        <!-- Compact Filters - Mobile/Tablet only -->
-        <div
-          ref="phoneFiltersEl"
-          class="lg:hidden scroll-mt-4"
-        >
-          <EventFilters
-            :venues="venues"
-            :genres="genres"
-            :genre-labels="genreLabels"
-            :facets="facets"
-          />
-        </div>
+        <PhoneFilterBar
+          ref="phoneBar"
+          v-model:view-mode="viewMode"
+          v-model:shortened="barShortened"
+          :venues="venues"
+          :genres="genres"
+          :genre-labels="genreLabels"
+          :facets="facets"
+          :total="isSearching ? events.length : pagination.total"
+          :result-count="events.length"
+          :loading="loading || waitingForArea"
+        />
 
         <!-- Feedback Banner -->
         <div
@@ -395,6 +398,7 @@ useHead({
           :facets="facets"
           :total="isSearching ? events.length : pagination.total"
           :loading="loading || waitingForArea"
+          :spell-out="barShortened"
           @open="openFilter"
         />
 

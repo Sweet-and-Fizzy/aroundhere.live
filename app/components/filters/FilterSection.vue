@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useId } from 'vue'
 const props = defineProps<{
   title: string
   sectionKey: string
@@ -9,7 +10,13 @@ const props = defineProps<{
   summary?: string
   // The answer is what nothing chosen gives
   summaryMuted?: boolean
+  // In a phone sheet the section is always open, with no header to fold it;
+  // its title shows as a plain heading when the sheet holds more than one
+  bare?: 'titled' | 'plain'
 }>()
+
+// Unique, since the sidebar can be on the page twice
+const uid = useId()
 
 const emit = defineEmits<{
   toggle: [sectionKey: string]
@@ -21,12 +28,28 @@ function handleToggle() {
 </script>
 
 <template>
-  <div class="border-b border-gray-200 py-3">
+  <div
+    v-if="bare"
+    class="py-2"
+    :data-sidebar-section="sectionKey"
+  >
+    <h3
+      v-if="bare === 'titled'"
+      class="text-base font-semibold mb-2"
+    >
+      {{ title }}
+    </h3>
+    <slot />
+  </div>
+  <div
+    v-else
+    class="border-b border-gray-200 py-3"
+  >
     <button
       type="button"
       class="flex w-full items-center justify-between gap-2 text-left rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
       :aria-expanded="isExpanded"
-      :aria-controls="`filter-section-${sectionKey}`"
+      :aria-controls="`${uid}-${sectionKey}`"
       :data-sidebar-section="sectionKey"
       @click="handleToggle"
     >
@@ -59,7 +82,7 @@ function handleToggle() {
     </button>
     <div
       v-show="isExpanded"
-      :id="`filter-section-${sectionKey}`"
+      :id="`${uid}-${sectionKey}`"
       class="mt-3"
     >
       <slot />

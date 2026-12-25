@@ -117,3 +117,34 @@ test('reads a list row as its title, with the price cut to the first amount', as
   await expect(row.locator('.look-row-price')).toHaveText(', $20')
   await expect(page.locator('.look-row').filter({ hasText: 'Placeholder Comedy Hour' }).locator('.look-row-what')).toHaveText(', Comedy')
 })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('the filter bar opens a part of the filters in a sheet and returns focus when it closes', async ({ page }) => {
+    const bar = page.getByRole('group', { name: 'Filters' })
+    const when = bar.getByRole('button', { name: /^When/ })
+    await expect(when).toHaveText(/Any day/)
+
+    await when.click()
+    const sheet = page.getByRole('dialog', { name: 'When' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /^Show/ })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .include('[role="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await expect(when).toBeFocused()
+  })
+
+  test('the filter bar holds the choice between posters and a list', async ({ page }) => {
+    const choice = page.locator('.look-phonebar').getByRole('group', { name: 'How events are shown' })
+    await choice.getByRole('button', { name: 'List' }).click()
+    await expect(choice.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})

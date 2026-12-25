@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, toRef } from 'vue'
+import { nextTick, toRef, useId } from 'vue'
 import type { DateRange } from 'reka-ui'
 import {
   MAP_EMPTY_MESSAGES,
@@ -71,7 +71,16 @@ const props = defineProps<{
     nonMusicCount: number
   }
   resultCount?: number
+  // In a phone sheet: only these sections, open, with no search or reset
+  only?: SidebarSection[]
 }>()
+
+// The sidebar can be on the page twice (the desktop one, hidden on phones, and
+// a phone sheet), so its ids are made unique
+const uid = useId()
+
+const shows = (section: SidebarSection) => !props.only || props.only.includes(section)
+const bare = computed(() => props.only ? (props.only.length > 1 ? 'titled' : 'plain') : undefined)
 
 const {
   filters,
@@ -511,7 +520,10 @@ onMounted(() => {
 <template>
   <div class="sidebar-filters">
     <!-- Search - sticky at top -->
-    <div class="search-section">
+    <div
+      v-if="!only"
+      class="search-section"
+    >
       <UInput
         v-model="searchQuery"
         placeholder="Search events, artists..."
@@ -524,8 +536,10 @@ onMounted(() => {
 
     <!-- When -->
     <FilterSection
+      v-if="shows('when')"
       title="When"
       section-key="when"
+      :bare="bare"
       :is-expanded="isSectionExpanded('when')"
       :summary="whenAnswer.text"
       :summary-muted="!whenAnswer.set"
@@ -542,8 +556,10 @@ onMounted(() => {
 
     <!-- Where: search, the map switch, then area → town → venue -->
     <FilterSection
+      v-if="shows('where')"
       title="Where"
       section-key="where"
+      :bare="bare"
       :is-expanded="isSectionExpanded('where')"
       :summary="whereAnswer.text"
       :summary-muted="!whereAnswer.set"
@@ -626,14 +642,14 @@ onMounted(() => {
                 :class="showMapModal ? 'map-modal' : 'inline-map-panel'"
                 :role="showMapModal ? 'dialog' : undefined"
                 :aria-modal="showMapModal ? 'true' : undefined"
-                :aria-labelledby="showMapModal ? 'map-modal-title' : undefined"
+                :aria-labelledby="showMapModal ? `${uid}-map-title` : undefined"
               >
                 <div
                   v-if="showMapModal"
                   class="map-modal-header"
                 >
                   <h3
-                    id="map-modal-title"
+                    :id="`${uid}-map-title`"
                     class="text-lg font-semibold"
                   >
                     Filter by Map
@@ -708,7 +724,10 @@ onMounted(() => {
                   >
                     {{ mapLine }}
                   </span>
+                  <!-- The bigger map opens outside a phone sheet, where the sheet
+                       would block it, so the sheet's map stays the one size -->
                   <button
+                    v-if="!only"
                     ref="biggerButton"
                     type="button"
                     class="bigger-btn"
@@ -743,14 +762,14 @@ onMounted(() => {
               type="button"
               class="other-areas-btn"
               :aria-expanded="showOtherAreas"
-              aria-controls="other-areas-list"
+              :aria-controls="`${uid}-other-areas`"
               @click="showOtherAreas = !showOtherAreas"
             >
               Other areas…
             </button>
             <div
               v-show="showOtherAreas"
-              id="other-areas-list"
+              :id="`${uid}-other-areas`"
               class="other-areas-list"
             >
               <label
@@ -778,8 +797,10 @@ onMounted(() => {
 
     <!-- What: event types, with genres inside -->
     <FilterSection
+      v-if="shows('what')"
       title="What"
       section-key="what"
+      :bare="bare"
       :is-expanded="isSectionExpanded('what')"
       :summary="whatAnswer.text"
       :summary-muted="!whatAnswer.set"
@@ -794,10 +815,10 @@ onMounted(() => {
         v-if="showGenres"
         class="genres-in-what"
         role="group"
-        aria-labelledby="what-genres-heading"
+        :aria-labelledby="`${uid}-genres`"
       >
         <div
-          id="what-genres-heading"
+          :id="`${uid}-genres`"
           class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2"
         >
           Genres
@@ -814,9 +835,10 @@ onMounted(() => {
 
     <!-- For you - signed in only -->
     <FilterSection
-      v-if="loggedIn"
+      v-if="loggedIn && shows('forYou')"
       title="For you"
       section-key="forYou"
+      :bare="bare"
       :is-expanded="isSectionExpanded('forYou')"
       :summary="forYouAnswer.text"
       :summary-muted="!forYouAnswer.set"
@@ -832,9 +854,10 @@ onMounted(() => {
 
     <!-- Saved Events - events user marked as interested/going -->
     <FilterSection
-      v-if="loggedIn"
+      v-if="loggedIn && shows('myEvents')"
       title="Saved Events"
       section-key="myEvents"
+      :bare="bare"
       :is-expanded="isSectionExpanded('myEvents')"
       :badge="myEvents ? (myEvents === 'all' ? 'All Saved' : myEvents === 'interested' ? 'Interested' : 'Going') : undefined"
       @toggle="toggleSection"
@@ -847,7 +870,7 @@ onMounted(() => {
 
     <!-- Reset Button -->
     <div
-      v-if="hasActiveFilters"
+      v-if="hasActiveFilters && !only"
       class="reset-section"
     >
       <button
