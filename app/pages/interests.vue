@@ -942,6 +942,7 @@ useSeoMeta({
               <EventList
                 :events="recommendations"
                 :view-mode="recViewMode"
+                :day-heading-level="3"
                 :recommendation-reasons="recommendationReasonsMap"
                 hide-venue
               />

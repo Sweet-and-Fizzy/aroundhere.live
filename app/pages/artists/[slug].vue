@@ -372,6 +372,7 @@ useHead({
         <EventList
           :events="upcomingEvents"
           :view-mode="viewMode"
+          :day-heading-level="3"
         />
 
         <p

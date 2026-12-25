@@ -7,7 +7,11 @@ import { placeLine, typesetSize } from '~/lib/posterCard'
 const props = defineProps<{
   event: Event
   recommendationReason?: string
+  // One level below the day heading it sits under
+  headingLevel?: 3 | 4
 }>()
+
+const titleTag = computed(() => `h${props.headingLevel ?? 3}`)
 
 const { getEventTypeLabel } = useEventTypeLabels()
 const { formatTime } = useEventTime()
@@ -64,18 +68,20 @@ const kind = computed(() => getEventTypeLabel(props.event.eventType))
 
     <div class="pt-3">
       <!-- The title is on the card itself when there is no poster -->
-      <h3
+      <component
+        :is="titleTag"
         v-if="hasPoster"
         class="font-display font-bold text-lg leading-tight text-ink mb-1"
       >
         {{ event.title }}
-      </h3>
-      <h3
+      </component>
+      <component
+        :is="titleTag"
         v-else
         class="sr-only"
       >
         {{ event.title }}
-      </h3>
+      </component>
       <p class="text-sm text-mute">
         <time
           :datetime="event.startsAt"

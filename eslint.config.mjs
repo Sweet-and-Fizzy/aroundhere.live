@@ -70,6 +70,8 @@ const nuxtGlobals = {
   fetch: 'readonly',
   URLSearchParams: 'readonly',
   HTMLElement: 'readonly',
+  FocusEvent: 'readonly',
+  Node: 'readonly',
   HTMLImageElement: 'readonly',
   HTMLAnchorElement: 'readonly',
   HTMLButtonElement: 'readonly',

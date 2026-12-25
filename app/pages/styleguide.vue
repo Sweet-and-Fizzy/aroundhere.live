@@ -44,6 +44,11 @@ const posters = [
   exampleEvent({ id: 'p3', title: 'An Evening of Sample Chamber Music' }),
 ]
 
+const rows = [
+  exampleEvent({ id: 'r1', title: 'An Example Night', coverCharge: '$20 advance, $25 door', canonicalGenres: ['folk', 'bluegrass'] }),
+  exampleEvent({ id: 'r2', title: 'Placeholder Comedy Hour', startsAt: '2026-12-26T21:30:00-05:00', eventType: 'COMEDY', coverCharge: 'Free' }),
+]
+
 const scrapers = [
   { venue: 'The Example Room', lastRun: 'Today, 4:00 AM', found: 41, status: 'Working', ok: true },
   { venue: 'Sample Hall', lastRun: 'Today, 4:00 AM', found: 28, status: 'Working', ok: true },
@@ -273,6 +278,33 @@ const scrapers = [
           :key="event.id"
           :event="event"
         />
+      </div>
+    </section>
+
+    <section
+      aria-labelledby="sg-rows"
+      class="border-t border-line py-8 grid gap-4"
+    >
+      <h2
+        id="sg-rows"
+        class="text-xl font-bold"
+      >
+        List rows
+      </h2>
+      <p class="text-mute max-w-prose">
+        One line per event. The title is the link, and the whole row answers to it.
+      </p>
+      <div>
+        <h3 class="look-day-line">
+          Saturday 26 December
+        </h3>
+        <ul>
+          <ListRow
+            v-for="event in rows"
+            :key="event.id"
+            :event="event"
+          />
+        </ul>
       </div>
     </section>
 
