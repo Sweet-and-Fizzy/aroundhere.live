@@ -16,6 +16,9 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
+    // The site adds a zone label to times for visitors outside the venue's time
+    // zone, so the tests fix where the visitor is
+    timezoneId: 'America/New_York',
   },
   projects: [
     { name: 'light', use: { ...devices['Desktop Chrome'], ...browser, colorScheme: 'light' } },
