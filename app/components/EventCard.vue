@@ -381,6 +381,7 @@ const eventTypeLabel = computed(() => {
           </div>
           <EventAttendanceButtons
             :event-id="event.id"
+            :event-name="event.title"
             size="sm"
             show-labels
             progressive
@@ -413,6 +414,7 @@ const eventTypeLabel = computed(() => {
         </UButton>
         <EventAttendanceButtons
           :event-id="event.id"
+          :event-name="event.title"
           size="sm"
           show-labels
           progressive

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const props = defineProps<{
   eventId: string
+  // Named on the sign-in page when a signed-out visitor clicks
+  eventName?: string
   size?: 'sm' | 'md' | 'lg'
   showCounts?: boolean
   showLabels?: boolean
@@ -18,10 +20,11 @@ const emit = defineEmits<{
 const { loggedIn } = useUserSession()
 const { isInterested, isGoing, toggleAttendance } = useEventAttendance()
 const toast = useToast()
-const route = useRoute()
 
-function promptLogin() {
-  toast.add({
+const { requestSignIn } = useSignInAction()
+
+function promptLogin(kind: 'interested' | 'going') {
+  const notice = toast.add({
     title: 'Sign in to track events',
     description: 'Create an account to mark events and get personalized recommendations.',
     icon: 'i-heroicons-user-circle',
@@ -31,7 +34,8 @@ function promptLogin() {
       label: 'Sign in',
       color: 'primary',
       onClick: () => {
-        navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+        toast.remove(notice.id)
+        requestSignIn({ kind, id: props.eventId, name: props.eventName || 'this event' })
       },
     }],
   })
@@ -76,7 +80,7 @@ const sizeClasses = computed(() => {
 async function handleInterested() {
   if (toggling.value) return
   if (!loggedIn.value) {
-    promptLogin()
+    promptLogin('interested')
     return
   }
 
@@ -111,7 +115,7 @@ async function handleInterested() {
 async function handleGoing() {
   if (toggling.value) return
   if (!loggedIn.value) {
-    promptLogin()
+    promptLogin('going')
     return
   }
 

@@ -17,7 +17,7 @@ const props = defineProps<{
 const filters = defineModel<VenueFilters>({ required: true })
 
 const { loggedIn } = useUserSession()
-const route = useRoute()
+const { requestSignIn } = useSignInAction()
 
 // Each number is what ticking that choice would show, given the other filters
 const shownWith = (change: Partial<VenueFilters>) =>
@@ -55,7 +55,7 @@ function onMine(event: Event) {
     return
   }
   ;(event.target as HTMLInputElement).checked = false
-  navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+  requestSignIn({ kind: 'my-venues', id: '', name: '' })
 }
 
 const root = ref<HTMLElement | null>(null)
