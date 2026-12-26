@@ -3,6 +3,8 @@ import {
   DEFAULT_VENUE_FILTERS,
   eventsComingText,
   filterVenues,
+  mapView,
+  mapViewToOpen,
   nextEventText,
   sortVenues,
   townsByArea,
@@ -165,5 +167,27 @@ describe('venue row text', () => {
   it('counts events coming up', () => {
     expect(eventsComingText(18)).toBe('18 events coming up')
     expect(eventsComingText(1)).toBe('1 event coming up')
+  })
+})
+
+describe('where the venues map opens on coming back', () => {
+  const area = { north: 43, south: 42, east: -72, west: -73 }
+  const moved = { north: 42.4, south: 42.3, east: -72.6, west: -72.7 }
+
+  it('opens where the visitor left it in the same area', () => {
+    expect(mapViewToOpen({ area: 'pioneer-valley', view: moved }, 'pioneer-valley', area)).toEqual(moved)
+  })
+
+  it('opens on the area when the visitor has changed area since', () => {
+    expect(mapViewToOpen({ area: 'pioneer-valley', view: moved }, 'boston', area)).toEqual(area)
+  })
+
+  it('opens on the area the first time', () => {
+    expect(mapViewToOpen(null, 'pioneer-valley', area)).toEqual(area)
+  })
+
+  it('keeps the edges of what the map shows', () => {
+    expect(mapView({ kind: 'bounds', ...moved })).toEqual(moved)
+    expect(mapView({ kind: 'near', lat: 42.3, lng: -72.6, miles: 5 })).toBeNull()
   })
 })

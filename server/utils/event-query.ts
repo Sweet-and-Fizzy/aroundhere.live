@@ -159,6 +159,20 @@ export function feedListingConditions(): Prisma.EventWhereInput[] {
 }
 
 /**
+ * Upcoming events as the site's lists show them with nothing chosen, from
+ * `now`. The venues list counts a venue's events with this and the venue page
+ * lists them with it, so the two always agree. Hidden areas only for someone
+ * allowed to see them.
+ */
+export function upcomingListedEvents(includeHidden: boolean, now = new Date()): Prisma.EventWhereInput {
+  const listed = parseEventListQuery({ musicOnly: 'false' }, 'America/New_York')
+  // From now, so an event that has already started is not counted as coming up
+  listed.startDate = now
+  if (includeHidden) listed.includeHidden = true
+  return { AND: eventFilterConditions(listed) }
+}
+
+/**
  * Conditions to AND together for the given filters. `omit` leaves out the filter
  * a facet counts, so each option's count is what selecting it would show.
  */
