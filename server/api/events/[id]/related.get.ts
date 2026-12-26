@@ -71,6 +71,7 @@ export default defineEventHandler(async (event) => {
         imageUrl: true,
         startsAt: true,
         startTimeUnknown: true,
+        eventType: true,
         coverCharge: true,
         canonicalGenres: true,
         venue: {
@@ -78,6 +79,7 @@ export default defineEventHandler(async (event) => {
             id: true,
             name: true,
             slug: true,
+            city: true,
           },
         },
       },
@@ -102,11 +104,14 @@ export default defineEventHandler(async (event) => {
     slug: string
     imageUrl: string | null
     startsAt: Date
+    startTimeUnknown: boolean
+    eventType: string | null
     coverCharge: string | null
     canonicalGenres: string[]
     venueId: string | null
     venueName: string | null
     venueSlug: string | null
+    venueCity: string | null
     similarity: number
   }>>(
     `WITH source AS (
@@ -118,11 +123,14 @@ export default defineEventHandler(async (event) => {
       e.slug,
       e."imageUrl",
       e."startsAt",
+      e."startTimeUnknown",
+      e."eventType",
       e."coverCharge",
       e."canonicalGenres",
       e."venueId",
       v.name as "venueName",
       v.slug as "venueSlug",
+      v.city as "venueCity",
       1 - (e.embedding <=> source.embedding) as similarity
     FROM events e
     CROSS JOIN source
@@ -151,6 +159,8 @@ export default defineEventHandler(async (event) => {
     slug: e.slug,
     imageUrl: e.imageUrl,
     startsAt: e.startsAt,
+    startTimeUnknown: e.startTimeUnknown,
+    eventType: e.eventType,
     coverCharge: e.coverCharge,
     canonicalGenres: e.canonicalGenres,
     similarity: e.similarity,
@@ -158,6 +168,7 @@ export default defineEventHandler(async (event) => {
       id: e.venueId,
       name: e.venueName,
       slug: e.venueSlug,
+      city: e.venueCity,
     } : null,
   }))
 

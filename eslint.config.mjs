@@ -143,6 +143,7 @@ const nuxtGlobals = {
   KeyboardEvent: 'readonly',
   Event: 'readonly',
   HTMLInputElement: 'readonly',
+  HTMLSelectElement: 'readonly',
   GeolocationPosition: 'readonly',
   navigator: 'readonly',
   Response: 'readonly',

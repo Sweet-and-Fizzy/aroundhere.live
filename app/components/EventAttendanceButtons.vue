@@ -7,6 +7,8 @@ const props = defineProps<{
   progressive?: boolean // Facebook-style: show only Interested first, then Going after
   interestedCount?: number
   goingCount?: number
+  // The new look: outlined buttons with their words, filled while on
+  outlined?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -36,6 +38,8 @@ function promptLogin() {
 }
 
 const toggling = ref(false)
+// Which button is waiting, so only that one shows it
+const busy = ref<'interested' | 'going' | null>(null)
 
 // Local counts that can be updated optimistically
 const localInterestedCount = ref(props.interestedCount ?? 0)
@@ -77,6 +81,7 @@ async function handleInterested() {
   }
 
   toggling.value = true
+  busy.value = 'interested'
   const wasInterested = interested.value
 
   // Optimistic count update
@@ -99,6 +104,7 @@ async function handleInterested() {
     }
   } finally {
     toggling.value = false
+    busy.value = null
   }
 }
 
@@ -110,6 +116,7 @@ async function handleGoing() {
   }
 
   toggling.value = true
+  busy.value = 'going'
   const wasGoing = going.value
 
   // Optimistic count update
@@ -132,6 +139,7 @@ async function handleGoing() {
     }
   } finally {
     toggling.value = false
+    busy.value = null
   }
 }
 
@@ -147,7 +155,37 @@ const goingTooltip = computed(() => {
 </script>
 
 <template>
-  <div class="flex items-center gap-2">
+  <div
+    v-if="outlined"
+    class="contents"
+  >
+    <UButton
+      color="neutral"
+      :variant="interested ? 'solid' : 'outline'"
+      size="lg"
+      :aria-pressed="interested"
+      :loading="busy === 'interested'"
+      :disabled="toggling"
+      @click.prevent.stop="handleInterested"
+    >
+      Interested
+    </UButton>
+    <UButton
+      color="neutral"
+      :variant="going ? 'solid' : 'outline'"
+      size="lg"
+      :aria-pressed="going"
+      :loading="busy === 'going'"
+      :disabled="toggling"
+      @click.prevent.stop="handleGoing"
+    >
+      Going
+    </UButton>
+  </div>
+  <div
+    v-else
+    class="flex items-center gap-2"
+  >
     <!-- Interested button -->
     <UTooltip
       v-if="!showLabels"

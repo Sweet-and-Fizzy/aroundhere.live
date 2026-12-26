@@ -9,7 +9,7 @@ import { countLegacyColourClasses } from '../legacyColours'
 // only go down. When a PR restyles a page, lower it to the count the failure
 // message would show (set it to 0 once to see the number); the last cleanup PR
 // takes it to zero.
-const CEILING = 1848
+const CEILING = 1753
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

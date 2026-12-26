@@ -4,6 +4,7 @@ import type { HeadlineSection } from '~/lib/headline'
 import type { Event } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 import { typesetSize } from '~/lib/posterCard'
+import { peekIntent } from '~/lib/peekIntent'
 
 const { events, loading, error: eventsError, pagination, searchTotalCount, fetchEvents, searchEvents } = useEvents()
 const { attendance } = useEventAttendance()
@@ -90,13 +91,17 @@ onMounted(() => {
   hoverQuery.addEventListener('change', onHoverChange)
 })
 onBeforeUnmount(() => hoverQuery?.removeEventListener('change', onHoverChange))
-function onPeek(event: Event | null) {
+function showPeek(event: Event | null) {
   peekEvent.value = event
   if (event && event.id !== peekShown.value?.id) {
     peekShown.value = event
     peekFailed.value = false
   }
 }
+// Sweeping the pointer down the list previews only the row it stops on
+const peekWait = peekIntent<Event>({ firstDelay: 250, switchDelay: 120, onChange: showPeek, key: e => e.id })
+const onPeek = peekWait.want
+onBeforeUnmount(peekWait.stop)
 function onSidebarFocusOut(e: FocusEvent) {
   const next = e.relatedTarget as Node | null
   if (!next || !(e.currentTarget as HTMLElement).contains(next)) sidebarFocused.value = false
