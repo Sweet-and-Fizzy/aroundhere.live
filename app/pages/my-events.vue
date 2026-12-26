@@ -27,5 +27,9 @@ useSeoMeta({
     <UCard>
       <MySubmissions />
     </UCard>
+
+    <UCard class="mt-6">
+      <MyCalendar />
+    </UCard>
   </div>
 </template>

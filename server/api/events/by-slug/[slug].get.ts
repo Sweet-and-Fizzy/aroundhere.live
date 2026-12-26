@@ -1,5 +1,6 @@
 import prisma from '../../../utils/prisma'
 import { regionAccess } from '../../../utils/region-visibility'
+import { isPublicListing } from '../../../utils/event-query'
 import { publicEventArtists } from '../../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
@@ -39,6 +40,7 @@ export default defineEventHandler(async (event) => {
           name: true,
           slug: true,
           timezone: true,
+          isPublic: true,
         },
       },
       source: {
@@ -120,11 +122,18 @@ export default defineEventHandler(async (event) => {
       : null,
   ])
 
+  // The area's own flags stay out of the answer; only the yes or no below goes
+  const { id, name, slug: regionSlug, timezone } = eventData.region
+  const region = { id, name, slug: regionSlug, timezone }
+
   return {
     ...eventData,
+    region,
     eventArtists: publicEventArtists(eventData.eventArtists),
     interestedCount,
     goingCount,
     userAttendanceStatus: userAttendance?.status ?? null,
+    // Whether the calendar file download will serve this event
+    calendarFile: isPublicListing(eventData),
   }
 })
