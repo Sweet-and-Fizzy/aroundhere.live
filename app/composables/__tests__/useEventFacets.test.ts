@@ -47,4 +47,61 @@ describe('the filter counts', () => {
     await flush()
     expect(facets.value?.musicCount).toBe(5)
   })
+
+  it('are all nothing, without asking, when the place chosen holds no venues', async () => {
+    const filters = ref<EventFilters>({ venueIds: ['h1'] })
+    const { facets } = useEventFacets(filters)
+    pending[0]!.resolve({ ...counts(5), venueCounts: { h1: 5 } })
+    await flush()
+    filters.value = { nowhere: true }
+    await nextTick()
+    expect(pending.length).toBe(1)
+    expect(facets.value).toMatchObject({ venueCounts: {}, cityCounts: {}, musicCount: 0, nonMusicCount: 0 })
+  })
+
+  it('stay nothing when an older answer arrives after the place became nowhere', async () => {
+    const filters = ref<EventFilters>({ venueIds: ['h1'] })
+    const { facets } = useEventFacets(filters)
+    filters.value = { nowhere: true }
+    await nextTick()
+    pending[0]!.resolve({ ...counts(5), venueCounts: { h1: 5 } })
+    await flush()
+    expect(facets.value?.venueCounts).toEqual({})
+  })
+
+  it('carry the map area the list is narrowed to', async () => {
+    useEventFacets(ref<EventFilters>({ mapBounds: '42,-73,43,-72', venueIds: ['v1'] }))
+    expect(pending[0]!.params).toEqual({ mapBounds: '42,-73,43,-72', venueIds: 'v1' })
+    useEventFacets(ref<EventFilters>({ mapNear: '42.3,-72.6,10' }))
+    expect(pending[1]!.params).toEqual({ mapNear: '42.3,-72.6,10' })
+  })
+
+  it('follow the place becoming nowhere, and somewhere again, when nothing sent to the server changed', async () => {
+    // The same map area throughout: only whether it holds any venues changes
+    const filters = ref<EventFilters>({ mapBounds: '42,-73,43,-72' })
+    const { facets } = useEventFacets(filters)
+    pending[0]!.resolve({ ...counts(5), venueCounts: { h1: 5 } })
+    await flush()
+    expect(facets.value?.musicCount).toBe(5)
+
+    filters.value = { mapBounds: '42,-73,43,-72', nowhere: true }
+    await nextTick()
+    expect(pending.length).toBe(1)
+    expect(facets.value).toMatchObject({ venueCounts: {}, musicCount: 0 })
+
+    filters.value = { mapBounds: '42,-73,43,-72' }
+    await nextTick()
+    expect(pending.length).toBe(2)
+    pending[1]!.resolve({ ...counts(7), venueCounts: { h1: 7 } })
+    await flush()
+    expect(facets.value?.musicCount).toBe(7)
+  })
+
+  it('ask for nothing and count nothing if the map area would not be sent', async () => {
+    const filters = ref<EventFilters>({ mapNarrows: true, musicOnly: false })
+    const { facets } = useEventFacets(filters)
+    await nextTick()
+    expect(pending.length).toBe(0)
+    expect(facets.value).toMatchObject({ venueCounts: {}, musicCount: 0 })
+  })
 })

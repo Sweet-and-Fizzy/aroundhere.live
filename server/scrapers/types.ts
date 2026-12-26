@@ -17,6 +17,11 @@ export interface ScrapedEvent {
   artists?: ScrapedArtist[]
   imageUrl?: string
   genres?: string[] // Genre/category tags from the source
+  // The source's own date for this event includes the year (a feed, a
+  // calendar's data), so it is saved as given. Set it per event, from the text
+  // the date was read from: when a source sometimes leaves the year off, those
+  // events must leave it unset, so the save step can correct New Year mistakes.
+  yearGiven?: boolean
 }
 
 export interface ScrapedArtist {

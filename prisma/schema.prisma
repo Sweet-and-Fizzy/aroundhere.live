@@ -423,6 +423,10 @@ model User {
   lastRecommendationSent    DateTime? // When last recommendation email was sent
   areaPromptSentAt          DateTime? // When the account was last emailed to choose an area; cleared once it has one
 
+  // The key in the address of this account's calendar feed; made the first
+  // time the owner asks for the address, replaced when they ask for a new one
+  calendarFeedKey           String?   @unique
+
   loginTokens           LoginToken[]
   passwordResetTokens   PasswordResetToken[]
   favoriteArtists       UserFavoriteArtist[]

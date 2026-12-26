@@ -8,6 +8,8 @@ type CalendarDateRange = DateRange | undefined
 const props = defineProps<{
   modelValue: string
   customRange?: CalendarDateRange
+  // Names for the presets; the shared set when not given
+  labels?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -17,8 +19,8 @@ const emit = defineEmits<{
 
 const showCustomCalendar = ref(false)
 
-const datePresets = ['all', 'today', 'tomorrow', 'weekend', 'week', 'month', 'custom']
-  .map(value => ({ label: DATE_PRESET_LABELS[value]!, value }))
+const datePresets = computed(() => ['all', 'today', 'tomorrow', 'weekend', 'week', 'month', 'custom']
+  .map(value => ({ label: (props.labels ?? DATE_PRESET_LABELS)[value]!, value })))
 
 function selectPreset(value: string) {
   if (value === 'custom') {
@@ -59,6 +61,7 @@ const customRangeLabel = computed(() => {
         :key="preset.value"
         type="button"
         class="px-3 py-1.5 text-xs font-medium rounded-full transition-colors"
+        :aria-pressed="modelValue === preset.value"
         :class="[
           modelValue === preset.value
             ? 'bg-primary-100 text-primary-700 ring-1 ring-primary-500'

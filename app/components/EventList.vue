@@ -13,6 +13,8 @@ const props = defineProps<{
   recommendationScores?: Record<string, number>
   // Force mobile/stacked layout for EventCards (useful for narrow containers)
   forceStackedLayout?: boolean
+  // Says why the list is empty, in place of the general advice
+  emptyMessage?: string
 }>()
 
 // Fetch attendance status for displayed events
@@ -164,7 +166,7 @@ function formatDateHeader(date: Date): string {
         No events found
       </h3>
       <p class="mt-2 text-gray-500">
-        Try adjusting your filters or check back later.
+        {{ emptyMessage || 'Try adjusting your filters or check back later.' }}
       </p>
     </UCard>
 

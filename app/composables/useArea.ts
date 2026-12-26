@@ -81,7 +81,7 @@ export function useArea() {
   const config = useRuntimeConfig()
   const { region, setRegion } = useCurrentRegion()
   const { loggedIn, user } = useUserSession()
-  const { resetLocation, newVisit } = useEventFilters()
+  const { resetLocation, newVisit, dropMapNarrowing } = useEventFilters()
   const route = useRoute()
 
   // Only what /api/regions returned for this visitor, fetched in the browser so a
@@ -312,6 +312,8 @@ export function useArea() {
       // view the old area left behind.
       const replacement = mine ?? listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
       if (run !== loads) return false
+      // The map narrowing goes whether or not there is a replacement to reset to
+      dropMapNarrowing()
       if (replacement) {
         storeHome(replacement, false)
         resetTo(replacement, true)

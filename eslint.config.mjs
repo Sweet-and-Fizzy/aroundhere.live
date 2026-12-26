@@ -74,6 +74,7 @@ const nuxtGlobals = {
   HTMLButtonElement: 'readonly',
   sessionStorage: 'readonly',
   localStorage: 'readonly',
+  ResizeObserver: 'readonly',
   requestAnimationFrame: 'readonly',
   AbortSignal: 'readonly',
   // Node.js globals (for server files)
@@ -116,6 +117,7 @@ const nuxtGlobals = {
   useMapRemount: 'readonly',
   useEventListLoader: 'readonly',
   useEventFacets: 'readonly',
+  useSidebarSections: 'readonly',
   useAccountArea: 'readonly',
   useGenreLabels: 'readonly',
   useEventTypeLabels: 'readonly',

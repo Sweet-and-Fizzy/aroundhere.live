@@ -26,6 +26,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Nuxt's alias for the project root, used by app code that imports from shared/
+      '~~': fileURLToPath(new URL('./', import.meta.url)),
       '~': fileURLToPath(new URL('./', import.meta.url)),
       '@': fileURLToPath(new URL('./', import.meta.url)),
     },

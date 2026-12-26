@@ -95,4 +95,96 @@ describe('useEvents', () => {
     await more
     expect(ids(events)).toEqual(['b'])
   })
+
+  it('lists nothing, without asking, when the place chosen holds no venues', async () => {
+    const { events, pagination, loading, fetchEvents } = useEvents()
+    const shown = fetchEvents({ regions: ['pioneer-valley'] })
+    pending[0]!.resolve(listAnswer('valley', 121))
+    await shown
+
+    await fetchEvents({ nowhere: true })
+    expect(pending.length).toBe(1)
+    expect(ids(events)).toEqual([])
+    expect(pagination.value).toMatchObject({ total: 0, hasMore: false })
+    expect(loading.value).toBe(false)
+  })
+
+  it('asks for the map area the list is narrowed to, in the list and in the search', async () => {
+    const { fetchEvents, searchEvents } = useEvents()
+    fetchEvents({ mapBounds: '42,-73,43,-72', venueIds: ['v1'] })
+    searchEvents({ q: 'jazz', mapNear: '42.3,-72.6,10' })
+    const list = new URLSearchParams(pending[0]!.url.split('?')[1])
+    expect(list.get('mapBounds')).toBe('42,-73,43,-72')
+    expect(list.get('venueIds')).toBe('v1')
+    expect(list.has('mapNear')).toBe(false)
+    const search = new URLSearchParams(pending[1]!.url.split('?')[1])
+    expect(search.get('mapNear')).toBe('42.3,-72.6,10')
+    expect(search.has('mapBounds')).toBe(false)
+  })
+
+  it('stays empty when an older request answers after the place became nowhere', async () => {
+    const { events, loading, fetchEvents } = useEvents()
+    const older = fetchEvents({ venueIds: ['h1'] })
+    await fetchEvents({ nowhere: true })
+    pending[0]!.resolve(listAnswer('hartford'))
+    await older
+    expect(ids(events)).toEqual([])
+    expect(loading.value).toBe(false)
+  })
+
+  it('finds nothing, without asking, when searching nowhere', async () => {
+    const { events, searchTotalCount, pagination, searchEvents } = useEvents()
+    const answer = await searchEvents({ q: 'jazz', nowhere: true })
+    expect(pending.length).toBe(0)
+    expect(ids(events)).toEqual([])
+    expect(searchTotalCount.value).toBe(0)
+    expect(pagination.value.total).toBe(0)
+    expect(answer).toMatchObject({ events: [], filteredCount: 0 })
+  })
+
+  describe('a list narrowed by the map', () => {
+    const sent = (i: number) => new URLSearchParams(pending[i]!.url.split('?')[1])
+
+    it.each([
+      ['mapBounds', '42,-73,43,-72'],
+      ['mapNear', '42.3,-72.6,10'],
+    ] as const)('carries %s on the first load and on load more', async (key, value) => {
+      const { fetchEvents } = useEvents()
+      fetchEvents({ [key]: value, mapNarrows: true })
+      fetchEvents({ [key]: value, mapNarrows: true, offset: 50 }, true)
+      expect(pending.length).toBe(2)
+      expect(sent(0).get(key)).toBe(value)
+      expect(sent(1).get(key)).toBe(value)
+      expect(sent(1).get('offset')).toBe('50')
+    })
+
+    it.each([
+      ['mapBounds', '42,-73,43,-72'],
+      ['mapNear', '42.3,-72.6,10'],
+    ] as const)('carries %s in a search, and in a longer search', async (key, value) => {
+      const { searchEvents } = useEvents()
+      searchEvents({ q: 'jazz', [key]: value, mapNarrows: true })
+      searchEvents({ q: 'jazz', [key]: value, mapNarrows: true, limit: 100 })
+      expect(sent(0).get(key)).toBe(value)
+      expect(sent(1).get(key)).toBe(value)
+    })
+
+    it('asks for nothing and lists nothing if the map area would not be sent: never every area', async () => {
+      const { events, pagination, fetchEvents, searchEvents } = useEvents()
+      fetchEvents({ regions: ['pioneer-valley'] })
+      pending[0]!.resolve(listAnswer('before'))
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(ids(events)).toEqual(['before'])
+
+      await fetchEvents({ mapNarrows: true, musicOnly: false })
+      expect(pending.length).toBe(1)
+      expect(ids(events)).toEqual([])
+      expect(pagination.value).toMatchObject({ total: 0, hasMore: false })
+
+      await fetchEvents({ mapNarrows: true, offset: 50 }, true)
+      const found = await searchEvents({ q: 'jazz', mapNarrows: true })
+      expect(pending.length).toBe(1)
+      expect(found).toMatchObject({ events: [], totalCount: 0 })
+    })
+  })
 })

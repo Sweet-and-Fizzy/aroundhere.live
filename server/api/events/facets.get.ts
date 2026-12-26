@@ -4,6 +4,7 @@ import { setCacheHeaders } from '../../utils/cache'
 import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea, type EventFacet } from '../../utils/event-query'
 import { accountArea } from '../../utils/account-area'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
+import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -12,14 +13,19 @@ const DEFAULT_TIMEZONE = 'America/New_York'
  * Returns counts for each filter option based on current filter state
  */
 export default defineEventHandler(async (event) => {
-  setCacheHeaders(event)
-
   const query = getQuery(event)
+  // A malformed map area is refused before anything marks the answer cacheable
+  mapAreaOf(query)
+  setCacheHeaders(event)
 
   // Same filters as the events list, so the counts match what each option shows
   const filters = parseEventListQuery(query, DEFAULT_TIMEZONE)
   const access = await regionAccess(event)
   filters.includeHidden = access.seesHidden
+  // A map area is the venues inside it that this visitor may see
+  if (filters.mapArea) {
+    filters.mapVenueIds = (await mapAreaVenues(prisma, filters.mapArea, access)).map(venue => venue.id)
+  }
   if (filters.regions?.length) {
     filters.regionIds = await visibleRegionIds(prisma, filters.regions, access)
   }

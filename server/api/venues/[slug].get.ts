@@ -1,6 +1,7 @@
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
 import { regionAccess } from '../../utils/region-visibility'
+import { venueHasFeed } from '../../utils/calendar-feed'
 
 export default defineEventHandler(async (event) => {
   setCacheHeaders(event)
@@ -23,6 +24,7 @@ export default defineEventHandler(async (event) => {
           id: true,
           name: true,
           slug: true,
+          isPublic: true,
         },
       },
     },
@@ -66,8 +68,14 @@ export default defineEventHandler(async (event) => {
     take: 50,
   })
 
+  // The area's own flags stay out of the answer; only the yes or no below goes
+  const { id, name, slug: regionSlug } = venue.region
+  const region = { id, name, slug: regionSlug }
+
   return {
-    venue,
+    venue: { ...venue, region },
     events,
+    // Whether /venues/<slug>/calendar.ics exists for this venue
+    calendarFeed: venueHasFeed(venue),
   }
 })

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { shallowRef } from 'vue'
+import { areaMode, areaReported, hasSize, isMapUse, moveTracker, radiusCentre, type MapArea } from '~/lib/mapUse'
+import { areaView, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import type { Map as LeafletMap, Circle as LeafletCircle, Marker as LeafletMarker } from 'leaflet'
 
 interface Venue {
@@ -18,23 +21,30 @@ interface MapBounds {
   west: number
 }
 
-interface MapCenter {
-  lat: number
-  lng: number
-  radius: number | 'view' // miles, or 'view' for map extent
-}
-
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   venues: Venue[]
   persistKey?: string // localStorage key for persisting map bounds
   openOn?: MapBounds | null // Open on this view; for a map with no persistKey
   showControls?: boolean // Show search, locate, and radius controls
   forceCenter?: boolean // Force center on venues, ignore saved bounds
-}>()
+  // False where the page should keep scrolling over the map; the wheel zooms by default
+  scrollWheelZoom?: boolean
+  // False where a list beside the map is the keyboard route to its venues
+  markerTabStops?: boolean
+  // The narrowing in force where the map narrows a list (null for none). The
+  // map opens on it and in its mode, and its circle shows it. Left out where
+  // the map keeps its own.
+  narrowing?: MapAreaFilter | null
+}>(), {
+  scrollWheelZoom: true,
+  markerTabStops: true,
+})
 
 const emit = defineEmits<{
-  visibleVenues: [venueIds: string[]]
-  centerChanged: [center: MapCenter]
+  // The area the map counts: what it shows, or the radius round where the
+  // person last put it. byPerson: the person moved or zoomed the map or chose
+  // the area, rather than the map opening, fitting itself or changing size.
+  area: [area: MapAreaFilter, byPerson: boolean]
   // After the map has reported where it opened; anything later is a move
   ready: []
 }>()
@@ -43,17 +53,48 @@ const emit = defineEmits<{
 const locationSearchRef = ref<{ setQuery: (q: string) => void; clearSearch: () => void } | null>(null)
 
 // Controls state
-const searchRadius = ref<number | 'view'>(25) // miles, or 'view' for map extent
-const radiusCircle = ref<LeafletCircle | null>(null)
-const currentCenter = ref<{ lat: number; lng: number } | null>(null)
-const venueMarkers = ref<Map<string, LeafletMarker>>(new Map())
+// What is in view unless the person chooses a radius, or the mode of the
+// narrowing in force; the choice itself is not stored anywhere
+const searchRadius = ref<MapArea>(areaMode(props.narrowing))
+// Leaflet itself, once loaded
+let leaflet: typeof import('leaflet') | null = null
+const radiusCircle = shallowRef<LeafletCircle | null>(null)
+// Where a radius is counted from: where the person last put the map, not
+// wherever the map has since moved by itself
+let radiusAt: { lat: number; lng: number } | null = props.narrowing?.kind === 'near'
+  ? { lat: props.narrowing.lat, lng: props.narrowing.lng }
+  : null
+const venueMarkers = shallowRef<Map<string, LeafletMarker>>(new Map())
 
+// The radius choices, with the one in force when a link carries another
+const radiusChoices = computed(() => {
+  const choices = [5, 10, 15, 25, 50, 100]
+  const mode = searchRadius.value
+  return mode === 'view' || choices.includes(mode) ? choices : [...choices, mode].sort((x, y) => x - y)
+})
+
+// Whose move the map is making
+const moves = moveTracker()
+
+// A hidden map (a folded section, another tab, a narrower layout) has no size.
+// Leaflet still answers a window resize there with an empty view, which must
+// never reach the list.
+function canReport(): boolean {
+  const el = mapContainer.value
+  return hasSize(el ? { width: el.offsetWidth, height: el.offsetHeight } : null)
+}
+
+// The person chose a place in the map's own search or asked for their location
 function centerMapAt(lat: number, lng: number, name?: string) {
   if (!map.value) return
-  currentCenter.value = { lat, lng }
+  moves.use()
   map.value.setView([lat, lng], 15)
-  updateRadiusCircle()
-  emitCenterChanged()
+  // A radius counts from the place chosen at once; the view is reported when the move ends
+  if (searchRadius.value !== 'view') {
+    radiusAt = { lat, lng }
+    updateRadiusCircle()
+    report(true)
+  }
   if (name && locationSearchRef.value) {
     locationSearchRef.value.setQuery(name.split(',')[0] || name)
   }
@@ -83,65 +124,77 @@ function handleLocateError(message: string) {
   alert(message + ' Please search for a location instead.')
 }
 
+// The circle is the radius in force: round where it is counted from. In
+// visible mode the view is the area and there is none.
 function updateRadiusCircle() {
-  // Remove existing circle first
   if (radiusCircle.value) {
     radiusCircle.value.remove()
     radiusCircle.value = null
   }
+  if (!map.value || !leaflet || searchRadius.value === 'view' || !radiusAt) return
 
-  // Don't show circle for 'view' mode or if no center
-  if (!map.value || !currentCenter.value || searchRadius.value === 'view') return
-
-  // Import L dynamically since we're in a module
-  import('leaflet').then((L) => {
-    // Miles to meters conversion
-    const radiusMeters = (searchRadius.value as number) * 1609.34
-
-    radiusCircle.value = L.circle([currentCenter.value!.lat, currentCenter.value!.lng], {
-      radius: radiusMeters,
-      color: '#3b82f6',
-      fillColor: '#3b82f6',
-      fillOpacity: 0.1,
-      weight: 2,
-    }).addTo(map.value as LeafletMap)
-  })
+  // Miles to meters conversion
+  radiusCircle.value = leaflet.circle([radiusAt.lat, radiusAt.lng], {
+    radius: searchRadius.value * 1609.34,
+    color: '#3b82f6',
+    fillColor: '#3b82f6',
+    fillOpacity: 0.1,
+    weight: 2,
+    // The map under it stays draggable and its markers clickable
+    interactive: false,
+  }).addTo(map.value as LeafletMap)
 }
 
-function emitCenterChanged() {
-  if (currentCenter.value) {
-    emit('centerChanged', {
-      lat: currentCenter.value.lat,
-      lng: currentCenter.value.lng,
-      radius: searchRadius.value, // number or 'view'
-    })
+function viewNow() {
+  const bounds = map.value!.getBounds()
+  return { north: bounds.getNorth(), south: bounds.getSouth(), east: bounds.getEast(), west: bounds.getWest() }
+}
+
+// Say what the map counts now. A radius moves with the person's move only, so
+// a move the map made by itself reports the same circle again.
+function report(byPerson: boolean) {
+  if (!map.value || !canReport()) return
+  if (searchRadius.value !== 'view') {
+    const centre = radiusCentre(radiusAt, map.value.getCenter(), byPerson)
+    if (centre !== radiusAt) {
+      radiusAt = { lat: centre.lat, lng: centre.lng }
+      updateRadiusCircle()
+    }
   }
+  const area = areaReported(searchRadius.value, viewNow(), radiusAt)
+  if (area) emit('area', area, byPerson)
 }
 
-// Emit visible venues (for 'view' mode)
-function emitCurrentVisibleVenues() {
-  if (!map.value) return
-  const bounds = map.value.getBounds()
-  const visibleIds = mappableVenues.value
-    .filter(v => v.latitude && v.longitude && bounds.contains([v.latitude, v.longitude]))
-    .map(v => v.id)
-  emit('visibleVenues', visibleIds)
-}
-
-// Update radius and recenter
-function onRadiusChange(newRadius: number | 'view') {
+// The person chose what the map counts: what is in view, or a radius round its middle
+function onRadiusChange(newRadius: MapArea) {
   searchRadius.value = newRadius
-  updateRadiusCircle()
-  emitCenterChanged()
-  // If switching to view mode, emit visible venues immediately
-  if (newRadius === 'view') {
-    emitCurrentVisibleVenues()
+  radiusAt = null
+  if (map.value && newRadius !== 'view') {
+    const centre = map.value.getCenter()
+    radiusAt = { lat: centre.lat, lng: centre.lng }
   }
+  updateRadiusCircle()
+  report(true)
 }
 
-// Load saved bounds from localStorage
-const savedBounds = ref<MapBounds | null>(props.openOn ?? null)
-if (import.meta.client && props.persistKey) {
+// The narrowing changed somewhere else (cleared from the notice, another
+// panel): the control and the circle follow what is in force
+watch(() => props.narrowing, (narrowing) => {
+  if (narrowing === undefined) return
+  if (narrowing?.kind === 'near') {
+    searchRadius.value = narrowing.miles
+    radiusAt = { lat: narrowing.lat, lng: narrowing.lng }
+  } else {
+    // Cleared, the mode stays as chosen with no circle until the map is next moved
+    if (narrowing) searchRadius.value = 'view'
+    radiusAt = null
+  }
+  updateRadiusCircle()
+})
+
+// Where to open: on the narrowing in force, else where the map was left
+const savedBounds = ref<MapBounds | null>(props.narrowing ? areaView(props.narrowing) : props.openOn ?? null)
+if (import.meta.client && props.persistKey && !props.narrowing) {
   try {
     const saved = localStorage.getItem(props.persistKey)
     if (saved) {
@@ -159,7 +212,32 @@ function saveBounds(bounds: MapBounds) {
 }
 
 const mapContainer = ref<HTMLElement | null>(null)
-const map = ref<LeafletMap | null>(null)
+// Leaflet's objects are held as they are: wrapped by Vue, a marker's label loses
+// track of its map and zooming throws
+const map = shallowRef<LeafletMap | null>(null)
+let resizeObserver: ResizeObserver | undefined
+// Mounting waits on imports and a location lookup; the map can be gone by then
+let unmounted = false
+
+// Whether the markers can be tabbed to. It can change on a live map: the
+// sidebar's map has a venue list beside it in place and none when shown bigger.
+function setMarkerTabStops(on: boolean) {
+  for (const marker of venueMarkers.value.values()) {
+    const icon = marker.getElement()
+    if (!icon) continue
+    icon.tabIndex = on ? 0 : -1
+    if (on) icon.setAttribute('role', 'button')
+    else icon.removeAttribute('role')
+  }
+}
+watch(() => props.markerTabStops, setMarkerTabStops)
+
+// The same map can be shown small and then large, so the wheel setting can change
+watch(() => props.scrollWheelZoom, (zoom) => {
+  if (!map.value) return
+  if (zoom) map.value.scrollWheelZoom.enable()
+  else map.value.scrollWheelZoom.disable()
+})
 
 // Filter venues with valid coordinates
 const mappableVenues = computed(() =>
@@ -181,6 +259,7 @@ onMounted(async () => {
   if (!import.meta.client) return
 
   const L = await import('leaflet')
+  leaflet = L
   await import('leaflet/dist/leaflet.css')
 
   // Fix default marker icon issue with bundlers
@@ -191,7 +270,7 @@ onMounted(async () => {
     shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
   })
 
-  if (!mapContainer.value) return
+  if (!mapContainer.value || unmounted) return
 
   // Initialize map - use saved bounds if available to avoid pan animation (unless forceCenter is true)
   if (savedBounds.value && !props.forceCenter) {
@@ -199,7 +278,7 @@ onMounted(async () => {
       [savedBounds.value.south, savedBounds.value.west],
       [savedBounds.value.north, savedBounds.value.east]
     )
-    map.value = L.map(mapContainer.value).fitBounds(savedBoundsObj)
+    map.value = L.map(mapContainer.value, { scrollWheelZoom: props.scrollWheelZoom }).fitBounds(savedBoundsObj)
   } else {
     const zoom = mappableVenues.value.length > 1 ? 10 : 16
     let centerLat = mapCenter.value[0]
@@ -214,7 +293,7 @@ onMounted(async () => {
       centerLat = centerLat - 0.0010  // Shift center south by ~20 pixels
     }
 
-    map.value = L.map(mapContainer.value).setView(
+    map.value = L.map(mapContainer.value, { scrollWheelZoom: props.scrollWheelZoom }).setView(
       [centerLat, centerLng],
       zoom
     )
@@ -228,11 +307,41 @@ onMounted(async () => {
     maxZoom: 20
   }).addTo(map.value as LeafletMap)
 
+  // What the person does to the map, as it starts. Registered before anything
+  // below waits, so a drag made during the location lookup is known.
+  const mapEl = mapContainer.value
+  const note = (event: Event) => {
+    const target = event.target instanceof HTMLElement ? event.target : null
+    const used = isMapUse({
+      type: event.type,
+      keyCode: event instanceof KeyboardEvent ? event.keyCode : undefined,
+      modified: event instanceof KeyboardEvent ? event.altKey || event.ctrlKey || event.metaKey : undefined,
+      touches: 'touches' in event ? (event as unknown as { touches: { length: number } }).touches.length : undefined,
+      onMap: target === mapEl,
+      onZoomButton: !!target?.closest('.leaflet-control-zoom a'),
+      onControl: !!target?.closest('.leaflet-control'),
+      wheelZooms: props.scrollWheelZoom,
+    })
+    if (used) moves.use()
+  }
+  for (const type of ['click', 'dblclick', 'wheel', 'touchstart', 'keydown']) {
+    mapEl.addEventListener(type, note, { capture: true, passive: true })
+  }
+  // Focus landing on a marker or control can pan the map to show it
+  mapEl.addEventListener('focusin', (event) => {
+    if (event.target !== mapEl) moves.automatic()
+  })
+  map.value.on('dragstart', () => moves.use())
+  map.value.on('boxzoomstart', () => moves.use())
+  // A popup making room for itself, and the box changing size
+  map.value.on('autopanstart', () => moves.automatic())
+  map.value.on('resize', () => moves.resized())
+
   // Add markers for each venue with tooltips
   venueMarkers.value.clear()
   for (const venue of mappableVenues.value) {
     if (venue.latitude && venue.longitude) {
-      const marker = L.marker([venue.latitude, venue.longitude])
+      const marker = L.marker([venue.latitude, venue.longitude], { keyboard: props.markerTabStops })
         .addTo(map.value as LeafletMap)
         .bindPopup(`
           <strong>${venue.name}</strong>
@@ -283,7 +392,9 @@ onMounted(async () => {
           }
 
           // Only recenter if user is reasonably close to any venue (within ~100 miles / ~1.5 degrees)
-          if (closestVenue && closestDistance < 1.5 && currentMap) {
+          // Not once the person has moved the map themselves
+          if (closestVenue && closestDistance < 1.5 && currentMap && !moves.byPerson()) {
+            moves.automatic()
             // Create bounds that include user location and closest venue
             const bounds = L.latLngBounds([
               [userLat, userLng],
@@ -298,9 +409,11 @@ onMounted(async () => {
     }
   }
 
+  // Removed while the lookup was awaited: nothing more to set up or watch
+  if (unmounted) return
+
   // Show/hide labels based on zoom level using CSS class
   const LABEL_MIN_ZOOM = 11
-  const mapEl = mapContainer.value
 
   function updateLabelVisibility() {
     if (!mapEl || !map.value) return
@@ -308,18 +421,8 @@ onMounted(async () => {
     mapEl.classList.toggle('show-labels', showLabels)
   }
 
-  // Emit visible venues and bounds when map bounds change
-  function emitVisibleVenues() {
-    if (!map.value) return
-    const bounds = map.value.getBounds()
-    const visibleIds = mappableVenues.value
-      .filter(v => v.latitude && v.longitude && bounds.contains([v.latitude, v.longitude]))
-      .map(v => v.id)
-    emit('visibleVenues', visibleIds)
-  }
-
   function handleBoundsChange() {
-    if (!map.value) return
+    if (!map.value || !canReport() || !moves.savesView()) return
     const bounds = map.value.getBounds()
     saveBounds({
       north: bounds.getNorth(),
@@ -330,38 +433,35 @@ onMounted(async () => {
   }
 
   updateLabelVisibility()
-  emitVisibleVenues()
-
-  // Emit initial center state for 'view' mode
-  if (searchRadius.value === 'view') {
-    emit('centerChanged', {
-      lat: map.value.getCenter().lat,
-      lng: map.value.getCenter().lng,
-      radius: 'view' as const,
-    })
-  }
+  updateRadiusCircle()
+  // Where it opened: nobody's move
+  report(false)
   emit('ready')
+
+  // Leaflet only notices the window changing size, not its own box
+  if (typeof ResizeObserver !== 'undefined') {
+    // A hidden map has no size, and nothing to tell Leaflet. The move a new size
+    // causes is reported after the 'resize' that marks it as nobody's.
+    resizeObserver = new ResizeObserver(() => {
+      if (canReport()) map.value?.invalidateSize({ debounceMoveend: true })
+    })
+    resizeObserver.observe(mapEl)
+  }
 
   map.value.on('zoomend', () => {
     updateLabelVisibility()
-    emitVisibleVenues()
-    handleBoundsChange()
   })
+  // A zoom ends in a move too, so this is every change of view
   map.value.on('moveend', () => {
-    emitVisibleVenues()
     handleBoundsChange()
-    // Emit center changed so region can update
-    if (map.value) {
-      emit('centerChanged', {
-        lat: map.value.getCenter().lat,
-        lng: map.value.getCenter().lng,
-        radius: searchRadius.value,
-      })
-    }
+    report(moves.byPerson())
+    moves.ended()
   })
 })
 
 onUnmounted(() => {
+  unmounted = true
+  resizeObserver?.disconnect()
   if (map.value) {
     map.value.remove()
   }
@@ -383,7 +483,7 @@ onUnmounted(() => {
         <MapLocationSearch
           ref="locationSearchRef"
           :venues="venues"
-          placeholder="Search location or venue..."
+          placeholder="Search the map"
           @select="handleLocationSelect"
         />
       </div>
@@ -407,7 +507,7 @@ onUnmounted(() => {
             Visible map
           </option>
           <option
-            v-for="r in [5, 10, 15, 25, 50, 100]"
+            v-for="r in radiusChoices"
             :key="r"
             :value="r"
           >
