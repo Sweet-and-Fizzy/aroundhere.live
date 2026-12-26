@@ -231,6 +231,7 @@ model Event {
   eventSources EventSource[] // All sources that found this event
   spotifyPlaylistTracks SpotifyPlaylistTrack[]
   recommendationLogs    RecommendationLog[]
+  artistAlerts          ArtistAlert[]
   userAttendance        UserEventAttendance[]
   reports       EventReport[]
 
@@ -435,6 +436,7 @@ model User {
   favoriteCities        UserFavoriteCity[]
   eventAttendance       UserEventAttendance[]
   recommendationLogs    RecommendationLog[]
+  artistAlerts          ArtistAlert[]
   submittedEvents       Event[]            @relation("submittedEvents")
   eventReports          EventReport[]
   moderatedVenues       VenueModerator[]
@@ -814,6 +816,27 @@ model RecommendationLog {
   @@index([userId, sentAt])
   @@index([eventId])
   @@map("recommendation_logs")
+}
+
+// One row per account and show once an artist alert has covered it, so a show
+// is alerted once. The row is written before the email goes (a claim) and
+// sentAt is filled in when it has gone. A row with no sentAt and skipped false
+// is a claim whose send was never confirmed. skipped marks a show that was
+// deliberately left out of the first catch-up (the job's "since" option).
+model ArtistAlert {
+  id        String    @id @default(cuid())
+  userId    String
+  eventId   String
+  claimedAt DateTime  @default(now())
+  sentAt    DateTime?
+  skipped   Boolean   @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@map("artist_alerts")
 }
 
 // Chat logs for AI assistant interactions
