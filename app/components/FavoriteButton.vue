@@ -7,7 +7,11 @@ const props = defineProps<{
   name: string
   slug?: string
   size?: 'sm' | 'md' | 'lg'
+  // The new look: an outlined "Follow" that becomes "Following"
+  labelled?: boolean
 }>()
+
+const route = useRoute()
 
 const { loggedIn } = useUserSession()
 const {
@@ -58,7 +62,8 @@ const buttonSizeClasses = computed(() => {
 
 async function handleClick() {
   if (!loggedIn.value) {
-    // Could navigate to login or show a modal
+    // The labelled button sends a signed-out visitor to sign in and back
+    if (props.labelled) navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
     return
   }
 
@@ -101,7 +106,22 @@ const tooltipText = computed(() => {
 </script>
 
 <template>
-  <UTooltip :text="tooltipText">
+  <UButton
+    v-if="labelled"
+    color="neutral"
+    :variant="isFavorited ? 'solid' : 'outline'"
+    size="sm"
+    :aria-label="isFavorited ? `Following ${name}` : `Follow ${name}`"
+    :loading="toggling"
+    class="rounded-full px-4"
+    @click.prevent.stop="handleClick"
+  >
+    {{ isFavorited ? 'Following' : 'Follow' }}
+  </UButton>
+  <UTooltip
+    v-else
+    :text="tooltipText"
+  >
     <button
       type="button"
       :class="[

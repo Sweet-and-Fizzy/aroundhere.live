@@ -147,6 +147,20 @@ describe('related events', () => {
     await related({})
     expect(eventFindMany.mock.lastCall![0].where).toMatchObject({ regionId: 'pv', region: { isPublic: true } })
   })
+
+  it('say whether the time is known, and give the type and town, for the cards', async () => {
+    queryRaw.mockResolvedValue([{ id: 'e1', embedding: '[0.1]', venueId: 'v1', regionId: 'pv' }])
+    queryRawUnsafe.mockResolvedValue([{ id: 'r1', title: 'R', slug: 'r', imageUrl: null, startsAt: new Date(), startTimeUnknown: true, eventType: 'MUSIC', coverCharge: null, canonicalGenres: [], venueId: 'v2', venueName: 'Hall', venueSlug: 'hall', venueCity: 'Easthampton', similarity: 0.9 }])
+    const result = await related({}) as { events: Array<Record<string, unknown>> }
+    expect(result.events[0]).toMatchObject({ startTimeUnknown: true, eventType: 'MUSIC', venue: { city: 'Easthampton' } })
+  })
+
+  it('give the same for cards from the same venue', async () => {
+    queryRaw.mockResolvedValue([{ id: 'e1', embedding: null, venueId: 'v1', regionId: 'pv' }])
+    await related({})
+    const select = eventFindMany.mock.lastCall![0].select
+    expect(select).toMatchObject({ startTimeUnknown: true, eventType: true, venue: { select: { city: true } } })
+  })
 })
 
 describe('the "my favorite artists" and "my genres" switches', () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { cardWhen, shortDay } from '~/lib/eventPage'
 import { placeLine, typesetSize } from '~/lib/posterCard'
 
 // One event as a poster: the whole poster, never cropped, with the title, time
@@ -9,6 +10,8 @@ const props = defineProps<{
   recommendationReason?: string
   // One level below the day heading it sits under
   headingLevel?: 3 | 4
+  // Not under a day heading, so the day is given with the time
+  withDay?: boolean
 }>()
 
 const titleTag = computed(() => `h${props.headingLevel ?? 3}`)
@@ -28,9 +31,14 @@ onMounted(() => {
 const hasPoster = computed(() => !!props.event.imageUrl && !failed.value)
 
 const timezone = computed(() => props.event.venue?.region?.timezone || 'America/New_York')
-const time = computed(() => props.event.startTimeUnknown
-  ? 'Time not confirmed'
-  : formatTime(props.event.startsAt, timezone.value))
+const time = computed(() => {
+  const clock = props.event.startTimeUnknown ? 'Time not confirmed' : formatTime(props.event.startsAt, timezone.value)
+  if (!props.withDay) return clock
+  const day = shortDay(props.event.startsAt, timezone.value)
+  // formatTime gives nothing for a midnight start, the old way of saying the
+  // time is not known
+  return cardWhen(day, props.event.startTimeUnknown ? null : clock)
+})
 const place = computed(() => placeLine(props.event))
 const kind = computed(() => getEventTypeLabel(props.event.eventType))
 </script>

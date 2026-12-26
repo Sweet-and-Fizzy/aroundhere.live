@@ -1,12 +1,27 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
+import type { Event } from '~/composables/useEvents'
+import { cameFromList, priceAndAge, sayTheSame, tidyDescription, whenLine as whenParts } from '~/lib/eventPage'
 import { canShowHeldListing } from '~/lib/heldListing'
+import { typesetSize } from '~/lib/posterCard'
 
 const route = useRoute()
+const router = useRouter()
+
+// "Back to events" only when the previous page was the events list here;
+// the router's record of it exists only in the browser
+const fromList = ref(false)
+onMounted(() => {
+  fromList.value = cameFromList(router.options.history.state.back as string | null)
+})
+
+// A poster that will not load is shown as the title set large instead
+const posterFailed = ref(false)
 const slug = route.params.slug as string
 
 const { data: event, error, refresh: refreshEvent } = await useFetch(`/api/events/by-slug/${slug}`)
 const { getGenreLabel, genreLabels } = useGenreLabels()
-const { getEventTypeLabel, getEventTypeBadgeClasses, eventTypeLabels } = useEventTypeLabels()
+const { getEventTypeLabel, eventTypeLabels } = useEventTypeLabels()
 const { formatTime, formatDate } = useEventTime()
 const { user } = useUserSession()
 const { attendance } = useEventAttendance()
@@ -65,10 +80,20 @@ function startEditing() {
   editEventType.value = event.value?.eventType || null
   editGenres.value = [...(event.value?.canonicalGenres || [])]
   isEditing.value = true
+  // The button that opened the form goes away, so move to the form
+  nextTick(() => typeSelect.value?.focus())
+}
+
+// Back to the staff strip's edit button when the form closes
+const editButton = ref<HTMLButtonElement | null>(null)
+const typeSelect = ref<HTMLSelectElement | null>(null)
+function closeEditing() {
+  isEditing.value = false
+  nextTick(() => editButton.value?.focus())
 }
 
 function cancelEditing() {
-  isEditing.value = false
+  closeEditing()
   editEventType.value = null
   editGenres.value = []
 }
@@ -92,7 +117,7 @@ async function saveEditing() {
     event.value.eventType = editEventType.value as typeof event.value.eventType
     event.value.canonicalGenres = editGenres.value
 
-    isEditing.value = false
+    closeEditing()
     toast.add({
       title: 'Success',
       description: 'Event classification updated',
@@ -235,13 +260,6 @@ const endTime = computed(() => {
   return formatTime(event.value.endsAt, eventTimezone.value)
 })
 
-// Format age restriction for display
-const formattedAgeRestriction = computed(() => {
-  if (!event.value?.ageRestriction) return ''
-  if (event.value.ageRestriction === 'ALL_AGES') return 'All Ages'
-  return event.value.ageRestriction.replace(/_/g, ' ').replace('PLUS', '+')
-})
-
 // Expandable description - start collapsed for both plain text and HTML
 const descriptionExpanded = ref(false)
 
@@ -269,13 +287,9 @@ const truncatedDescription = computed(() => {
   return event.value.description.slice(0, DESCRIPTION_THRESHOLD) + '...'
 })
 
-// Use plain text when collapsed (safe to truncate), HTML when expanded
-const shouldUseHtml = computed(() => {
-  // Only use HTML if expanded, or if there's no plain text fallback
-  if (descriptionExpanded.value) return true
-  if (!event.value?.description) return true
-  return false
-})
+// The venue's markup is shown cut short until Read more. The plain text copy
+// often runs its paragraphs together, so it is only for events without markup
+const descriptionClamped = computed(() => hasLongDescription.value && !descriptionExpanded.value)
 
 // Collect all artist reviews from event artists
 const artistReviews = computed(() => {
@@ -319,40 +333,6 @@ const venueLocationParts = computed(() => {
 })
 
 const venueLocationString = computed(() => venueLocationParts.value.join(', '))
-
-// Address string without venue name or zip code (for display under venue link)
-const venueAddressString = computed(() => {
-  if (!event.value?.venue?.address) return ''
-  const parts: string[] = [event.value.venue.address]
-  if (event.value.venue.city) {
-    parts.push(event.value.venue.city)
-  }
-  if (event.value.venue.state) {
-    if (parts.length > 1) {
-      // Append state to city: "Northampton, MA"
-      parts[parts.length - 1] += `, ${event.value.venue.state}`
-    } else {
-      // No city, add state as its own part: "123 Main St, MA"
-      parts.push(event.value.venue.state)
-    }
-  }
-  return parts.join(', ')
-})
-
-// Google Maps URL for venue
-const mapUrl = computed(() => {
-  if (!event.value?.venue) return ''
-  // For map, we want address, city, state/zip (not venue name)
-  const parts: string[] = []
-  if (event.value.venue.address) parts.push(event.value.venue.address)
-  if (event.value.venue.city) parts.push(event.value.venue.city)
-  if (event.value.venue.state || event.value.venue.postalCode) {
-    parts.push([event.value.venue.state, event.value.venue.postalCode].filter(Boolean).join(' '))
-  }
-  const address = parts.join(', ')
-  if (!address) return ''
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-})
 
 // ICS calendar file URL
 const icsUrl = computed(() => {
@@ -441,28 +421,76 @@ const sanitizedDescriptionHtml = computed(() => {
   if (!event.value?.descriptionHtml) return null
   const domain = config.public.siteUrl?.replace(/^https?:\/\//, '') || 'aroundhere.live'
   // Remove iframes that embed our own site
-  return event.value.descriptionHtml
+  return tidyDescription(event.value.descriptionHtml
     .replace(new RegExp(`<iframe[^>]*src=["'][^"']*${domain}[^"']*["'][^>]*>.*?</iframe>`, 'gi'), '')
     .replace(new RegExp(`<iframe[^>]*src=["'][^"']*${domain}[^"']*["'][^>]*/?>`, 'gi'), '')
     .replace(new RegExp(`<iframe[^>]*src=["'][^"']*localhost[^"']*["'][^>]*>.*?</iframe>`, 'gi'), '')
-    .replace(new RegExp(`<iframe[^>]*src=["'][^"']*localhost[^"']*["'][^>]*/?>`, 'gi'), '')
+    .replace(new RegExp(`<iframe[^>]*src=["'][^"']*localhost[^"']*["'][^>]*/?>`, 'gi'), ''))
 })
 
-// Fetch related events with pagination
-const relatedLimit = ref(6)
-const { data: relatedEvents } = await useFetch(() => `/api/events/${event.value?.id}/related?limit=${relatedLimit.value}`, {
+// Four related events, under "You might also like"
+const relatedLimit = 4
+const { data: relatedEvents } = await useFetch(() => `/api/events/${event.value?.id}/related?limit=${relatedLimit}`, {
   // Only fetch if we have an event
   immediate: !!event.value?.id,
-  watch: [relatedLimit],
 })
 
-const hasMoreRelated = computed(() => {
-  if (!relatedEvents.value) return false
-  return relatedEvents.value.events?.length === relatedLimit.value && relatedEvents.value.hasMore !== false
+// "Saturday, December 26, 2026, 8:00 PM to 11:00 PM, doors 7:00 PM"
+const whenLine = computed(() => {
+  const e = event.value
+  const tz = eventTimezone.value
+  const dayOf = (d: string | Date) => new Date(d).toLocaleDateString('en-CA', { timeZone: tz })
+  const otherDay = e?.endsAt && e.startsAt && dayOf(e.endsAt) !== dayOf(e.startsAt)
+  return whenParts({
+    date: formattedDate.value,
+    time: formattedTime.value,
+    timeUnknown: !!e?.startTimeUnknown,
+    end: endTime.value,
+    endDate: otherDay ? formatDate(e.endsAt!, tz, { weekday: 'long', month: 'long', day: 'numeric' }) : null,
+    doors: doorsTime.value,
+  })
 })
 
-function loadMoreRelated() {
-  relatedLimit.value += 6
+// Where the visitor can read more: the site the details came from
+const sourceHost = computed(() => {
+  if (!event.value?.sourceUrl) return ''
+  try {
+    return new URL(event.value.sourceUrl).hostname.replace(/^www\./, '')
+  }
+  catch {
+    return ''
+  }
+})
+
+const priceLine = computed(() => priceAndAge(event.value?.coverCharge, event.value?.ageRestriction))
+
+const attendanceLine = computed(() => [
+  interestedCount.value > 0 ? `${interestedCount.value} interested` : '',
+  goingCount.value > 0 ? `${goingCount.value} going` : '',
+].filter(Boolean).join(', '))
+
+function pressLine(ar: { artistName: string, review: { publishedAt: string | null, source: { name: string } } }) {
+  const parts = [ar.review.source.name]
+  if (ar.review.publishedAt) {
+    parts.push(new Date(ar.review.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+  }
+  return `${parts.join(', ')}, about ${ar.artistName}`
+}
+
+async function share() {
+  const url = canonicalUrl.value
+  if (navigator.share) {
+    // Closing the share sheet rejects, which is not a failure
+    await navigator.share({ title: event.value?.title, url }).catch(() => {})
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ title: 'Link copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: 'Could not copy the link', description: url, color: 'error' })
+  }
 }
 
 // Build a clean description for SEO - prefer summary, then description
@@ -526,7 +554,7 @@ useHead({
           url: canonicalUrl.value,
           image: e.imageUrl || undefined,
           description: e.description || e.summary || undefined,
-          eventStatus: 'https://schema.org/EventScheduled',
+          eventStatus: e.isCancelled ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
         }
 
         // Add event attendance mode - all events are in-person
@@ -606,218 +634,183 @@ useHead({
 <template>
   <div class="max-w-6xl mx-auto">
     <div v-if="event">
-      <!-- Two Column Layout: Details + Image -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-6">
-        <!-- Hero Image (first in DOM for mobile, right column on desktop) -->
-        <div
-          v-if="event.imageUrl"
-          class="lg:sticky lg:top-6 lg:self-start lg:order-2 -mx-4 sm:mx-0"
+      <!-- Staff tools, kept out of the way of what visitors read -->
+      <div
+        v-if="canEdit"
+        class="look-on-soft mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md bg-soft px-4 py-2 text-sm"
+      >
+        <span class="text-mute">Staff</span>
+        <button
+          ref="editButton"
+          type="button"
+          class="look-link"
+          :aria-expanded="isEditing"
+          aria-controls="edit-classification"
+          @click="isEditing ? cancelEditing() : startEditing()"
         >
-          <img
-            :src="event.imageUrl"
-            :alt="event.title"
-            class="w-full max-h-[32rem] object-contain mx-auto sm:rounded-xl"
+          Edit type and genres
+        </button>
+        <a
+          href="#lineup"
+          class="look-link"
+        >Edit lineup</a>
+        <button
+          type="button"
+          :class="event.isCancelled ? 'look-link' : 'look-link look-link-danger'"
+          :disabled="cancelling"
+          :aria-busy="cancelling"
+          @click="toggleCancelled"
+        >
+          {{ cancelling ? 'Saving…' : event.isCancelled ? 'Restore this event' : 'Mark as cancelled' }}
+        </button>
+      </div>
+
+      <p class="mb-6 text-sm">
+        <button
+          v-if="fromList"
+          type="button"
+          class="look-link"
+          @click="router.back()"
+        >
+          Back to events
+        </button>
+        <NuxtLink
+          v-else
+          to="/"
+          class="look-link"
+        >
+          All events
+        </NuxtLink>
+      </p>
+
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
+        <!-- The poster, and what kind of event it is -->
+        <div class="lg:sticky lg:top-6 lg:self-start">
+          <div
+            v-if="event.imageUrl && !posterFailed"
+            class="look-poster look-poster-whole"
           >
+            <img
+              :src="event.imageUrl"
+              :alt="`Poster for ${event.title}`"
+              @error="posterFailed = true"
+            >
+          </div>
+          <div
+            v-else
+            class="look-typeset rounded-lg"
+            aria-hidden="true"
+          >
+            <span
+              class="look-typeset-title"
+              :class="typesetSize(event.title)"
+            >{{ event.title }}</span>
+          </div>
+
+          <p
+            v-if="event.eventType || event.canonicalGenres?.length"
+            class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm"
+          >
+            <NuxtLink
+              v-if="event.eventType"
+              :to="{ path: '/', query: { types: event.eventType } }"
+              class="look-link"
+            >
+              {{ getEventTypeLabel(event.eventType) }}
+            </NuxtLink>
+            <NuxtLink
+              v-for="genre in event.canonicalGenres"
+              :key="genre"
+              :to="{ path: '/', query: { genres: genre } }"
+              class="look-link"
+            >
+              {{ getGenreLabel(genre) }}
+            </NuxtLink>
+          </p>
         </div>
 
-        <!-- Left Column: Event Info + Description -->
-        <div class="lg:order-1 space-y-5">
-          <!-- ============================================ -->
-          <!-- HERO ZONE: Title + Date — the anchor of the page -->
-          <!-- ============================================ -->
-          <div class="relative">
-            <!-- Admin: Cancel/Restore -->
-            <UTooltip
-              v-if="canEdit"
-              :text="event.isCancelled ? 'Restore this event' : 'Mark as cancelled'"
-              :popper="{ placement: 'left' }"
-            >
-              <UButton
-                :icon="event.isCancelled ? 'i-heroicons-arrow-uturn-left' : 'i-heroicons-x-circle'"
-                :color="event.isCancelled ? 'success' : 'error'"
-                variant="ghost"
-                size="sm"
-                :loading="cancelling"
-                class="absolute top-0 right-0 z-10"
-                @click="toggleCancelled"
-              />
-            </UTooltip>
-
-            <!-- Badges row — event type + genres, quiet above the title -->
-            <div
-              v-if="!isEditing"
-              class="flex flex-wrap items-center gap-1.5 mb-3"
-            >
-              <UBadge
-                v-if="event.eventType"
-                :ui="{ base: getEventTypeBadgeClasses(event.eventType) }"
-                size="sm"
+        <!-- What, when, where -->
+        <div class="min-w-0 space-y-6">
+          <!-- Staff: edit the type and genres -->
+          <div
+            v-if="isEditing"
+            id="edit-classification"
+            class="space-y-3 rounded-md border border-line p-3"
+          >
+            <div>
+              <label
+                for="edit-event-type"
+                class="mb-1 block text-sm font-semibold text-ink"
+              >Type</label>
+              <select
+                id="edit-event-type"
+                ref="typeSelect"
+                v-model="editEventType"
+                class="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink"
               >
-                {{ getEventTypeLabel(event.eventType) }}
-              </UBadge>
-              <UBadge
-                v-for="genre in event.canonicalGenres"
-                :key="genre"
-                :ui="{ base: 'bg-gray-100 text-gray-700' }"
-                size="sm"
-              >
-                {{ getGenreLabel(genre) }}
-              </UBadge>
+                <option :value="null">
+                  (None)
+                </option>
+                <option
+                  v-for="type in availableEventTypes"
+                  :key="type.value"
+                  :value="type.value"
+                >
+                  {{ type.label }}
+                </option>
+              </select>
+            </div>
+            <fieldset>
+              <legend class="mb-1 text-sm font-semibold text-ink">
+                Genres
+              </legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-1">
+                <label
+                  v-for="genre in availableGenres"
+                  :key="genre.value"
+                  class="inline-flex items-center gap-1.5 text-sm text-ink"
+                >
+                  <input
+                    v-model="editGenres"
+                    type="checkbox"
+                    :value="genre.value"
+                  >
+                  {{ genre.label }}
+                </label>
+              </div>
+            </fieldset>
+            <div class="flex gap-2">
               <UButton
-                v-if="canEdit"
-                size="xs"
                 color="neutral"
-                variant="ghost"
-                icon="i-heroicons-pencil-square"
-                aria-label="Edit event classification"
-                @click="startEditing"
-              />
-            </div>
-
-            <!-- Inline Editing Form -->
-            <div
-              v-else
-              class="space-y-3 p-3 mb-3 bg-gray-50 rounded-lg border border-gray-200"
-            >
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Event Type</label>
-                <select
-                  v-model="editEventType"
-                  class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                >
-                  <option :value="null">
-                    (None)
-                  </option>
-                  <option
-                    v-for="type in availableEventTypes"
-                    :key="type.value"
-                    :value="type.value"
-                  >
-                    {{ type.label }}
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Genres</label>
-                <div class="flex flex-wrap gap-2 p-2 border border-gray-300 rounded-md bg-white min-h-[2.5rem]">
-                  <label
-                    v-for="genre in availableGenres"
-                    :key="genre.value"
-                    class="inline-flex items-center px-2 py-1 rounded text-xs cursor-pointer transition-colors"
-                    :class="editGenres.includes(genre.value) ? 'bg-primary-100 text-primary-700 font-medium' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
-                  >
-                    <input
-                      v-model="editGenres"
-                      type="checkbox"
-                      :value="genre.value"
-                      class="sr-only"
-                    >
-                    {{ genre.label }}
-                  </label>
-                </div>
-              </div>
-              <div class="flex gap-2">
-                <UButton
-                  size="sm"
-                  color="primary"
-                  :loading="saving"
-                  @click="saveEditing"
-                >
-                  Save
-                </UButton>
-                <UButton
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="saving"
-                  @click="cancelEditing"
-                >
-                  Cancel
-                </UButton>
-              </div>
-            </div>
-
-            <!-- Title -->
-            <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight leading-tight pr-10">
-              {{ event.title }}
-            </h1>
-
-            <!-- Date/Time — prominent treatment -->
-            <div class="mt-3 flex items-start gap-3">
-              <!-- Calendar chip -->
-              <div
-                v-if="event.startsAt"
-                class="flex-shrink-0 w-14 text-center bg-gray-900 text-white rounded-lg overflow-hidden shadow-sm"
+                :loading="saving"
+                @click="saveEditing"
               >
-                <div class="text-[10px] font-bold uppercase tracking-wider bg-blue-600 py-0.5">
-                  {{ new Date(event.startsAt).toLocaleDateString('en-US', { month: 'short', timeZone: eventTimezone }) }}
-                </div>
-                <div class="text-2xl font-extrabold py-1 leading-none">
-                  {{ new Date(event.startsAt).toLocaleDateString('en-US', { day: 'numeric', timeZone: eventTimezone }) }}
-                </div>
-              </div>
-              <div class="pt-0.5">
-                <div class="text-lg font-semibold text-gray-900">
-                  {{ formattedDate }}
-                </div>
-                <div class="flex items-center gap-2 text-gray-600 text-sm mt-0.5">
-                  <span
-                    v-if="formattedTime"
-                    class="font-medium"
-                  >{{ formattedTime }}<template v-if="endTime"> – {{ endTime }}</template></span>
-                  <span
-                    v-if="doorsTime"
-                    class="text-gray-400"
-                  >·</span>
-                  <span v-if="doorsTime">Doors {{ doorsTime }}</span>
-                  <UDropdownMenu
-                    v-if="icsUrl || googleCalendarUrl || outlookCalendarUrl"
-                    :items="[[
-                      { label: 'Google Calendar', icon: 'i-heroicons-calendar-days', click: openGoogleCalendar },
-                      { label: 'Outlook Calendar', icon: 'i-heroicons-calendar-days', click: openOutlookCalendar },
-                      { label: 'Download .ics', icon: 'i-heroicons-arrow-down-tray', click: downloadIcs }
-                    ]]"
-                    :popper="{ placement: 'bottom-start' }"
-                  >
-                    <button class="text-gray-400 hover:text-primary-600 transition-colors ml-1">
-                      <UIcon
-                        name="i-heroicons-calendar-days"
-                        class="w-4 h-4"
-                      />
-                    </button>
-                  </UDropdownMenu>
-                </div>
-              </div>
+                Save
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                :disabled="saving"
+                @click="cancelEditing"
+              >
+                Cancel
+              </UButton>
             </div>
           </div>
-
-          <!-- Pending Review Notice -->
           <div
             v-if="event.reviewStatus === 'PENDING' && event.submittedById"
-            class="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2"
+            class="look-on-soft rounded-md bg-soft px-4 py-3 text-sm text-ink"
           >
-            <div class="flex items-center gap-2 text-sm text-yellow-800">
-              <UIcon
-                name="i-heroicons-clock"
-                class="w-4 h-4"
-              />
-              <span class="font-medium">Pending Review</span>
-            </div>
-            <p class="text-xs text-yellow-700 mt-1">
-              This event is awaiting review and is not yet publicly visible.
-            </p>
+            This event is waiting for review and is not shown to others yet.
           </div>
-
-          <!-- Admin: listing held for review -->
           <div
             v-if="isHeld"
-            class="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+            class="look-on-soft flex flex-wrap items-center justify-between gap-2 rounded-md bg-soft px-4 py-3 text-sm text-ink"
           >
-            <p class="text-sm text-yellow-800">
-              This listing is held for review and is not shown publicly.
-            </p>
+            <p>This listing is held for review and is not shown publicly.</p>
             <UButton
-              size="sm"
+              color="neutral"
+              variant="outline"
               :loading="showingEvent"
               @click="showHeldEvent"
             >
@@ -825,483 +818,275 @@ useHead({
             </UButton>
           </div>
 
-          <!-- ============================================ -->
-          <!-- LOGISTICS ZONE: Venue, price, age — the practical info -->
-          <!-- ============================================ -->
-          <div class="bg-gray-50 rounded-xl p-4 space-y-3">
-            <!-- Venue -->
-            <div
-              v-if="event.venue"
-              class="flex items-start gap-3"
-            >
-              <UIcon
-                name="i-heroicons-map-pin"
-                class="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0"
-              />
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <NuxtLink
-                    :to="`/venues/${event.venue.slug}`"
-                    class="font-semibold text-gray-900 hover:text-primary-600 transition-colors"
-                  >
-                    {{ event.venue.name }}
-                  </NuxtLink>
-                  <FavoriteButton
-                    :id="event.venue.id"
-                    type="venue"
-                    :name="event.venue.name"
-                    :slug="event.venue.slug"
-                    size="sm"
-                  />
-                </div>
-                <a
-                  v-if="venueAddressString && mapUrl"
-                  :href="mapUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-sm text-gray-600 hover:text-primary-600 transition-colors"
-                >
-                  {{ venueAddressString }}
-                </a>
-                <p
-                  v-else-if="venueAddressString"
-                  class="text-sm text-gray-600"
-                >
-                  {{ venueAddressString }}
-                </p>
-              </div>
-            </div>
-            <!-- Venue-less event: show custom location -->
-            <div
-              v-else-if="event.locationName"
-              class="flex items-start gap-3"
-            >
-              <UIcon
-                name="i-heroicons-map-pin"
-                class="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0"
-              />
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-semibold text-gray-900">{{ event.locationName }}</span>
-                  <UButton
-                    v-if="event.locationLat && event.locationLng"
-                    :href="`https://www.google.com/maps/search/?api=1&query=${event.locationLat},${event.locationLng}`"
-                    target="_blank"
-                    color="neutral"
-                    variant="ghost"
-                    icon="i-heroicons-arrow-top-right-on-square"
-                    size="xs"
-                    external
-                  />
-                </div>
-                <p
-                  v-if="event.locationAddress"
-                  class="text-sm text-gray-600"
-                >
-                  {{ event.locationAddress }}
-                </p>
-                <p
-                  v-else-if="event.locationCity"
-                  class="text-sm text-gray-600"
-                >
-                  {{ event.locationCity }}<span v-if="event.locationState">, {{ event.locationState }}</span>
-                </p>
-              </div>
-            </div>
-
-            <!-- Price + Age — icon-labeled row -->
-            <div
-              v-if="event.coverCharge || formattedAgeRestriction"
-              class="flex items-center gap-4 text-sm"
-            >
-              <div
-                v-if="event.coverCharge"
-                class="flex items-center gap-1.5 text-gray-700"
-              >
-                <UIcon
-                  name="i-heroicons-ticket"
-                  class="w-4 h-4 text-gray-400"
-                />
-                <span class="font-semibold">{{ event.coverCharge }}</span>
-              </div>
-              <div
-                v-if="event.coverCharge && formattedAgeRestriction"
-                class="w-px h-4 bg-gray-300"
-              />
-              <div
-                v-if="formattedAgeRestriction"
-                class="flex items-center gap-1.5 text-gray-700"
-              >
-                <UIcon
-                  name="i-heroicons-user"
-                  class="w-4 h-4 text-gray-400"
-                />
-                <span>{{ formattedAgeRestriction }}</span>
-              </div>
-            </div>
-
-            <!-- Attendance counts -->
+          <div>
             <p
-              v-if="interestedCount > 0 || goingCount > 0"
-              class="text-xs text-gray-600 pl-8"
+              v-if="event.isCancelled"
+              class="mb-2 font-semibold text-danger"
             >
-              <template v-if="interestedCount > 0">
-                {{ interestedCount }} interested
-              </template>
-              <template v-if="interestedCount > 0 && goingCount > 0">
-                ·
-              </template>
-              <template v-if="goingCount > 0">
-                {{ goingCount }} going
-              </template>
+              Cancelled
+            </p>
+            <h1 class="font-display text-4xl font-bold leading-tight text-ink sm:text-5xl">
+              {{ event.title }}
+            </h1>
+            <p class="mt-4 text-lg text-ink">
+              <time :datetime="event.startsAt">{{ whenLine }}</time>
+            </p>
+            <p
+              v-if="event.venue"
+              class="mt-1 text-lg"
+            >
+              <NuxtLink
+                :to="`/venues/${event.venue.slug}`"
+                class="look-link font-semibold"
+              >
+                {{ event.venue.name }}
+              </NuxtLink><span
+                v-if="event.venue.city"
+                class="text-mute"
+              >, {{ event.venue.city }}</span>
+            </p>
+            <p
+              v-else-if="event.locationName"
+              class="mt-1 text-lg text-ink"
+            >
+              <span class="font-semibold">{{ event.locationName }}</span><span
+                v-if="event.locationAddress || event.locationCity"
+                class="text-mute"
+              >, {{ event.locationAddress || [event.locationCity, event.locationState].filter(Boolean).join(', ') }}</span>
+              <a
+                v-if="event.locationLat && event.locationLng"
+                :href="`https://www.google.com/maps/search/?api=1&query=${event.locationLat},${event.locationLng}`"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="look-link ml-3 text-base"
+              >Map</a>
+            </p>
+            <p
+              v-if="priceLine"
+              class="mt-1 text-lg text-ink"
+            >
+              {{ priceLine }}
             </p>
           </div>
 
-          <!-- ============================================ -->
-          <!-- ACTION ZONE: Primary CTA + attendance -->
-          <!-- ============================================ -->
-          <div class="space-y-3">
-            <!-- Primary CTA: Get Tickets (full-width when available) -->
-            <a
-              v-if="event.ticketUrl"
-              :href="event.ticketUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="flex items-center justify-center gap-2 w-full py-3 px-4 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl transition-colors text-center"
-            >
-              <UIcon
-                name="i-heroicons-ticket"
-                class="w-5 h-5"
-              />
-              Get Tickets
-            </a>
-
-            <!-- Attendance + secondary links row -->
-            <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <template v-if="!event.isCancelled">
+              <UButton
+                v-if="event.ticketUrl"
+                :to="event.ticketUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                color="neutral"
+                size="lg"
+                external
+              >
+                Tickets
+              </UButton>
               <EventAttendanceButtons
                 :event-id="event.id"
-                show-labels
+                outlined
                 :interested-count="interestedCount"
                 :going-count="goingCount"
                 @update="onAttendanceUpdate"
               />
-              <div class="flex items-center gap-1">
+              <UDropdownMenu
+                v-if="icsUrl || googleCalendarUrl || outlookCalendarUrl"
+                :items="[[
+                  { label: 'Google Calendar', onSelect: openGoogleCalendar },
+                  { label: 'Outlook Calendar', onSelect: openOutlookCalendar },
+                  { label: 'Download for other calendars', onSelect: downloadIcs }
+                ]]"
+              >
                 <UButton
-                  v-if="event.sourceUrl"
-                  :href="event.sourceUrl"
-                  target="_blank"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-arrow-top-right-on-square"
-                  size="xs"
-                  external
-                >
-                  Source
-                </UButton>
-                <button
-                  class="text-xs text-gray-500 hover:text-gray-700 transition-colors px-2 py-1"
-                  @click="reportModalOpen = true"
-                >
-                  Report
-                </button>
-              </div>
+                  size="lg"
+                  icon="i-heroicons-calendar-days"
+                  aria-label="Add to calendar"
+                />
+              </UDropdownMenu>
+            </template>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="lg"
+              icon="i-heroicons-share"
+              aria-label="Share"
+              @click="share"
+            />
+          </div>
+          <p
+            v-if="interestedCount > 0 || goingCount > 0"
+            class="-mt-3 text-sm text-mute"
+          >
+            {{ attendanceLine }}
+          </p>
+
+          <p
+            v-if="event.summary && !sayTheSame(event.summary, event.description || sanitizedDescriptionHtml)"
+            class="text-lg leading-relaxed text-ink"
+          >
+            {{ event.summary }}
+          </p>
+
+          <div
+            v-if="sanitizedDescriptionHtml || event.description"
+            class="text-ink"
+          >
+            <!-- eslint-disable vue/no-v-html -->
+            <!-- Tabbing to a link in the hidden part opens the rest -->
+            <div
+              v-if="sanitizedDescriptionHtml"
+              id="event-description"
+              class="prose max-w-none text-ink"
+              :class="{ 'description-clamped': descriptionClamped }"
+              @focusin="descriptionExpanded = true"
+            >
+              <div
+                class="html-content-container"
+                v-html="sanitizedDescriptionHtml"
+              />
+            </div>
+            <!-- eslint-enable vue/no-v-html -->
+            <div
+              v-else
+              class="whitespace-pre-line leading-relaxed"
+            >
+              {{ descriptionExpanded ? event.description : truncatedDescription }}
+            </div>
+            <button
+              v-if="hasLongDescription"
+              type="button"
+              class="look-link mt-2 font-semibold"
+              :aria-expanded="descriptionExpanded"
+              :aria-controls="sanitizedDescriptionHtml ? 'event-description' : undefined"
+              @click="descriptionExpanded = !descriptionExpanded"
+            >
+              {{ descriptionExpanded ? 'Show less' : 'Read more' }}
+            </button>
+          </div>
+
+          <div
+            v-if="event.eventArtists?.length || canEdit"
+            id="lineup"
+          >
+            <EventArtistEditor
+              v-if="canEdit"
+              :event-id="event.id"
+              :initial-artists="event.eventArtists || []"
+              @updated="refreshEvent"
+            />
+            <ul
+              v-else
+              class="border-t border-line"
+              aria-label="Lineup"
+            >
+              <li
+                v-for="(ea, index) in event.eventArtists"
+                :key="ea.artist.id"
+                class="flex items-center justify-between gap-3 border-b border-line py-3"
+              >
+                <span class="flex min-w-0 items-baseline gap-4">
+                  <NuxtLink
+                    :to="`/artists/${ea.artist.slug}`"
+                    class="look-link truncate"
+                    :class="index === 0 && event.eventArtists.length > 1 ? 'text-lg font-bold' : 'font-semibold'"
+                  >
+                    {{ ea.artist.name }}
+                  </NuxtLink>
+                  <a
+                    v-if="ea.artist.spotifyId && ['AUTO_MATCHED', 'VERIFIED'].includes(ea.artist.spotifyMatchStatus)"
+                    :href="`https://open.spotify.com/artist/${ea.artist.spotifyId}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="look-link shrink-0 text-sm"
+                    :aria-label="`Listen to ${ea.artist.name} on Spotify`"
+                  >Listen</a>
+                </span>
+                <FavoriteButton
+                  :id="ea.artist.id"
+                  type="artist"
+                  :name="ea.artist.name"
+                  :slug="ea.artist.slug"
+                  labelled
+                />
+              </li>
+            </ul>
+          </div>
+
+          <div
+            v-if="artistReviews.length"
+            class="space-y-4"
+          >
+            <h2 class="font-display text-xl font-bold text-ink">
+              Press
+            </h2>
+            <div
+              v-for="ar in artistReviews"
+              :key="ar.review.id"
+            >
+              <a
+                :href="ar.review.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="look-link font-semibold"
+              >{{ ar.review.title }}</a>
+              <p
+                v-if="ar.review.excerpt"
+                class="mt-1 line-clamp-3 text-sm text-ink"
+              >
+                “{{ ar.review.excerpt }}”
+              </p>
+              <p class="mt-1 text-sm text-mute">
+                {{ pressLine(ar) }}
+              </p>
             </div>
           </div>
 
-          <!-- ============================================ -->
-          <!-- CONTENT ZONE: Description, Lineup, Press -->
-          <!-- ============================================ -->
-          <div
-            v-if="(sanitizedDescriptionHtml || event.description) || event.eventArtists?.length || canEdit || artistReviews.length"
-            class="bg-white rounded-xl border border-gray-200 divide-y divide-gray-200 overflow-hidden"
-          >
-            <!-- Description / About -->
-            <div
-              v-if="sanitizedDescriptionHtml || event.description"
-              class="p-4 sm:p-5"
+          <p class="text-sm text-mute">
+            <template v-if="sourceHost">
+              Details from <a
+                :href="event.sourceUrl!"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="look-link"
+              >{{ sourceHost }}</a>.
+            </template>
+            <button
+              type="button"
+              class="look-link"
+              @click="reportModalOpen = true"
             >
-              <h2 class="text-sm font-bold text-gray-600 uppercase tracking-wide mb-3">
-                About
-              </h2>
-              <!-- eslint-disable vue/no-v-html -->
-              <div
-                v-if="sanitizedDescriptionHtml && shouldUseHtml"
-                class="prose prose-gray max-w-none"
-              >
-                <div
-                  class="html-content-container"
-                  v-html="sanitizedDescriptionHtml"
-                />
-                <!-- eslint-enable vue/no-v-html -->
-                <button
-                  v-if="hasLongDescription"
-                  class="text-primary-600 hover:text-primary-700 font-medium mt-3 flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded"
-                  :aria-expanded="descriptionExpanded"
-                  @click="descriptionExpanded = !descriptionExpanded"
-                >
-                  <UIcon
-                    :name="descriptionExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-                    class="w-4 h-4"
-                    aria-hidden="true"
-                  />
-                  {{ descriptionExpanded ? 'Show less' : 'Show more' }}
-                </button>
-              </div>
-              <div
-                v-else
-                class="text-gray-700 whitespace-pre-line leading-relaxed"
-              >
-                <template v-if="!descriptionExpanded">
-                  {{ truncatedDescription }}
-                </template>
-                <template v-else>
-                  {{ event.description }}
-                </template>
-                <button
-                  v-if="hasLongDescription"
-                  class="text-primary-600 hover:text-primary-700 font-medium mt-3 flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded"
-                  :aria-expanded="descriptionExpanded"
-                  @click="descriptionExpanded = !descriptionExpanded"
-                >
-                  <UIcon
-                    :name="descriptionExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-                    class="w-4 h-4"
-                    aria-hidden="true"
-                  />
-                  {{ descriptionExpanded ? 'Show less' : 'Show more' }}
-                </button>
-              </div>
-            </div>
-
-            <!-- Artist Lineup -->
-            <div
-              v-if="event.eventArtists?.length || canEdit"
-              class="p-4 sm:p-5"
-            >
-              <h2 class="text-sm font-bold text-gray-600 uppercase tracking-wide mb-3">
-                Lineup
-              </h2>
-
-              <!-- Admin: Show editable artist list -->
-              <EventArtistEditor
-                v-if="canEdit"
-                :event-id="event.id"
-                :initial-artists="event.eventArtists || []"
-                @updated="refreshEvent"
-              />
-
-              <!-- Non-admin: Show read-only list -->
-              <div
-                v-else
-                class="space-y-1"
-              >
-                <div
-                  v-for="(ea, index) in event.eventArtists"
-                  :key="ea.artist.id"
-                  class="flex items-center justify-between gap-2 py-1.5 -mx-2 px-2 rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <NuxtLink
-                      :to="`/artists/${ea.artist.slug}`"
-                      :class="[
-                        'truncate hover:text-primary-600 transition-colors',
-                        index === 0 && event.eventArtists.length > 1
-                          ? 'text-lg font-bold text-gray-900'
-                          : 'font-medium text-gray-700'
-                      ]"
-                    >
-                      {{ ea.artist.name }}
-                    </NuxtLink>
-                    <a
-                      v-if="ea.artist.spotifyId && ['AUTO_MATCHED', 'VERIFIED'].includes(ea.artist.spotifyMatchStatus)"
-                      :href="`https://open.spotify.com/artist/${ea.artist.spotifyId}`"
-                      target="_blank"
-                      class="text-[#1DB954] hover:text-[#1ed760] flex-shrink-0"
-                      title="Listen on Spotify"
-                    >
-                      <SpotifyIcon class="w-4 h-4" />
-                    </a>
-                    <NuxtLink
-                      v-if="canEdit"
-                      :to="`/admin/artists?q=${encodeURIComponent(ea.artist.name)}`"
-                      class="text-gray-400 hover:text-primary-600"
-                      title="Manage artist"
-                    >
-                      <UIcon
-                        name="i-heroicons-cog-6-tooth"
-                        class="w-4 h-4"
-                      />
-                    </NuxtLink>
-                  </div>
-                  <FavoriteButton
-                    :id="ea.artist.id"
-                    type="artist"
-                    :name="ea.artist.name"
-                    :slug="ea.artist.slug"
-                    size="sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Artist Reviews / Press -->
-            <div
-              v-if="artistReviews.length"
-              class="p-4 sm:p-5"
-            >
-              <h2 class="text-sm font-bold text-gray-600 uppercase tracking-wide mb-3">
-                Press
-              </h2>
-
-              <div class="space-y-4">
-                <div
-                  v-for="ar in artistReviews"
-                  :key="ar.review.id"
-                  class="border-l-2 border-primary-200 pl-4"
-                >
-                  <a
-                    :href="ar.review.url"
-                    target="_blank"
-                    class="text-primary-600 hover:text-primary-700 font-medium hover:underline"
-                  >
-                    {{ ar.review.title }}
-                  </a>
-                  <p
-                    v-if="ar.review.excerpt"
-                    class="text-gray-600 text-sm mt-1 line-clamp-3"
-                  >
-                    "{{ ar.review.excerpt }}"
-                  </p>
-                  <div class="flex items-center gap-2 mt-1.5 text-xs text-gray-500">
-                    <span>{{ ar.review.source.name }}</span>
-                    <span v-if="ar.review.publishedAt">·</span>
-                    <time
-                      v-if="ar.review.publishedAt"
-                      :datetime="ar.review.publishedAt"
-                    >
-                      {{ new Date(ar.review.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }}
-                    </time>
-                    <span>·</span>
-                    <span class="text-gray-400">{{ ar.artistName }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div><!-- /content zone card -->
+              Report a problem
+            </button>
+          </p>
         </div>
       </div>
 
-      <!-- Back -->
-      <div class="flex flex-wrap gap-3 mt-8 justify-center">
-        <BackButton />
-      </div>
-
-      <!-- Related Events -->
       <section
         v-if="relatedEvents?.events?.length"
-        class="mt-12 pt-8 border-t border-gray-200"
+        class="mt-16 border-t border-line pt-8"
+        aria-labelledby="related-heading"
       >
-        <h2 class="text-xl font-bold text-gray-900 mb-5 flex items-center gap-2">
-          <UIcon
-            name="i-heroicons-sparkles"
-            class="w-5 h-5 text-primary-500"
-          />
-          Similar Shows
+        <h2
+          id="related-heading"
+          class="mb-6 font-display text-2xl font-bold text-ink"
+        >
+          You might also like
         </h2>
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <NuxtLink
+        <div class="grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <PosterCard
             v-for="related in relatedEvents.events"
             :key="related.id"
-            :to="`/events/${related.slug}`"
-            class="group block bg-white rounded-xl border border-gray-200 overflow-hidden hover:border-primary-400 hover:shadow-lg transition-all duration-200"
-          >
-            <!-- Image with date overlay -->
-            <div class="relative">
-              <div
-                v-if="related.imageUrl"
-                class="aspect-square overflow-hidden bg-black flex items-center justify-center"
-              >
-                <img
-                  :src="related.imageUrl"
-                  :alt="related.title"
-                  class="max-w-full max-h-full object-contain"
-                  loading="lazy"
-                >
-              </div>
-              <div
-                v-else
-                class="aspect-square bg-black flex items-center justify-center p-4"
-              >
-                <span class="text-white/80 font-semibold text-center line-clamp-3">{{ related.title }}</span>
-              </div>
-              <!-- Date badge -->
-              <div class="absolute top-2 left-2 bg-white/95 backdrop-blur-sm rounded-lg px-2 py-1 shadow-sm">
-                <div class="text-xs font-bold text-primary-600 uppercase">
-                  {{ new Date(related.startsAt).toLocaleDateString('en-US', { month: 'short' }) }}
-                </div>
-                <div class="text-lg font-bold text-gray-900 leading-none">
-                  {{ new Date(related.startsAt).getDate() }}
-                </div>
-              </div>
-            </div>
-            <!-- Content -->
-            <div class="p-3">
-              <h3 class="font-semibold text-gray-900 group-hover:text-primary-600 line-clamp-2 leading-snug transition-colors">
-                {{ related.title }}
-              </h3>
-              <div
-                v-if="related.venue"
-                class="mt-1.5 flex items-center gap-1 text-sm text-gray-500"
-              >
-                <UIcon
-                  name="i-heroicons-map-pin"
-                  class="w-3.5 h-3.5 flex-shrink-0"
-                />
-                <span class="truncate">{{ related.venue.name }}</span>
-              </div>
-              <div
-                v-if="related.canonicalGenres?.length"
-                class="mt-2 flex flex-wrap gap-1"
-              >
-                <UBadge
-                  v-for="genre in related.canonicalGenres.slice(0, 2)"
-                  :key="genre"
-                  :ui="{
-                    base: 'bg-gray-100 text-gray-700'
-                  }"
-                  size="sm"
-                >
-                  {{ getGenreLabel(genre) }}
-                </UBadge>
-              </div>
-              <div
-                v-if="related.coverCharge"
-                class="mt-2 text-sm font-medium text-green-600"
-              >
-                {{ related.coverCharge }}
-              </div>
-            </div>
-          </NuxtLink>
-        </div>
-
-        <!-- Show More / Back buttons -->
-        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <UButton
-            v-if="hasMoreRelated"
-            color="neutral"
-            variant="outline"
-            icon="i-heroicons-arrow-down"
-            @click="loadMoreRelated"
-          >
-            Show More
-          </UButton>
-          <BackButton />
+            :event="related as unknown as Event"
+            :heading-level="3"
+            with-day
+          />
         </div>
       </section>
     </div>
     <FloatingChatButton always-visible />
 
-    <!-- Report Modal -->
     <EventReportModal
       v-if="event"
       v-model:open="reportModalOpen"
@@ -1317,7 +1102,8 @@ useHead({
   position: relative;
   contain: layout style paint;
   display: block;
-  overflow: hidden;
+  /* Wide content scrolls sideways instead of being cut off */
+  overflow-x: auto;
   isolation: isolate;
 }
 
@@ -1380,7 +1166,7 @@ useHead({
 
 .prose :deep(figcaption) {
   font-size: 0.875rem;
-  color: #6b7280;
+  color: var(--look-mute);
   margin-top: 0.5rem;
   text-align: center;
   font-weight: 500;
@@ -1400,17 +1186,61 @@ useHead({
 }
 
 .prose :deep(a) {
-  color: var(--color-primary-600, #2563eb);
+  color: var(--look-ink);
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 
 .prose :deep(a:hover) {
-  color: var(--color-primary-700, #1d4ed8);
+  text-decoration-color: var(--look-ink);
 }
 
 .prose :deep(p) {
-  margin-bottom: 1rem;
-  color: #374151;
+  margin: 0 0 0.75em;
+  color: var(--look-ink);
+}
+
+/* Headings and lists from the venue sit at the same gap as paragraphs */
+.prose :deep(:is(h1, h2, h3, h4, h5, h6, ul, ol, blockquote)) {
+  margin: 0 0 0.75em;
+}
+
+/* Some venues set each paragraph as a plain block */
+.html-content-container > :deep(div) {
+  margin-bottom: 0.75em;
+}
+
+/* Cut short to about five lines, as the plain text was, fading out, with pictures left for Read more */
+.description-clamped {
+  max-height: 7.5rem;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.description-clamped :deep(:is(figure, img, iframe, video, .video-embed)) {
+  display: none;
+}
+
+/* The venue's own markup takes the page's colours, in light and dark */
+.prose {
+  --tw-prose-body: var(--look-ink);
+  --tw-prose-headings: var(--look-ink);
+  --tw-prose-bold: var(--look-ink);
+  --tw-prose-links: var(--look-ink);
+  --tw-prose-bullets: var(--look-mute);
+  --tw-prose-counters: var(--look-mute);
+  --tw-prose-quotes: var(--look-ink);
+  --tw-prose-quote-borders: var(--look-line);
+  --tw-prose-captions: var(--look-mute);
+  --tw-prose-hr: var(--look-line);
+  --tw-prose-code: var(--look-ink);
+  --tw-prose-pre-code: var(--look-ink);
+  --tw-prose-pre-bg: var(--look-soft);
+  --tw-prose-th-borders: var(--look-line);
+  --tw-prose-td-borders: var(--look-line);
 }
 
 .prose :deep(strong) {
