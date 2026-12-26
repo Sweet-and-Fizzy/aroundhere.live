@@ -68,6 +68,9 @@ export default defineEventHandler(async (event) => {
     data: {
       ...(body.role && { role: body.role as 'ADMIN' | 'MODERATOR' | 'USER' }),
       ...(typeof body.isActive === 'boolean' && { isActive: body.isActive }),
+      // A deactivated account's calendar address is gone for good; reactivating
+      // it does not bring the old address back
+      ...(body.isActive === false && { calendarFeedKey: null }),
     },
     select: {
       id: true,

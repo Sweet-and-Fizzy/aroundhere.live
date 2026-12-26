@@ -34,6 +34,36 @@ export function decodeHtmlEntities(text: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, code) => String.fromCharCode(parseInt(code, 16)))
 }
 
+const NAMED_ENTITIES: Record<string, number> = {
+  amp: 0x26,
+  lt: 0x3c,
+  gt: 0x3e,
+  quot: 0x22,
+  apos: 0x27,
+  nbsp: 0x20,
+  ndash: 0x2013,
+  mdash: 0x2014,
+  rsquo: 0x2019,
+  lsquo: 0x2018,
+  rdquo: 0x201d,
+  ldquo: 0x201c,
+}
+
+/**
+ * Decode the same entities as decodeHtmlEntities, each one once, in a single
+ * pass: text that spells out an entity (&amp;lt;) comes out as that spelling
+ * (&lt;), not as the character. An entity it does not know is left as written;
+ * a numeric one that names no character is dropped.
+ */
+export function decodeHtmlEntitiesOnce(text: string): string {
+  return text.replace(/&(?:#(\d{1,8})|#[xX]([0-9a-fA-F]{1,7})|([a-zA-Z]{2,6}));/g, (entity, decimal, hex, name) => {
+    if (name) return name in NAMED_ENTITIES ? String.fromCodePoint(NAMED_ENTITIES[name]!) : entity
+    const code = decimal ? parseInt(decimal, 10) : parseInt(hex, 16)
+    const isCharacter = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    return isCharacter ? String.fromCodePoint(code) : ''
+  })
+}
+
 /**
  * Strip HTML tags from text
  */

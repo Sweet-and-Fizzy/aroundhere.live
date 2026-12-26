@@ -456,3 +456,12 @@ describe('generateSlug', () => {
     expect(generateSlug('Café Résumé')).toBe('caf-r-sum')
   })
 })
+
+describe('decodeHtmlEntitiesOnce', () => {
+  it('decodes each entity once', async () => {
+    const { decodeHtmlEntitiesOnce, decodeHtmlEntities } = await import('../html')
+    expect(decodeHtmlEntitiesOnce('&amp;lt; &lt; &#38;amp; &#x26; &nbsp;| &mdash;')).toBe(`&lt; < &amp; &  | ${String.fromCharCode(0x2014)}`)
+    // The older decoder is unchanged for its other callers
+    expect(decodeHtmlEntities('&amp;lt;')).toBe('<')
+  })
+})

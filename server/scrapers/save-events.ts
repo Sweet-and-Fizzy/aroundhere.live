@@ -14,6 +14,7 @@ import {
   normalizeForComparison,
 } from '../utils/html'
 import { cleanScrapedDescription } from './utils/sanitize'
+import { checkEventDate } from './utils/event-date'
 import { isClosureNotice, titleWithoutStatus } from './utils/closure-notice'
 import { notifyScraperAnomaly } from '../services/notifications'
 import { similarityScore } from './dedup'
@@ -249,81 +250,6 @@ export async function saveEvent(
   return 'created'
 }
 
-/**
- * Check if an event date is valid (not too far in future, not in past)
- * Also attempts to correct year inference errors from scrapers.
- *
- * Common problem: Scrapers see "January 15" and assign current year (2025),
- * but if we're in December 2025, it should be January 2026.
- *
- * We're conservative about corrections to avoid pushing stale listings to next year.
- * Only correct dates where the month is 1-3 months "ahead" of current month.
- * e.g., In December, only correct January/February/March dates.
- */
-function isValidEventDate(startsAt: Date): { valid: boolean; reason?: string; correctedDate?: Date } {
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const eventDate = new Date(startsAt.getFullYear(), startsAt.getMonth(), startsAt.getDate())
-
-  const msPerDay = 1000 * 60 * 60 * 24
-  const daysFromNow = (eventDate.getTime() - today.getTime()) / msPerDay
-
-  // Helper: Check if event month is 1-3 months "ahead" of current month (with year wrap)
-  // e.g., in December (11), January (0), February (1), March (2) are "ahead"
-  const isMonthSlightlyAhead = () => {
-    const currentMonth = now.getMonth()
-    const eventMonth = startsAt.getMonth()
-    // Calculate how many months ahead the event is (with wrap-around)
-    const monthsAhead = (eventMonth - currentMonth + 12) % 12
-    return monthsAhead >= 1 && monthsAhead <= 3
-  }
-
-  // Event is in the future
-  if (daysFromNow >= 0) {
-    // Check if it's too far in the future (>10 months ≈ 300 days)
-    if (daysFromNow > 300) {
-      // Try subtracting a year - maybe scraper incorrectly pushed to next year
-      const correctedDate = new Date(startsAt)
-      correctedDate.setFullYear(correctedDate.getFullYear() - 1)
-      const correctedDaysFromNow = (correctedDate.getTime() - today.getTime()) / msPerDay
-
-      // If corrected date is in reasonable range (-14 to 300 days), use it
-      // We allow slightly past dates here since a Nov event might be just past
-      if (correctedDaysFromNow >= -14 && correctedDaysFromNow <= 300) {
-        return { valid: true, correctedDate }
-      }
-
-      return { valid: false, reason: 'too far in future (>10 months)' }
-    }
-
-    return { valid: true }
-  }
-
-  // Event is in the past
-  const daysInPast = -daysFromNow
-
-  // Recently past (within 2 weeks) - genuinely past event, don't correct
-  if (daysInPast <= 14) {
-    return { valid: false, reason: 'past event (recent)' }
-  }
-
-  // Only attempt year correction if the month is 1-3 months "ahead" of current month
-  // This avoids pushing stale listings (e.g., March event still on calendar in December)
-  // to next year. We only correct dates that look like year-wrap issues.
-  if (isMonthSlightlyAhead()) {
-    const correctedDate = new Date(startsAt)
-    correctedDate.setFullYear(correctedDate.getFullYear() + 1)
-    const correctedDaysFromNow = (correctedDate.getTime() - today.getTime()) / msPerDay
-
-    // If corrected date is in reasonable future range (0-120 days / ~4 months), use it
-    if (correctedDaysFromNow >= 0 && correctedDaysFromNow <= 120) {
-      return { valid: true, correctedDate }
-    }
-  }
-
-  return { valid: false, reason: 'past event' }
-}
-
 /** Whether a scraped title is a notice, as scraped or as it would be saved. */
 function isNotice(scrapedTitle: string): boolean {
   const shown = decodeHtmlEntities(scrapedTitle)
@@ -471,7 +397,8 @@ export async function saveScrapedEvents(
   for (const event of events) {
     try {
       // Validate event date (may return corrected date for year inference errors)
-      const dateCheck = isValidEventDate(event.startsAt)
+      // AI scraper output is not checked, so only a real true counts
+      const dateCheck = checkEventDate(event.startsAt, new Date(), { yearGiven: event.yearGiven === true })
       if (!dateCheck.valid) {
         console.log(`[SaveEvent] Filtering out "${event.title}": ${dateCheck.reason}`)
         filtered++
@@ -482,7 +409,10 @@ export async function saveScrapedEvents(
       let eventWithCorrectedDate = event
       if (dateCheck.correctedDate) {
         console.log(`[SaveEvent] Correcting year for "${event.title}": ${event.startsAt.toISOString().split('T')[0]} -> ${dateCheck.correctedDate.toISOString().split('T')[0]}`)
-        eventWithCorrectedDate = { ...event, startsAt: dateCheck.correctedDate }
+        // Doors and end move by the same amount, so they stay on the show's day
+        const shift = dateCheck.correctedDate.getTime() - event.startsAt.getTime()
+        const moved = (d?: Date) => (d ? new Date(d.getTime() + shift) : d)
+        eventWithCorrectedDate = { ...event, startsAt: dateCheck.correctedDate, doorsAt: moved(event.doorsAt), endsAt: moved(event.endsAt) }
       }
 
       // Always generate a composite key if scraper doesn't provide sourceEventId.
