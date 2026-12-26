@@ -18,26 +18,25 @@ const emit = defineEmits<{
 
 <template>
   <div class="space-y-3">
-    <label class="flex items-center gap-2 cursor-pointer py-1">
+    <label class="look-check">
       <input
         type="checkbox"
         :checked="recommended"
-        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         @change="emit('update:recommended', !recommended)"
       >
-      <span class="text-sm flex-1 font-medium">
+      <span class="font-medium">
         Matches what I like
       </span>
     </label>
 
     <div
-      class="space-y-1 pt-3 border-t border-gray-200"
+      class="pt-3 border-t border-line"
       role="group"
       :aria-labelledby="`${uid}-only`"
     >
       <p
         :id="`${uid}-only`"
-        class="text-xs text-gray-500 font-medium uppercase tracking-wide"
+        class="look-group-name"
       >
         Only from my
       </p>
@@ -46,20 +45,19 @@ const emit = defineEmits<{
         v-for="row in switches"
         :key="row.kind"
       >
-        <label class="flex items-center gap-2 cursor-pointer py-1">
+        <label class="look-check">
           <input
             type="checkbox"
             :checked="row.on"
             :aria-describedby="row.empty ? `${uid}-none-${row.kind}` : undefined"
-            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             @change="emit('toggle', row.kind, !row.on)"
           >
-          <span class="text-sm flex-1">
+          <span>
             {{ row.label }}
           </span>
           <span
             v-if="row.count > 0"
-            class="text-xs text-gray-600"
+            class="look-check-count"
           >
             {{ row.count }}
           </span>
@@ -67,12 +65,12 @@ const emit = defineEmits<{
         <p
           v-if="row.empty"
           :id="`${uid}-none-${row.kind}`"
-          class="pl-6 pb-1 text-xs text-gray-500"
+          class="pl-6 pb-1 text-sm text-mute"
         >
           You haven't picked any yet.
           <NuxtLink
             to="/interests"
-            class="font-medium text-primary-700 underline hover:text-primary-800"
+            class="look-link"
             :aria-label="`Pick ${row.label.toLowerCase()}`"
           >
             Pick some
@@ -81,11 +79,13 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <NuxtLink
-      to="/interests"
-      class="block pt-2 border-t border-gray-200 text-xs font-medium text-gray-600 hover:text-primary-700 underline"
-    >
-      Change what I like
-    </NuxtLink>
+    <div class="pt-3 border-t border-line">
+      <NuxtLink
+        to="/interests"
+        class="look-link text-sm"
+      >
+        Change what I like
+      </NuxtLink>
+    </div>
   </div>
 </template>

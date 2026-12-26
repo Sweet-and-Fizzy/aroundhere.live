@@ -43,41 +43,36 @@ function handleToggle() {
   </div>
   <div
     v-else
-    class="border-b border-gray-200 py-3"
+    class="border-b border-line py-3"
   >
     <button
       type="button"
-      class="flex w-full items-center justify-between gap-2 text-left rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+      class="grid w-full grid-cols-[1fr_auto] items-baseline gap-x-3 text-left"
       :aria-expanded="isExpanded"
       :aria-controls="`${uid}-${sectionKey}`"
       :data-sidebar-section="sectionKey"
       @click="handleToggle"
     >
-      <span class="text-sm font-medium text-gray-900 shrink-0">
+      <span class="font-semibold text-ink">
         {{ title }}
-      </span>
-      <span class="flex items-center gap-2 min-w-0">
-        <span
-          v-if="summary"
-          class="truncate text-xs"
-          :class="summaryMuted ? 'text-gray-500' : 'font-medium text-primary-700'"
-          :title="summary"
-        >
-          {{ summary }}
-        </span>
         <UBadge
           v-if="badge !== undefined && badge !== 0 && badge !== ''"
-          :color="badgeColor || 'primary'"
+          :color="badgeColor || 'neutral'"
           size="sm"
           variant="soft"
+          class="ml-1 align-middle"
         >
           {{ badge }}
         </UBadge>
-        <UIcon
-          :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-          class="h-5 w-5 shrink-0 text-gray-400"
-          aria-hidden="true"
-        />
+      </span>
+      <span class="text-sm text-mute">{{ isExpanded ? 'Close' : 'Change' }}</span>
+      <span
+        v-if="summary"
+        class="col-span-2 mt-0.5 truncate text-sm"
+        :class="summaryMuted ? 'text-mute' : 'text-ink'"
+        :title="summary"
+      >
+        {{ summary }}
       </span>
     </button>
     <div
