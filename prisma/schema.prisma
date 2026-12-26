@@ -96,6 +96,7 @@ model Venue {
   events Event[]
   favoritedBy UserFavoriteVenue[]
   moderators  VenueModerator[]
+  reports     VenueReport[]
 
   @@index([regionId])
   @@index([latitude, longitude])
@@ -437,6 +438,7 @@ model User {
   recommendationLogs    RecommendationLog[]
   submittedEvents       Event[]            @relation("submittedEvents")
   eventReports          EventReport[]
+  venueReports          VenueReport[]
   moderatedVenues       VenueModerator[]
 
   @@index([regionId])
@@ -932,6 +934,38 @@ model EventReport {
   @@index([status])
   @@index([ipAddress, createdAt])
   @@map("event_reports")
+}
+
+enum VenueReportReason {
+  WRONG_ADDRESS
+  WRONG_CONTACT
+  EVENTS_WRONG
+  CLOSED
+  OTHER
+}
+
+// A visitor's report of a problem with a venue's page. It moves through the
+// same open, resolved and dismissed steps as an event report.
+model VenueReport {
+  id         String            @id @default(cuid())
+  venueId    String
+  userId     String?
+  reason     VenueReportReason
+  message    String?
+  status     EventReportStatus @default(OPEN)
+  resolvedBy String?
+  resolvedAt DateTime?
+  adminNote  String?
+  ipAddress  String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id])
+
+  @@index([venueId])
+  @@index([status])
+  @@map("venue_reports")
 }
 
 // Venue moderators (venue operators who can manage submissions)
