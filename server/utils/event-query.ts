@@ -132,6 +132,32 @@ const NOT_PRIVATE: Prisma.EventWhereInput = {
   ],
 }
 
+// Every type the lists show: classified, and not private
+const CLASSIFIED: Prisma.EventWhereInput = { isMusic: { not: null }, ...NOT_PRIVATE }
+
+/**
+ * What an event must be for anyone at all to open it: approved, not private,
+ * and in an area open to everyone. The single-event calendar download uses
+ * exactly these, whoever asks.
+ */
+export function publicListingConditions(): Prisma.EventWhereInput[] {
+  return [{ reviewStatus: 'APPROVED' }, NOT_PRIVATE, PUBLIC_ONLY.event]
+}
+
+/** The same rule for an event already loaded. */
+export function isPublicListing(event: { reviewStatus: string, eventType: string | null, region: { isPublic: boolean } }): boolean {
+  return event.reviewStatus === 'APPROVED' && event.eventType !== 'PRIVATE' && event.region.isPublic
+}
+
+/**
+ * What the calendar feeds carry, whoever the feed is for: what the site's own
+ * lists show a signed-out visitor with no filters chosen. Unlike a single
+ * event's page, the lists leave out events that have not been classified yet.
+ */
+export function feedListingConditions(): Prisma.EventWhereInput[] {
+  return [{ reviewStatus: 'APPROVED' }, CLASSIFIED, PUBLIC_ONLY.event]
+}
+
 /**
  * Conditions to AND together for the given filters. `omit` leaves out the filter
  * a facet counts, so each option's count is what selecting it would show.
@@ -153,7 +179,7 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
   // classified event
   const eventTypes = filters.eventTypes?.length ? filters.eventTypes : undefined
   if (omit === 'type') {
-    conditions.push({ isMusic: { not: null }, ...NOT_PRIVATE })
+    conditions.push(CLASSIFIED)
   } else if (eventTypes) {
     conditions.push({ eventType: { in: eventTypes as Prisma.EnumEventTypeNullableFilter['in'] } })
   } else if (filters.eventType) {
@@ -163,7 +189,7 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
   } else if (filters.musicOnly) {
     conditions.push({ isMusic: true, ...NOT_PRIVATE })
   } else {
-    conditions.push({ isMusic: { not: null }, ...NOT_PRIVATE })
+    conditions.push(CLASSIFIED)
   }
 
   // Regions and cities share the location picker, so city counts ignore both

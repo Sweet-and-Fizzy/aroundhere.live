@@ -354,9 +354,9 @@ const mapUrl = computed(() => {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 })
 
-// ICS calendar file URL
+// ICS calendar file URL, for an event the download serves
 const icsUrl = computed(() => {
-  if (!event.value?.slug) return ''
+  if (!event.value?.slug || !event.value.calendarFile) return ''
   return `/api/events/by-slug/${event.value.slug}/ical`
 })
 
@@ -775,7 +775,7 @@ useHead({
                     :items="[[
                       { label: 'Google Calendar', icon: 'i-heroicons-calendar-days', click: openGoogleCalendar },
                       { label: 'Outlook Calendar', icon: 'i-heroicons-calendar-days', click: openOutlookCalendar },
-                      { label: 'Download .ics', icon: 'i-heroicons-arrow-down-tray', click: downloadIcs }
+                      ...(icsUrl ? [{ label: 'Download .ics', icon: 'i-heroicons-arrow-down-tray', click: downloadIcs }] : [])
                     ]]"
                     :popper="{ placement: 'bottom-start' }"
                   >
