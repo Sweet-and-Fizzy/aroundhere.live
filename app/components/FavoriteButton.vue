@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const route = useRoute()
+const { requestSignIn } = useSignInAction()
 
 const { loggedIn } = useUserSession()
 const {
@@ -62,8 +63,12 @@ const buttonSizeClasses = computed(() => {
 
 async function handleClick() {
   if (!loggedIn.value) {
-    // Sign in, then back here
-    navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+    // Sign in, then back here with it done; a genre just comes back here
+    if (props.type === 'genre') {
+      navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+    } else {
+      requestSignIn({ kind: props.type === 'artist' ? 'follow-artist' : 'add-venue', id: props.id, name: props.name, slug: props.slug })
+    }
     return
   }
 

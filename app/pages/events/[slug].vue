@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
 import type { Event } from '~/composables/useEvents'
-import { cameFromList, priceAndAge, sayTheSame, tidyDescription, whenLine as whenParts } from '~/lib/eventPage'
+import { DEFAULT_EVENT_DURATION_MS, cameFromList, eventIsOver, priceAndAge, sayTheSame, tidyDescription, whenLine as whenParts } from '~/lib/eventPage'
 import { canShowHeldListing } from '~/lib/heldListing'
 import { typesetSize } from '~/lib/posterCard'
 
@@ -49,7 +49,6 @@ function onAttendanceUpdate(counts: { interestedCount: number; goingCount: numbe
 
 // Constants
 const DESCRIPTION_THRESHOLD = 400
-const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000 // 3 hours
 const CALENDAR_DESCRIPTION_MAX_LENGTH = 1000
 
 // Inline editing for classification
@@ -665,6 +664,12 @@ useHead({
         </button>
       </div>
 
+      <LinkActionPrompt
+        v-if="!event.isCancelled && !eventIsOver(event.startsAt, event.endsAt)"
+        page="event"
+        :item="{ id: event.id, name: event.title, slug: event.slug }"
+      />
+
       <p class="mb-6 text-sm">
         <button
           v-if="fromList"
@@ -884,6 +889,7 @@ useHead({
               </UButton>
               <EventAttendanceButtons
                 :event-id="event.id"
+                :event-name="event.title"
                 outlined
                 :interested-count="interestedCount"
                 :going-count="goingCount"

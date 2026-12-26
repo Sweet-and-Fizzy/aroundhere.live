@@ -211,6 +211,10 @@ useHead({
 
     <!-- Main Content -->
     <div class="max-w-4xl mx-auto">
+      <LinkActionPrompt
+        page="artist"
+        :item="{ id: artist.id, name: artist.name, slug: artist.slug }"
+      />
       <!-- Two-column layout when we have description -->
       <div
         v-if="displayDescription"

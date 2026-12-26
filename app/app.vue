@@ -20,6 +20,9 @@
       >
         <NuxtRouteAnnouncer />
         <NuxtPage />
+        <ClientOnly>
+          <SignInActionRunner />
+        </ClientOnly>
       </main>
 
       <BackToTop />

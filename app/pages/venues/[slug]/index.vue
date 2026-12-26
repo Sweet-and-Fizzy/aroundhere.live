@@ -70,14 +70,15 @@ const config = useRuntimeConfig()
 
 const { loggedIn, user } = useUserSession()
 
-// Favorites. Signed out, the button signs in and comes back here.
+// Favorites. Signed out, the button signs in and comes back here with it done.
+const { requestSignIn } = useSignInAction()
 const { isVenueFavorited, toggleVenue } = useFavorites()
 const togglingFavorite = ref(false)
 const inMyVenues = computed(() => !!venue.value && loggedIn.value && isVenueFavorited(venue.value.id))
 async function handleToggleFavorite() {
   if (!venue.value) return
   if (!loggedIn.value) {
-    await navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+    await requestSignIn({ kind: 'add-venue', id: venue.value.id, name: venue.value.name, slug: venue.value.slug })
     return
   }
   togglingFavorite.value = true
@@ -250,6 +251,11 @@ useHead({
         </NuxtLink>
       </template>
     </div>
+
+    <LinkActionPrompt
+      page="venue"
+      :item="{ id: venue.id, name: venue.name, slug: venue.slug }"
+    />
 
     <p class="mb-6 text-sm">
       <button
