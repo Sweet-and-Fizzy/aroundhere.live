@@ -263,7 +263,7 @@ useHead({
         <div class="sticky top-4 flex flex-col relative">
           <div
             v-show="!sidebarCollapsed"
-            class="border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden flex flex-col"
+            class="flex flex-col"
             :class="sidebarTab === 'chat' ? 'h-[calc(100vh-6rem)]' : ''"
           >
             <SidebarTabs
@@ -323,13 +323,13 @@ useHead({
           <!-- Collapse Button - sticks out from left edge -->
           <button
             v-show="!sidebarCollapsed"
-            class="absolute left-0 top-32 -translate-x-full bg-white border border-gray-200 border-r-0 rounded-l-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            class="absolute left-0 top-32 -translate-x-full bg-paper border border-line border-r-0 rounded-l-md py-4 px-1.5 hover:bg-soft transition-colors"
             aria-label="Collapse sidebar"
             @click="sidebarCollapsed = !sidebarCollapsed"
           >
             <UIcon
               name="i-heroicons-chevron-left"
-              class="w-3.5 h-3.5 text-gray-600"
+              class="w-3.5 h-3.5 text-mute"
               aria-hidden="true"
             />
           </button>
@@ -337,13 +337,13 @@ useHead({
           <!-- Expand Button - shows as a vertical tab when collapsed -->
           <button
             v-show="sidebarCollapsed"
-            class="absolute -left-6 top-32 z-30 bg-white border border-gray-200 border-l-0 rounded-r-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            class="absolute -left-6 top-32 z-30 bg-paper border border-line border-l-0 rounded-r-md py-4 px-1.5 hover:bg-soft transition-colors"
             aria-label="Expand sidebar"
             @click="sidebarCollapsed = !sidebarCollapsed"
           >
             <UIcon
               name="i-heroicons-chevron-right"
-              class="w-3.5 h-3.5 text-gray-600"
+              class="w-3.5 h-3.5 text-mute"
               aria-hidden="true"
             />
           </button>

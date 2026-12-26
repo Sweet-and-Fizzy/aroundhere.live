@@ -106,78 +106,69 @@ const otherTypes = computed(() =>
 <template>
   <div class="space-y-3">
     <!-- All Events (top-level) -->
-    <label class="flex items-center gap-2 cursor-pointer py-1">
+    <label class="look-check">
       <input
         type="checkbox"
         :checked="isAllEventsSelected"
-        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         @change="toggleEventType('ALL_EVENTS')"
       >
-      <span class="text-sm flex-1 font-medium">
+      <span class="font-medium">
         All Events
       </span>
-      <span class="text-xs text-gray-400">
+      <span class="look-check-count">
         {{ getCount('ALL_EVENTS') }}
       </span>
     </label>
 
     <!-- Music Types -->
-    <div
-      v-if="musicTypes.length > 0"
-      class="space-y-1"
-    >
-      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+    <div v-if="musicTypes.length > 0">
+      <p class="look-group-name">
         Music
-      </div>
+      </p>
       <label
         v-for="type in musicTypes"
         :key="type"
-        class="flex items-center gap-2 cursor-pointer py-1"
+        class="look-check"
+        :class="{ 'pl-6': type !== 'ALL_MUSIC' }"
       >
         <input
           type="checkbox"
           :checked="isSelected(type)"
-          class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
           @change="toggleEventType(type)"
         >
         <span
-          class="text-sm flex-1"
-          :class="type === 'ALL_MUSIC' ? 'font-medium' : 'pl-4'"
+          :class="{ 'font-medium': type === 'ALL_MUSIC' }"
         >
           {{ getEventTypeLabel(type) }}
         </span>
-        <span class="text-xs text-gray-400">
+        <span class="look-check-count">
           {{ getCount(type) }}
         </span>
       </label>
     </div>
 
     <!-- Other Event Types -->
-    <div
-      v-if="otherTypes.length > 0"
-      class="space-y-1"
-    >
-      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-        Other Events
-      </div>
+    <div v-if="otherTypes.length > 0">
+      <p class="look-group-name">
+        Other events
+      </p>
       <label
         v-for="type in otherTypes"
         :key="type"
-        class="flex items-center gap-2 cursor-pointer py-1"
+        class="look-check"
+        :class="{ 'pl-6': type !== 'OTHER_EVENTS' }"
       >
         <input
           type="checkbox"
           :checked="isSelected(type)"
-          class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
           @change="toggleEventType(type)"
         >
         <span
-          class="text-sm flex-1"
-          :class="type === 'OTHER_EVENTS' ? 'font-medium' : 'pl-4'"
+          :class="{ 'font-medium': type === 'OTHER_EVENTS' }"
         >
           {{ getEventTypeLabel(type) }}
         </span>
-        <span class="text-xs text-gray-400">
+        <span class="look-check-count">
           {{ getCount(type) }}
         </span>
       </label>

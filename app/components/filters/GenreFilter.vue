@@ -54,29 +54,28 @@ const sortedGenres = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-1 max-h-64 overflow-y-auto">
+  <div class="max-h-64 overflow-y-auto">
     <label
       v-for="genre in sortedGenres"
       :key="genre"
-      class="flex items-center gap-2 cursor-pointer py-1 hover:bg-gray-50 rounded px-1"
+      class="look-check"
     >
       <input
         type="checkbox"
         :checked="isSelected(genre)"
-        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         @change="toggleGenre(genre)"
       >
-      <span class="text-sm flex-1 truncate">
+      <span class="min-w-0 truncate">
         {{ getGenreLabel(genre) }}
       </span>
-      <span class="text-xs text-gray-400 flex-shrink-0">
+      <span class="look-check-count">
         {{ getCount(genre) }}
       </span>
     </label>
 
     <p
       v-if="sortedGenres.length === 0"
-      class="text-sm text-gray-500 italic py-2"
+      class="py-2 text-sm text-mute"
     >
       No genres available
     </p>

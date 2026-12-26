@@ -8,7 +8,7 @@ const emit = defineEmits<{
 }>()
 
 const options = [
-  { label: 'All Saved', value: 'all', icon: 'i-heroicons-calendar' },
+  { label: 'All saved', value: 'all', icon: 'i-heroicons-calendar' },
   { label: 'Interested', value: 'interested', icon: 'i-heroicons-star' },
   { label: 'Going', value: 'going', icon: 'i-heroicons-check-circle' },
 ]
@@ -32,26 +32,19 @@ function toggle(value: string) {
       v-for="option in options"
       :key="option.value"
       type="button"
-      class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-      :class="[
-        isSelected(option.value)
-          ? 'bg-primary-100 text-primary-700 ring-1 ring-primary-500'
-          : 'bg-gray-50 text-gray-700 hover:bg-gray-100',
-      ]"
+      class="look-choice flex w-full items-center gap-2 text-left"
+      :aria-pressed="isSelected(option.value)"
       @click="toggle(option.value)"
     >
       <UIcon
         :name="option.icon"
         class="w-4 h-4"
-        :class="[
-          option.value === 'interested' && isSelected(option.value) ? 'text-amber-500' : '',
-          option.value === 'going' && isSelected(option.value) ? 'text-green-500' : '',
-        ]"
+        aria-hidden="true"
       />
       {{ option.label }}
     </button>
 
-    <p class="text-xs text-gray-500 mt-2">
+    <p class="mt-2 text-sm text-mute">
       Events you've marked as interested or going.
     </p>
   </div>

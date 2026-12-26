@@ -61,7 +61,7 @@ async function fallbackToIpGeolocation() {
 <template>
   <button
     type="button"
-    class="p-2 bg-white border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition-colors"
+    class="p-2 bg-paper border border-line rounded-lg hover:bg-soft transition-colors"
     :class="{ 'opacity-50 cursor-wait': isLocating }"
     :disabled="isLocating"
     title="Use my location"
@@ -69,7 +69,7 @@ async function fallbackToIpGeolocation() {
   >
     <UIcon
       :name="isLocating ? 'i-heroicons-arrow-path' : 'i-heroicons-map-pin'"
-      class="w-5 h-5 text-gray-600"
+      class="w-5 h-5 text-ink"
       :class="{ 'animate-spin': isLocating }"
     />
   </button>
