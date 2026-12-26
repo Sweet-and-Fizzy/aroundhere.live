@@ -1,0 +1,169 @@
+import { describe, it, expect } from 'vitest'
+import {
+  DEFAULT_VENUE_FILTERS,
+  eventsComingText,
+  filterVenues,
+  nextEventText,
+  sortVenues,
+  townsByArea,
+  venuesHeadline,
+  venueFiltersSet,
+  type VenueListing,
+} from '../venuesPage'
+
+function venue(over: Partial<VenueListing> & { id: string }): VenueListing {
+  return {
+    name: over.id,
+    slug: over.id,
+    city: 'Northampton',
+    venueType: 'CLUB',
+    _count: { events: 1 },
+    ...over,
+  }
+}
+
+const words = (h: ReturnType<typeof venuesHeadline>) =>
+  h.map(part => typeof part === 'string' ? part : `[${part.text}]`).join('')
+
+describe('filterVenues', () => {
+  const list = [
+    venue({ id: 'iron-horse', name: 'Iron Horse', venueType: 'CLUB' }),
+    venue({ id: 'fort-hill', name: 'Fort Hill Brewery', city: 'Easthampton', venueType: 'BAR' }),
+    venue({ id: 'quiet', name: 'Quiet Hall', venueType: 'THEATER', _count: { events: 0 } }),
+  ]
+  const ids = (vs: VenueListing[]) => vs.map(v => v.id)
+  const none = { query: '', favoriteIds: new Set<string>() }
+
+  it('shows only venues with events coming up by default', () => {
+    expect(ids(filterVenues(list, DEFAULT_VENUE_FILTERS, none))).toEqual(['iron-horse', 'fort-hill'])
+  })
+
+  it('shows every venue once that is switched off', () => {
+    expect(filterVenues(list, { ...DEFAULT_VENUE_FILTERS, upcomingOnly: false }, none)).toHaveLength(3)
+  })
+
+  it('narrows to the ticked towns and kinds of place', () => {
+    const f = { ...DEFAULT_VENUE_FILTERS, towns: ['Easthampton'] }
+    expect(ids(filterVenues(list, f, none))).toEqual(['fort-hill'])
+    expect(ids(filterVenues(list, { ...DEFAULT_VENUE_FILTERS, kinds: ['CLUB'] }, none))).toEqual(['iron-horse'])
+  })
+
+  it('finds a venue by any part of its name, ignoring case and accents', () => {
+    const cafe = venue({ id: 'amber', name: 'Amber Lane Café & Pub' })
+    expect(ids(filterVenues([...list, cafe], DEFAULT_VENUE_FILTERS, { ...none, query: 'horse' }))).toEqual(['iron-horse'])
+    expect(ids(filterVenues([...list, cafe], DEFAULT_VENUE_FILTERS, { ...none, query: 'cafe' }))).toEqual(['amber'])
+  })
+
+  it('keeps only the visitor\'s own venues when asked', () => {
+    const f = { ...DEFAULT_VENUE_FILTERS, mineOnly: true }
+    expect(ids(filterVenues(list, f, { ...none, favoriteIds: new Set(['fort-hill']) }))).toEqual(['fort-hill'])
+  })
+})
+
+describe('sortVenues', () => {
+  it('lists venues A to Z, however busy, ignoring case and accents', () => {
+    const sorted = sortVenues([
+      venue({ id: 'c', name: 'the Drake', _count: { events: 9 } }),
+      venue({ id: 'a', name: 'Écho Room', _count: { events: 1 } }),
+      venue({ id: 'b', name: 'Iron Horse', _count: { events: 38 } }),
+    ])
+    expect(sorted.map(v => v.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('venuesHeadline', () => {
+  it('names the count and the default filter', () => {
+    expect(words(venuesHeadline(DEFAULT_VENUE_FILTERS, { count: 38, onMap: false })))
+      .toBe('38 venues [with events coming up].')
+  })
+
+  it('speaks of one venue in the singular', () => {
+    expect(words(venuesHeadline(DEFAULT_VENUE_FILTERS, { count: 1, onMap: false })))
+      .toBe('1 venue [with events coming up].')
+  })
+
+  it('names the kinds of place, the visitor\'s own venues and the towns when set', () => {
+    const f = { towns: ['Northampton', 'Easthampton'], kinds: ['BAR', 'CLUB'], upcomingOnly: false, mineOnly: true }
+    expect(words(venuesHeadline(f, { count: 3, onMap: false })))
+      .toBe('3 of [your] [bars and clubs] in [Northampton and Easthampton].')
+  })
+
+  it('names one place of a kind in the singular, and keeps the plural for yours', () => {
+    const brewery = { ...DEFAULT_VENUE_FILTERS, kinds: ['BREWERY'] }
+    expect(words(venuesHeadline(brewery, { count: 1, onMap: false })))
+      .toBe('1 [brewery] [with events coming up].')
+    const mine = { ...DEFAULT_VENUE_FILTERS, kinds: ['CLUB'], mineOnly: true, upcomingOnly: false }
+    expect(words(venuesHeadline(mine, { count: 1, onMap: false })))
+      .toBe('1 of [your] [clubs].')
+  })
+
+  it('lists three or more towns with commas', () => {
+    const f = { ...DEFAULT_VENUE_FILTERS, upcomingOnly: false, towns: ['Amherst', 'Hadley', 'Northampton'] }
+    expect(words(venuesHeadline(f, { count: 5, onMap: false })))
+      .toBe('5 venues in [Amherst, Hadley and Northampton].')
+  })
+
+  it('says each part opens its own section', () => {
+    const parts = venuesHeadline({ ...DEFAULT_VENUE_FILTERS, kinds: ['BAR'], towns: ['Amherst'] }, { count: 2, onMap: false })
+      .filter(p => typeof p !== 'string')
+    expect(parts.map(p => p.section)).toEqual(['kind', 'show', 'where'])
+  })
+
+  it('says the list is what the map shows when it is', () => {
+    expect(words(venuesHeadline(DEFAULT_VENUE_FILTERS, { count: 12, onMap: true })))
+      .toBe('12 venues [with events coming up] on the map.')
+    const f = { ...DEFAULT_VENUE_FILTERS, towns: ['Amherst'] }
+    expect(words(venuesHeadline(f, { count: 2, onMap: true })))
+      .toBe('2 venues [with events coming up] in [Amherst].')
+  })
+})
+
+describe('townsByArea', () => {
+  const v = (id: string, city: string, slug: string, name: string) =>
+    ({ id, name: id, slug: id, city, region: { slug, name } }) as unknown as VenueListing
+  const all = [
+    v('a', 'Northampton', 'pioneer-valley', 'Pioneer Valley'),
+    v('b', 'Northampton', 'pioneer-valley', 'Pioneer Valley'),
+    v('c', 'Amherst', 'pioneer-valley', 'Pioneer Valley'),
+    v('d', 'Pittsfield', 'berkshires', 'The Berkshires'),
+    v('e', 'Cambridge', 'boston', 'Boston'),
+  ]
+
+  it('groups the towns under their areas by short name, the visitor\'s area first and the rest by name', () => {
+    expect(townsByArea(all, all, [], 'boston')).toEqual([
+      { area: 'Boston', towns: [{ name: 'Cambridge', count: 1 }] },
+      { area: 'Berkshires', towns: [{ name: 'Pittsfield', count: 1 }] },
+      { area: 'Pioneer Valley', towns: [{ name: 'Amherst', count: 1 }, { name: 'Northampton', count: 2 }] },
+    ])
+  })
+
+  it('counts only the venues shown, and keeps a ticked town with none left', () => {
+    const shown = all.filter(x => x.id !== 'd')
+    const groups = townsByArea(shown, all, ['Pittsfield'], 'pioneer-valley')
+    expect(groups.map(g => g.area)).toEqual(['Pioneer Valley', 'Berkshires', 'Boston'])
+    expect(groups[1]).toEqual({ area: 'Berkshires', towns: [{ name: 'Pittsfield', count: 0 }] })
+  })
+})
+
+describe('venueFiltersSet', () => {
+  it('counts what differs from the defaults', () => {
+    expect(venueFiltersSet(DEFAULT_VENUE_FILTERS)).toBe(0)
+    expect(venueFiltersSet({ towns: ['A', 'B'], kinds: ['BAR'], upcomingOnly: false, mineOnly: true })).toBe(5)
+  })
+})
+
+describe('venue row text', () => {
+  it('gives the next event with its day in the venue\'s time zone', () => {
+    // 23:00 UTC on Dec 26 is 6pm the same day in New York
+    expect(nextEventText({ title: 'FAT Holiday Show', startsAt: '2026-12-26T23:00:00.000Z' }, 'America/New_York'))
+      .toBe('Next: Sat, Dec 26 · FAT Holiday Show')
+    // 01:00 UTC on Dec 29 is still Dec 28 there
+    expect(nextEventText({ title: 'Low Cut Connie', startsAt: '2026-12-29T01:00:00.000Z' }, 'America/New_York'))
+      .toBe('Next: Mon, Dec 28 · Low Cut Connie')
+  })
+
+  it('counts events coming up', () => {
+    expect(eventsComingText(18)).toBe('18 events coming up')
+    expect(eventsComingText(1)).toBe('1 event coming up')
+  })
+})

@@ -11,9 +11,12 @@
       <SiteHeader />
 
       <!-- Main Content -->
+      <!-- A page with a map beside its list (fullWidth in its page meta) uses the
+           whole window; the rest keep a readable width -->
       <main
         id="main-content"
-        class="flex-1 max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6"
+        class="flex-1 mx-auto w-full px-4 sm:px-6 lg:px-8 py-6"
+        :class="route.meta.fullWidth ? 'max-w-none' : 'max-w-5xl lg:max-w-6xl xl:max-w-7xl'"
       >
         <NuxtRouteAnnouncer />
         <NuxtPage />
@@ -58,6 +61,10 @@
     </div>
   </UApp>
 </template>
+
+<script setup lang="ts">
+const route = useRoute()
+</script>
 
 <style>
 @import "tailwindcss";

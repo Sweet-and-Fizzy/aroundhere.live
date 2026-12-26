@@ -1,22 +1,36 @@
 <script setup lang="ts">
-import { areaMapView, venuesPageView } from '~/lib/area'
+import { nextTick } from 'vue'
+import { areaMapView } from '~/lib/area'
 import { inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import { venueLinksHtml, type VenueLinkGroup } from '~/lib/venueLinks'
+import type { PinLabel } from '~/lib/venuePins'
+import {
+  DEFAULT_VENUE_FILTERS,
+  filterVenues,
+  kindLabel,
+  sortVenues,
+  venueFiltersSet,
+  venuesHeadline,
+  type VenueFilters,
+  type VenueListing,
+  type VenueSection,
+} from '~/lib/venuesPage'
 
-const { data: response } = await useFetch('/api/venues')
+// The list and the map share the whole window
+definePageMeta({ fullWidth: true })
 
-// The page shows one area alone: its list, its count and its map. That is the
-// home area, by its slug on each venue, so it needs no lookup to have answered:
-// the stored home area shows at once, and on a first visit there is a short wait
-// (nothing listed) and then the area found or the site's default. The map opens
-// on the area and is rebuilt when the area changes. It neither reads nor saves
-// the map position the other maps share, so it cannot pull that position toward
-// another city.
+const { data: response } = await useFetch<{ venues: VenueListing[] }>('/api/venues')
+
+// Every venue the visitor may see, in every area. The visitor's area only
+// decides where the map opens: moving the map (on wide screens, where the list
+// follows it) or ticking towns finds venues anywhere. The map is rebuilt when
+// the area changes. It neither reads nor saves the map position the other maps
+// share, so it cannot pull that position toward another city.
 const { areas, areaSlug } = useArea()
-// The area as the visitor's list has it, for where the map opens; none without the list
 const shownArea = computed(() => areas.value.find(a => a.slug === areaSlug.value) ?? null)
-const view = computed(() => venuesPageView(response.value?.venues || [], areaSlug.value))
-const allVenues = computed(() => view.value.venues)
+const allVenues = computed(() => response.value?.venues || [])
+// A step in from the area's whole radius, so the map opens on its towns
+const openOn = computed(() => areaMapView(shownArea.value, 0.7))
 
 // The list above needs a script, so the server writes a plain link to every public
 // venue page into a <noscript> block for readers without one. It is the same for
@@ -32,62 +46,163 @@ if (import.meta.server) {
   }
 }
 
-// Track which venues are visible on the map
-const mapArea = ref<MapAreaFilter | null>(null)
+// The page's own filters: ticking a town here leaves the home page alone
+const filters = useState<VenueFilters>('venue-page-filters', () => ({ ...DEFAULT_VENUE_FILTERS }))
+const query = ref('')
+const { favorites } = useFavorites()
+const { loggedIn } = useUserSession()
+const favoriteIds = computed(() => new Set(loggedIn.value ? favorites.value.venues.map(v => v.id) : []))
+const effective = computed<VenueFilters>(() => loggedIn.value ? filters.value : { ...filters.value, mineOnly: false })
 
-// Track sidebar filters
-const sidebarFilters = ref<Record<string, any>>({})
-
-// Track active sidebar tab for dynamic width
-const sidebarTab = ref<'filters' | 'chat'>('filters')
-
-function handleTabChange(tab: 'filters' | 'chat') {
-  sidebarTab.value = tab
-}
-
-// Filter venues based on both map visibility and sidebar filters
-const venues = computed(() => {
-  let filtered = allVenues.value
-
-  // Apply map filtering
-  const area = mapArea.value
-  if (area) {
-    filtered = filtered.filter(v => inMapArea(v, area))
+// Remembered on this device: whether the filters are open, and the map's size
+type MapMode = 'normal' | 'wide' | 'hidden'
+const filtersOpen = ref(false)
+const mapMode = ref<MapMode>('normal')
+const PANEL_KEY = 'venuesFiltersOpen'
+const MAP_KEY = 'venuesMapMode'
+onMounted(() => {
+  try {
+    filtersOpen.value = localStorage.getItem(PANEL_KEY) === 'true'
+    const mode = localStorage.getItem(MAP_KEY)
+    if (mode === 'wide' || mode === 'hidden') mapMode.value = mode
+  } catch {
+    // Private browsing: the defaults
   }
-
-  // Apply sidebar filters
-  if (sidebarFilters.value.venueTypes?.length > 0) {
-    filtered = filtered.filter(v => sidebarFilters.value.venueTypes.includes(v.venueType))
-  }
-
-  if (sidebarFilters.value.cities?.length > 0) {
-    filtered = filtered.filter(v => v.city && sidebarFilters.value.cities.includes(v.city))
-  }
-
-  if (sidebarFilters.value.hasEvents) {
-    filtered = filtered.filter(v => (v._count?.events || 0) > 0)
-  }
-
-  if (sidebarFilters.value.verified) {
-    filtered = filtered.filter(v => v.verified)
-  }
-
-  if (sidebarFilters.value.searchQuery) {
-    const query = sidebarFilters.value.searchQuery.toLowerCase()
-    filtered = filtered.filter(v => v.name.toLowerCase().includes(query))
-  }
-
-  return filtered
+})
+watch(filtersOpen, (open) => {
+  try { localStorage.setItem(PANEL_KEY, String(open)) } catch { /* not kept */ }
+})
+watch(mapMode, (mode) => {
+  try { localStorage.setItem(MAP_KEY, mode) } catch { /* not kept */ }
 })
 
-// What the map counts: what is in view (the default), or the radius chosen on
-// its Area control, whose circle it draws
+// Phones: the list or the map, and the filters in a sheet
+const phoneView = ref<'list' | 'map'>('list')
+const sheetOpen = ref(false)
+// Wide screens (lg) have the filters beside the list and the map always on.
+// What shows at each width is CSS's, so the first paint is right; this is for
+// what a press does.
+const isWide = ref(false)
+let wideQuery: ReturnType<typeof window.matchMedia> | undefined
+const onWide = (q: { matches: boolean }) => { isWide.value = q.matches }
+onMounted(() => {
+  wideQuery = window.matchMedia('(min-width: 1024px)')
+  onWide(wideQuery)
+  wideQuery.addEventListener('change', onWide)
+})
+onUnmounted(() => wideQuery?.removeEventListener('change', onWide))
+
+// What the map shows narrows the list on wide screens, where both are in view.
+// A phone shows one or the other, so there the map narrows nothing.
+const mapArea = ref<MapAreaFilter | null>(null)
+const mapShown = computed(() => isWide.value && mapMode.value !== 'hidden')
 function onMapArea(area: MapAreaFilter) {
   mapArea.value = area
 }
 
-function handleFilter(filters: Record<string, any>) {
-  sidebarFilters.value = filters
+const filtered = computed(() => sortVenues(filterVenues(allVenues.value, effective.value, { query: query.value, favoriteIds: favoriteIds.value })))
+const venues = computed(() => {
+  const area = mapArea.value
+  return area && mapShown.value ? filtered.value.filter(v => inMapArea(v, area)) : filtered.value
+})
+const offMap = computed(() => filtered.value.length - venues.value.length)
+
+const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(mapArea.value && mapShown.value) }))
+const headlineText = computed(() => headline.value.map(p => typeof p === 'string' ? p : p.text).join(''))
+const setCount = computed(() => venueFiltersSet(effective.value))
+const filtersLabel = computed(() => setCount.value ? `Filters (${setCount.value})` : 'Filters')
+
+const panel = ref<{ showSection: (s: VenueSection) => void } | null>(null)
+const sheetPanel = ref<{ showSection: (s: VenueSection) => void } | null>(null)
+
+// A part of the sentence opens the filters at its section
+async function openFilters(section?: VenueSection) {
+  if (isWide.value) filtersOpen.value = true
+  else sheetOpen.value = true
+  if (!section) return
+  await nextTick()
+  // The sheet animates in, so wait for it to be laid out
+  setTimeout(() => (isWide.value ? panel.value : sheetPanel.value)?.showSection(section), isWide.value ? 0 : 250)
+}
+
+function toggleFilters() {
+  if (isWide.value) filtersOpen.value = !filtersOpen.value
+  else sheetOpen.value = true
+}
+
+function clearFilters() {
+  filters.value = { ...DEFAULT_VENUE_FILTERS }
+  query.value = ''
+}
+
+// Pointing at a row lights its pin; pressing one selects it on the map
+const pointedId = ref<string | null>(null)
+const selectedId = ref<string | null>(null)
+
+function onPoint(id: string, on: boolean) {
+  if (on) pointedId.value = id
+  else if (pointedId.value === id) pointedId.value = null
+}
+
+function selectFromList(venue: VenueListing) {
+  selectedId.value = selectedId.value === venue.id ? null : venue.id
+  // Phones: a card pressed in the list opens the map on it
+  if (!isWide.value && selectedId.value) phoneView.value = 'map'
+}
+
+// Pressing a pin selects its venue and brings its row into view
+async function selectFromMap(id: string) {
+  selectedId.value = id
+  if (!isWide.value) return
+  await nextTick()
+  document.querySelector(`[data-venue-id="${globalThis.CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+
+const byId = computed(() => new Map(allVenues.value.map(v => [v.id, v])))
+const selectedVenue = computed(() => selectedId.value ? byId.value.get(selectedId.value) ?? null : null)
+// A venue filtered out of the list is no longer selected or lit. On phones the
+// selection is kept, since the list there is not narrowed by the map.
+watch(venues, (list) => {
+  if (selectedId.value && !list.some(v => v.id === selectedId.value)) selectedId.value = null
+  if (pointedId.value && !list.some(v => v.id === pointedId.value)) pointedId.value = null
+})
+
+function pinLabel(id: string): PinLabel | null {
+  const v = byId.value.get(id)
+  if (!v) return null
+  return {
+    name: v.name,
+    line: [v.city, kindLabel(v.venueType).toLowerCase()].filter(Boolean).join(', '),
+    links: [{ href: `/venues/${encodeURIComponent(v.slug)}`, text: 'Venue page' }],
+  }
+}
+// Phones show the selected venue's card under the map instead
+const noLabel = () => null
+
+// Phones: swiping the card under the map moves to the next nearest venue
+function nearestTo(from: VenueListing, step: 1 | -1): VenueListing | null {
+  if (from.latitude == null || from.longitude == null) return null
+  const others = venues.value
+    .filter(v => v.latitude != null && v.longitude != null)
+    .map(v => ({ v, d: (v.latitude! - from.latitude!) ** 2 + (v.longitude! - from.longitude!) ** 2 }))
+    .sort((a, b) => a.d - b.d)
+    .map(x => x.v)
+  const at = others.findIndex(v => v.id === from.id)
+  return others[(at + step + others.length) % others.length] ?? null
+}
+let touchX: number | null = null
+function onCardTouchStart(event: Event) {
+  touchX = (event as unknown as { touches: ArrayLike<{ clientX: number }> }).touches[0]?.clientX ?? null
+}
+function onCardTouchEnd(event: Event) {
+  const end = (event as unknown as { changedTouches: ArrayLike<{ clientX: number }> }).changedTouches[0]?.clientX
+  const from = selectedVenue.value
+  if (touchX == null || end == null || !from) return
+  const moved = end - touchX
+  touchX = null
+  if (Math.abs(moved) < 50) return
+  const next = nearestTo(from, moved < 0 ? 1 : -1)
+  if (next) selectedId.value = next.id
 }
 
 const config = useRuntimeConfig()
@@ -97,7 +212,6 @@ const { regionName } = useCurrentRegion()
 useSeoMeta({
   title: 'Venues - AroundHere',
   description: () => `Browse music venues in ${regionName.value}. Find bars, clubs, theaters, and more hosting live music.`,
-  // Open Graph (no region for sharing)
   ogTitle: 'Local Venues - AroundHere',
   ogDescription: 'Explore venues near you. Find bars, clubs, theaters, and concert halls hosting live music and entertainment.',
   ogUrl: canonicalUrl,
@@ -105,7 +219,6 @@ useSeoMeta({
   ogImage: `${config.public.siteUrl}/og-image-venues.png`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
-  // Twitter
   twitterCard: 'summary_large_image',
   twitterTitle: 'Local Venues - AroundHere',
   twitterDescription: 'Explore venues near you hosting live music and entertainment.',
@@ -113,240 +226,518 @@ useSeoMeta({
 })
 
 useHead({
-  link: [
-    { rel: 'canonical', href: canonicalUrl },
-  ],
+  link: [{ rel: 'canonical', href: canonicalUrl }],
 })
 </script>
 
 <template>
-  <div class="px-2 sm:px-0">
-    <!-- Hero Header -->
-    <div
-      class="text-white py-6 px-4 sm:py-10 sm:px-6 rounded-lg sm:rounded-xl mb-4 sm:mb-8"
-      style="background: radial-gradient(ellipse at center, #374151 0%, #1f2937 60%, #111827 100%);"
+  <div
+    class="venues-page"
+    :class="[`map-${mapMode}`, { 'filters-open': filtersOpen }]"
+  >
+    <aside
+      v-if="filtersOpen"
+      class="venues-panel hidden lg:block"
+      aria-label="Filters"
     >
-      <div class="text-center">
-        <h1 class="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">
-          Venues
-        </h1>
-        <p
-          class="text-sm sm:text-lg text-white/90"
-          :class="{ invisible: view.loading }"
+      <button
+        type="button"
+        class="look-link"
+        @click="filtersOpen = false"
+      >
+        Hide filters
+      </button>
+      <VenueFiltersPanel
+        ref="panel"
+        v-model="filters"
+        :venues="allVenues"
+        :home-slug="areaSlug"
+        :favorite-ids="favoriteIds"
+      />
+    </aside>
+
+    <div class="venues-list">
+      <!-- Phones read the sentence as plain words; its buttons are for wider screens -->
+      <h1 class="sr-only lg:hidden">
+        {{ headlineText }}
+      </h1>
+      <h1
+        class="venues-headline hidden lg:block"
+      >
+        <template
+          v-for="(part, index) in headline"
+          :key="index"
         >
-          {{ allVenues.length }} venue{{ allVenues.length === 1 ? '' : 's' }} with live music
+          <span
+            v-if="typeof part === 'string'"
+            class="relative"
+          >{{ part }}</span>
+          <button
+            v-else
+            type="button"
+            class="look-part"
+            @click="openFilters(part.section)"
+          >
+            {{ part.text }}
+          </button>
+        </template>
+      </h1>
+      <p
+        class="venues-headline-phone lg:hidden"
+        aria-hidden="true"
+      >
+        {{ headlineText }}
+      </p>
+
+      <div class="venues-tools">
+        <UInput
+          v-model="query"
+          class="venues-find"
+          placeholder="Find a venue"
+          aria-label="Find a venue"
+          icon="i-heroicons-magnifying-glass"
+        />
+        <UButton
+          color="neutral"
+          variant="outline"
+          :aria-expanded="isWide ? filtersOpen : sheetOpen"
+          @click="toggleFilters"
+        >
+          {{ filtersLabel }}
+        </UButton>
+        <div
+          class="venues-switch"
+          role="group"
+          aria-label="Show as"
+        >
+          <button
+            type="button"
+            :aria-pressed="phoneView === 'list'"
+            @click="phoneView = 'list'"
+          >
+            List
+          </button>
+          <button
+            type="button"
+            :aria-pressed="phoneView === 'map'"
+            @click="phoneView = 'map'"
+          >
+            Map
+          </button>
+        </div>
+      </div>
+
+      <p
+        class="venues-status"
+        role="status"
+      >
+        <template v-if="offMap > 0">
+          {{ offMap }} more outside the map's view. Move the map to see them.
+        </template>
+      </p>
+
+      <div
+        :class="{ 'max-lg:hidden': phoneView === 'map' }"
+      >
+        <p
+          v-if="venues.length === 0"
+          class="venues-empty"
+        >
+          No venues match.
+          <button
+            v-if="setCount || query"
+            type="button"
+            class="look-link"
+            @click="clearFilters"
+          >
+            Clear the filters
+          </button>
+        </p>
+        <ul
+          v-else
+          class="venues-rows"
+        >
+          <VenueRow
+            v-for="venue in venues"
+            :key="venue.id"
+            :venue="venue"
+            :selected="venue.id === selectedId"
+            @select="selectFromList(venue)"
+            @point="on => onPoint(venue.id, on)"
+          />
+        </ul>
+      </div>
+
+      <!-- Phones: the map, with the selected venue's card under it -->
+      <div
+        v-if="!isWide && phoneView === 'map'"
+        class="venues-phone-map lg:hidden"
+      >
+        <ClientOnly>
+          <VenueMap
+            v-if="allVenues.length > 0"
+            :key="`phone-${shownArea?.id ?? ''}`"
+            :venues="filtered"
+            :open-on="openOn"
+            :dots="true"
+            :selected-id="selectedId"
+            :pin-label="noLabel"
+            :scroll-wheel-zoom="false"
+            @area="onMapArea"
+            @pick="selectFromMap"
+          />
+        </ClientOnly>
+        <ul
+          v-if="selectedVenue"
+          class="venues-rows venues-phone-card"
+          @touchstart.passive="onCardTouchStart"
+          @touchend="onCardTouchEnd"
+        >
+          <VenueRow
+            :venue="selectedVenue"
+            :selected="true"
+          />
+        </ul>
+        <p
+          v-else
+          class="venues-status"
+        >
+          Tap a dot to see the venue.
         </p>
       </div>
     </div>
 
-    <!-- Map - Full Width -->
-    <div class="mb-6">
+    <div
+      v-if="mapMode !== 'hidden'"
+      class="venues-map hidden lg:block"
+    >
+      <div class="venues-map-controls">
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="bg-paper"
+          @click="mapMode = mapMode === 'wide' ? 'normal' : 'wide'"
+        >
+          {{ mapMode === 'wide' ? 'Narrower map' : 'Wider map' }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="bg-paper"
+          @click="mapMode = 'hidden'"
+        >
+          Hide map
+        </UButton>
+      </div>
       <ClientOnly>
         <VenueMap
           v-if="allVenues.length > 0"
-          :key="`${areaSlug}-${shownArea?.id ?? ''}`"
-          :venues="allVenues"
-          :open-on="areaMapView(shownArea)"
-          :show-controls="true"
+          :key="`map-${shownArea?.id ?? ''}`"
+          :venues="filtered"
+          :open-on="openOn"
+          :dots="true"
+          :marker-tab-stops="false"
+          :pointed-id="pointedId"
+          :selected-id="selectedId"
+          :pin-label="pinLabel"
           @area="onMapArea"
+          @pick="selectFromMap"
         />
       </ClientOnly>
     </div>
-
-    <!-- Filters Count / Status -->
-    <div class="mb-4">
-      <p
-        v-if="!view.loading"
-        class="text-sm text-gray-600"
+    <div
+      v-else
+      class="venues-map-hidden hidden lg:block"
+    >
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        @click="mapMode = 'normal'"
       >
-        Showing {{ venues.length }} of {{ allVenues.length }} venues
-      </p>
+        Show map
+      </UButton>
     </div>
 
-    <!-- Two-column layout: Sidebar + Venue List -->
-    <div class="lg:flex lg:gap-6">
-      <!-- Sidebar with Tabs - Desktop only -->
-      <aside
-        class="hidden lg:block flex-shrink-0 transition-all duration-300 ease-in-out"
-        :class="sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72'"
-      >
-        <div
-          class="sticky top-4 border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden flex flex-col"
-          :class="sidebarTab === 'chat' ? 'h-[calc(100vh-6rem)]' : ''"
+    <USlideover
+      v-model:open="sheetOpen"
+      side="bottom"
+      title="Filters"
+      :ui="{ content: 'look-sheet', body: 'look-sheet-body', footer: 'look-sheet-footer' }"
+    >
+      <template #description>
+        <span class="sr-only">Choose, then show the venues.</span>
+      </template>
+      <template #body>
+        <VenueFiltersPanel
+          ref="sheetPanel"
+          v-model="filters"
+          :venues="allVenues"
+          :home-slug="areaSlug"
+          :favorite-ids="favoriteIds"
+        />
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="solid"
+          size="lg"
+          block
+          class="look-tap"
+          @click="sheetOpen = false"
         >
-          <VenueSidebarTabs
-            :venues="allVenues"
-            @filter="handleFilter"
-            @tab-change="handleTabChange"
-          />
-        </div>
-      </aside>
-
-      <!-- Venue List -->
-      <main class="flex-1 min-w-0">
-        <div
-          v-if="view.loading"
-          class="empty"
-        >
-          Loading venues
-        </div>
-
-        <div
-          v-else-if="venues.length === 0"
-          class="empty"
-        >
-          No venues found.
-        </div>
-
-        <ul
-          v-else
-          class="venue-list"
-        >
-          <li
-            v-for="venue in venues"
-            :key="venue.id"
-            class="venue-item"
-          >
-            <NuxtLink
-              :to="`/venues/${venue.slug}`"
-              class="venue-link"
-            >
-              <div class="venue-content">
-                <img
-                  v-if="venue.logoUrl"
-                  :src="venue.logoUrl"
-                  :alt="`${venue.name} logo`"
-                  class="venue-logo"
-                >
-                <div class="venue-info">
-                  <h2 class="venue-name">
-                    {{ venue.name }}
-                  </h2>
-                  <p
-                    v-if="venue.city"
-                    class="venue-location"
-                  >
-                    {{ venue.city }}<template v-if="venue.region">
-                      , {{ venue.region.name }}
-                    </template>
-                  </p>
-                  <p class="venue-type">
-                    {{ venue.venueType.replace('_', ' ') }}
-                  </p>
-                  <p
-                    v-if="venue._count?.events"
-                    class="venue-events"
-                  >
-                    {{ venue._count.events }} upcoming event{{ venue._count.events === 1 ? '' : 's' }}
-                  </p>
-                </div>
-              </div>
-            </NuxtLink>
-          </li>
-        </ul>
-      </main>
-    </div>
-
-    <!-- Floating Chat Button - Mobile/Tablet only -->
-    <FloatingChatButton />
+          Show {{ venues.length }} venue{{ venues.length === 1 ? '' : 's' }}
+        </UButton>
+      </template>
+    </USlideover>
   </div>
 </template>
 
 <style scoped>
-.empty {
-  padding: 2rem;
-  text-align: center;
-  color: var(--text-muted, #666);
-}
-
-.venue-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.venues-page {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
+  gap: 1.5rem;
 }
 
-@media (max-width: 1024px) {
-  .venue-list {
-    grid-template-columns: repeat(3, 1fr);
+@media (min-width: 1024px) {
+  .venues-page {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .venues-page.map-wide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+
+  .venues-page.map-hidden {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* With the filters open the map narrows to about a third; the rows keep their size */
+  .venues-page.filters-open {
+    grid-template-columns: 16rem minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+
+  .venues-page.filters-open.map-wide {
+    grid-template-columns: 16rem minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .venues-page.filters-open.map-hidden {
+    grid-template-columns: 16rem minmax(0, 1fr) auto;
   }
 }
 
-@media (max-width: 900px) {
-  .venue-list {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.venues-panel {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  border-right: 1px solid var(--look-line);
+  padding-right: 1rem;
+  animation: venues-panel-in 0.18s ease-out;
 }
 
-@media (max-width: 640px) {
-  .venue-list {
-    grid-template-columns: 1fr;
-  }
+@keyframes venues-panel-in {
+  from { transform: translateX(-1rem); opacity: 0; }
 }
 
-.venue-item {
-  border: 1px solid var(--border-color, #e5e5e5);
+@media (prefers-reduced-motion: reduce) {
+  .venues-panel { animation: none; }
+}
+
+.venues-headline {
+  font: 500 1.7rem/1.35 var(--font-sans);
+  letter-spacing: normal;
+  max-width: 40ch;
+  margin: 0 0 1rem;
+}
+
+.venues-headline-phone {
+  font-size: 15px;
+  line-height: 1.4;
+  margin: 0 0 0.75rem;
+}
+
+.venues-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.venues-find {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+/* Phones only: its display is set here, where the lg:hidden class can't reach */
+.venues-switch {
+  display: inline-flex;
+  border: 1.5px solid var(--look-ink);
   border-radius: 0.5rem;
   overflow: hidden;
 }
 
-.venue-link {
-  display: block;
-  padding: 1rem;
-  text-decoration: none;
-  color: inherit;
+.venues-switch button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.35rem 0.9rem;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  border: 0;
+  cursor: pointer;
 }
 
-.venue-link:hover {
-  background: var(--bg-muted, #f5f5f5);
+@media (min-width: 1024px) {
+  .venues-switch { display: none; }
 }
 
-.venue-content {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+.venues-switch button[aria-pressed="true"] {
+  background: var(--look-ink);
+  color: var(--look-on-ink);
 }
 
-.venue-logo {
-  width: 140px;
-  height: 140px;
-  object-fit: contain;
-  background: #1a1a1a;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-  .venue-logo {
-    width: 100px;
-    height: 100px;
-    padding: 0.75rem;
-  }
-}
-
-.venue-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.venue-name {
-  margin: 0 0 0.25rem;
-  font-size: 1.125rem;
-}
-
-.venue-location,
-.venue-type,
-.venue-events {
-  margin: 0;
+.venues-status {
+  min-height: 1.25rem;
+  margin: 0.5rem 0;
   font-size: 0.875rem;
-  color: var(--text-muted, #666);
+  color: var(--look-mute);
 }
 
-.venue-events {
+.venues-empty {
+  padding: 2rem 0;
+  color: var(--look-mute);
+}
+
+.venues-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  column-gap: 1.75rem;
+  border-top: 2px solid var(--look-ink);
+}
+
+.map-wide .venues-rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.venues-map {
+  position: sticky;
+  top: 1rem;
+  height: calc(100dvh - 2rem);
+  border: 1px solid var(--look-line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.venues-map-controls {
+  position: absolute;
+  z-index: 500;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.venues-map-hidden {
+  position: sticky;
+  top: 1rem;
+}
+
+.venues-phone-map {
+  position: relative;
   margin-top: 0.5rem;
-  color: var(--primary-color, #3b82f6);
+}
+
+.venues-phone-map :deep(.venue-map-container) {
+  height: 65dvh;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+/* The selected venue sits over the foot of the map, in view without scrolling */
+.venues-phone-card {
+  position: absolute;
+  z-index: 500;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  border-top: 0;
+  background: var(--look-paper);
+  border-radius: 0.5rem;
+  border: 1.5px solid var(--look-ink);
+  padding: 0 0.625rem;
+}
+
+.venues-phone-card :deep(.venue-row) {
+  border-bottom: 0;
+  box-shadow: none;
+  background: none;
+  --behind-text: var(--look-paper);
+}
+</style>
+
+<style>
+/* Pins: black dots with a white ring, reversed in dark. Yellow is the one
+   pointed at or selected. */
+.look-pin {
+  border-radius: 50%;
+  background: var(--look-ink);
+  border: 2.5px solid var(--look-paper);
+  box-shadow: 0 0 0 1px var(--look-ink);
+  transition: transform 0.12s, background-color 0.12s;
+}
+
+.look-pin.is-pointed,
+.look-pin.is-selected {
+  background: var(--look-marker);
+  border-color: var(--look-on-marker);
+  box-shadow: none;
+  transform: scale(1.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-pin { transition: none; }
+}
+
+.leaflet-tooltip.look-pin-label {
+  padding: 0.75rem 0.875rem;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  border: 1.5px solid var(--look-ink);
+  border-radius: 0.625rem;
+  box-shadow: none;
+  white-space: nowrap;
+  font: 400 0.906rem/1.4 var(--font-sans);
+}
+
+.leaflet-tooltip-top.look-pin-label::before { border-top-color: var(--look-ink); }
+.leaflet-tooltip-bottom.look-pin-label::before { border-bottom-color: var(--look-ink); }
+.leaflet-tooltip-left.look-pin-label::before { border-left-color: var(--look-ink); }
+.leaflet-tooltip-right.look-pin-label::before { border-right-color: var(--look-ink); }
+
+.look-pin-label b {
+  display: block;
+  font: 700 1rem var(--font-display);
+}
+
+.look-pin-label span {
+  display: block;
+  color: var(--look-mute);
+  margin-bottom: 0.375rem;
+}
+
+.leaflet-container .look-pin-label a {
+  color: var(--look-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
 }
 </style>

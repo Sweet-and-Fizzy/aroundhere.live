@@ -57,7 +57,7 @@ function confirm() {
         <template #content>
           <form
             ref="form"
-            class="p-6 space-y-4 text-left text-gray-900"
+            class="p-6 space-y-4 text-left text-ink"
             @submit.prevent="confirm"
           >
             <fieldset class="space-y-1">
@@ -67,13 +67,13 @@ function confirm() {
               <label
                 v-for="option in view.options"
                 :key="option.id"
-                class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-gray-100 has-checked:bg-gray-100 has-checked:font-medium"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-soft has-checked:bg-soft has-checked:font-medium"
               >
                 <input
                   v-model="picked"
                   type="radio"
                   name="area"
-                  class="size-4"
+                  class="size-4 accent-ink"
                   :value="option.id"
                 >
                 {{ option.label }}
@@ -82,7 +82,7 @@ function confirm() {
 
             <p
               v-if="loggedIn"
-              class="text-sm text-gray-600"
+              class="text-sm text-mute"
             >
               This changes what you see here. Your account's area is in
               <NuxtLink
