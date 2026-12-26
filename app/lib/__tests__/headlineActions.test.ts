@@ -88,7 +88,6 @@ describe('anythingToClear', () => {
     ['a venue', { selectedVenueIds: ['v1'] }],
     ['a genre', { selectedGenres: ['folk'] }],
     ['a kind of event', { selectedEventTypes: ['COMEDY'] }],
-    ['my events', { myEvents: 'going' }],
     ['picked for you', { recommended: true }],
     ['only my artists', { filterByFavoriteArtists: true }],
     ['a second area', { selectedRegions: ['pioneer-valley', 'new-haven'] }],
@@ -106,10 +105,6 @@ describe('anythingToClear', () => {
 })
 
 describe('what the adversarial review caught', () => {
-  it('clears the saved-events choice', () => {
-    expect(withHeadlineCleared(state({ myEvents: 'going' }), 'saved').myEvents).toBeNull()
-  })
-
   it('has nothing to clear when both groups of event are chosen, which is everything', () => {
     expect(anythingToClear(state({ selectedEventTypes: ['ALL_MUSIC', 'OTHER_EVENTS'] }), false)).toBe(false)
   })

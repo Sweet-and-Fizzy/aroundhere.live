@@ -31,7 +31,7 @@ export interface EventFilters {
   // The place chosen holds no venues (a map narrowed to an empty part, or to
   // one none of the ticked venues is in): the list is empty and nothing is asked
   nowhere?: boolean
-  // My Events filter
+  // For you (recommended) or a saved-events list
   myEvents?: string
 }
 
@@ -177,7 +177,7 @@ export function useEvents() {
       if (filters.favoriteVenueIds?.length) params.set('favoriteVenueIds', filters.favoriteVenueIds.join(','))
       if (filters.favoriteGenres?.length) params.set('favoriteGenres', filters.favoriteGenres.join(','))
       if (filters.favoritesOnly) params.set('favoritesOnly', 'true')
-      // My Events filter
+      // For you (recommended) or a saved-events list
       if (filters.myEvents) params.set('myEvents', filters.myEvents)
 
       // Narrowed by the map with no map area to send: nothing, never every area

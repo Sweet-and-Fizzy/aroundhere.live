@@ -82,12 +82,20 @@ describe('restoring the open sections on a device', () => {
     ['type', 'what'],
     ['genre', 'what'],
     ['forYou', 'forYou'],
-    ['myEvents', 'myEvents'],
   ])('turns the old single open section %s into %s open', (old, section) => {
     const storage = fakeStorage({ eventFiltersSection: old })
     expect(restoreOpenSections(storage)).toEqual([section])
     expect(storage.data.get(OPEN_SECTIONS_KEY)).toBe(JSON.stringify([section]))
     expect(storage.data.has('eventFiltersSection')).toBe(false)
+  })
+
+  it('ignores the old open Saved events section, which is now its own page', () => {
+    const storage = fakeStorage({ eventFiltersSection: 'myEvents' })
+    expect(restoreOpenSections(storage)).toEqual([])
+  })
+
+  it('drops Saved events from the open sections saved before it moved', () => {
+    expect(parseOpenSections(JSON.stringify(['when', 'myEvents']))).toEqual(['when'])
   })
 
   it('ignores an old section it does not know', () => {

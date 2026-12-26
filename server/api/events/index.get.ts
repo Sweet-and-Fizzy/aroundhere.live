@@ -7,6 +7,7 @@ import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } 
 import { accountArea, usableAreaIds, USABLE_AREA } from '../../utils/account-area'
 import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
+import { savedEventsCondition } from '../../utils/saved-events'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -174,19 +175,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const conditions = eventFilterConditions(filters)
-  // Filter by user's attendance status
-  if (myEvents && userId) {
-    conditions.push({
-      userAttendance: {
-        some: {
-          userId,
-          ...(myEvents !== 'all' && {
-            status: myEvents.toUpperCase() as 'INTERESTED' | 'GOING',
-          }),
-        },
-      },
-    })
-  }
+  // The visitor's saved events: none at all when no one is signed in
+  const saved = savedEventsCondition(myEvents, userId)
+  if (saved) conditions.push(saved)
   const finalWhere: Prisma.EventWhereInput = { AND: conditions }
 
   // Fetch events with related data

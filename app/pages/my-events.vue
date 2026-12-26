@@ -4,7 +4,7 @@ definePageMeta({
 })
 
 useSeoMeta({
-  title: 'My Events - AroundHere',
+  title: 'Events you added - AroundHere',
   description: 'View and manage your submitted events',
 })
 </script>
@@ -13,7 +13,7 @@ useSeoMeta({
   <div class="max-w-4xl mx-auto px-4 py-8">
     <div class="flex items-center justify-between mb-6">
       <h1 class="text-2xl font-bold text-gray-900">
-        My Events
+        Events you added
       </h1>
       <UButton
         to="/events/submit"

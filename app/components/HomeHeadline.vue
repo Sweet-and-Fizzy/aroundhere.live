@@ -42,7 +42,7 @@ const shown = computed(() => {
     // ones left over from an earlier visit are not claimed
     ...(loggedIn.value
       ? {}
-      : { myEvents: null, recommended: false, filterByFavoriteArtists: false, filterByFavoriteVenues: false, filterByFavoriteGenres: false }),
+      : { recommended: false, filterByFavoriteArtists: false, filterByFavoriteVenues: false, filterByFavoriteGenres: false }),
   }
 })
 

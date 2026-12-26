@@ -139,14 +139,8 @@ describe('Event Attendance API', () => {
       'utf-8'
     )
 
-    it('supports myEvents filter for user attendance', () => {
-      expect(eventsIndexFile).toContain('myEvents')
-      expect(eventsIndexFile).toContain('userAttendance')
-    })
-
-    it('filters by attendance status when myEvents is set', () => {
-      expect(eventsIndexFile).toContain("myEvents !== 'all'")
-      expect(eventsIndexFile).toContain('status: myEvents.toUpperCase()')
+    it('filters to saved events through savedEventsCondition', () => {
+      expect(eventsIndexFile).toContain('savedEventsCondition(myEvents, userId)')
     })
 
     it('does not cache when myEvents filter is used', () => {

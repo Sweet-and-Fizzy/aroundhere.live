@@ -39,11 +39,11 @@ const NEW_LOOK = [
   'app/components/filters/FilterSection.vue',
   'app/components/filters/GenreFilter.vue',
   'app/components/filters/LocationFilter.vue',
-  'app/components/filters/MyEventsFilter.vue',
   'app/components/filters/SidebarForYou.vue',
   'app/components/VenueMap.vue',
   'app/components/map/MapLocateButton.vue',
   'app/components/map/MapLocationSearch.vue',
+  'app/pages/account/saved.vue',
 ]
 
 describe('files in the new look', () => {

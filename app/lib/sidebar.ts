@@ -7,7 +7,7 @@ import type { HeadlineNames } from './headline'
 import type { MapAreaFilter } from '~~/shared/utils/mapArea'
 
 // In the order the sidebar shows them
-export const SIDEBAR_SECTIONS = ['when', 'where', 'what', 'forYou', 'myEvents'] as const
+export const SIDEBAR_SECTIONS = ['when', 'where', 'what', 'forYou'] as const
 export type SidebarSection = typeof SIDEBAR_SECTIONS[number]
 
 export const OPEN_SECTIONS_KEY = 'sidebarSections'
@@ -20,7 +20,6 @@ const LEGACY_SECTIONS: Record<string, SidebarSection> = {
   type: 'what',
   genre: 'what',
   forYou: 'forYou',
-  myEvents: 'myEvents',
 }
 
 interface SectionStorage {

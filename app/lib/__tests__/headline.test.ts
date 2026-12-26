@@ -184,15 +184,6 @@ describe('wording the adversarial review caught', () => {
     expect(buildHeadline(state({ selectedGenres: ['hip-hop', 'rnb'] }), twoWords).text).toContain('Hip-Hop and R&B')
   })
 
-  it('says when the list is only saved events, and lets that be cleared', () => {
-    expect(text({ myEvents: 'all' })).toBe('Everything on any day around the Pioneer Valley, only events I saved')
-    expect(text({ myEvents: 'interested' })).toContain(', only events I\'m interested in')
-    expect(text({ myEvents: 'going' })).toContain(', only events I\'m going to')
-    const saved = parts({ myEvents: 'going' }).at(-1)!
-    expect(saved.opens).toBe('myEvents')
-    expect(saved.clears).toBe('saved')
-  })
-
   it('cuts a very long search short, so the sentence stays on the page', () => {
     const long = 'a'.repeat(80)
     expect(text({ searchQuery: long })).toBe(`Results for “${'a'.repeat(40)}…” around the Pioneer Valley`)

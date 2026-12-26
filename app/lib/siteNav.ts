@@ -40,7 +40,7 @@ export function linkState(to: string, path: string): 'page' | 'section' | null {
 export function accountLinks(user: NavUser | null | undefined): NavLink[] {
   if (!user) return []
   return [
-    { label: 'My Events', icon: 'i-heroicons-calendar-days', to: '/my-events' },
+    { label: 'Events you added', icon: 'i-heroicons-calendar-days', to: '/my-events' },
     { label: 'Submit Event', icon: 'i-heroicons-plus-circle', to: '/events/submit' },
     { label: 'My Interests', icon: 'i-heroicons-heart', to: '/interests' },
     { label: 'Settings', icon: 'i-heroicons-cog-6-tooth', to: '/settings' },
