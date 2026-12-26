@@ -577,6 +577,12 @@ html:has(.look-rows-wrap) {
   justify-content: flex-start;
 }
 
+.look-poster img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+
 /* A poster card in a grid shares its row's two tracks, the posters and the
    words beneath, so titles line up across the row. The posters' track is as
    tall as the tallest poster in the row, never taller than square: a row of
