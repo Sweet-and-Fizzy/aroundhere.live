@@ -334,9 +334,9 @@ const venueLocationParts = computed(() => {
 
 const venueLocationString = computed(() => venueLocationParts.value.join(', '))
 
-// ICS calendar file URL
+// ICS calendar file URL, for an event the download serves
 const icsUrl = computed(() => {
-  if (!event.value?.slug) return ''
+  if (!event.value?.slug || !event.value.calendarFile) return ''
   return `/api/events/by-slug/${event.value.slug}/ical`
 })
 
@@ -894,7 +894,7 @@ useHead({
                 :items="[[
                   { label: 'Google Calendar', onSelect: openGoogleCalendar },
                   { label: 'Outlook Calendar', onSelect: openOutlookCalendar },
-                  { label: 'Download for other calendars', onSelect: downloadIcs }
+                  ...(icsUrl ? [{ label: 'Download for other calendars', onSelect: downloadIcs }] : [])
                 ]]"
               >
                 <UButton

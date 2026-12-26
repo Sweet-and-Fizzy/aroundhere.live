@@ -8,5 +8,6 @@ User-Agent: PetalBot
 User-Agent: Bytespider
 Disallow: /
 
+# Personal calendar feeds are for calendar apps, not for search.
 User-Agent: *
-Disallow:
+Disallow: /feeds/
