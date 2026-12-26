@@ -1,0 +1,149 @@
+import { areaLabel } from './area'
+// The venues page: which venues it lists, in what order, and the sentence that
+// says so. Kept apart from the page so it can be tested without mounting it.
+
+export interface VenueListing {
+  id: string
+  name: string
+  slug: string
+  city?: string | null
+  venueType: string
+  latitude?: number | null
+  longitude?: number | null
+  region?: { slug: string, name: string, timezone?: string | null } | null
+  _count?: { events: number }
+  // The next listed event, if any
+  events?: Array<{ title: string, startsAt: string | Date }>
+}
+
+export interface VenueFilters {
+  towns: string[]
+  kinds: string[]
+  upcomingOnly: boolean
+  mineOnly: boolean
+}
+
+export const DEFAULT_VENUE_FILTERS: VenueFilters = { towns: [], kinds: [], upcomingOnly: true, mineOnly: false }
+
+// In the order the filter lists them, which is also the order the sentence names them
+export const VENUE_KINDS: ReadonlyArray<{ value: string, label: string, one: string, plural: string }> = [
+  { value: 'BAR', label: 'Bar', one: 'bar', plural: 'bars' },
+  { value: 'BREWERY', label: 'Brewery', one: 'brewery', plural: 'breweries' },
+  { value: 'CAFE', label: 'Café', one: 'café', plural: 'cafés' },
+  { value: 'CLUB', label: 'Club', one: 'club', plural: 'clubs' },
+  { value: 'CONCERT_HALL', label: 'Concert hall', one: 'concert hall', plural: 'concert halls' },
+  { value: 'HOUSE_SHOW', label: 'House show', one: 'house show', plural: 'house shows' },
+  { value: 'OUTDOOR', label: 'Outdoor', one: 'outdoor venue', plural: 'outdoor venues' },
+  { value: 'RESTAURANT', label: 'Restaurant', one: 'restaurant', plural: 'restaurants' },
+  { value: 'THEATER', label: 'Theater', one: 'theater', plural: 'theaters' },
+  { value: 'OTHER', label: 'Other', one: 'other venue', plural: 'other venues' },
+]
+
+export function kindLabel(value: string): string {
+  return VENUE_KINDS.find(k => k.value === value)?.label ?? value.replace(/_/g, ' ').toLowerCase()
+}
+
+const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+export const upcomingCount = (venue: Pick<VenueListing, '_count'>) => venue._count?.events ?? 0
+
+export function filterVenues(
+  venues: VenueListing[],
+  filters: VenueFilters,
+  { query, favoriteIds }: { query: string, favoriteIds: ReadonlySet<string> },
+): VenueListing[] {
+  const wanted = fold(query.trim())
+  return venues.filter(v =>
+    (!filters.upcomingOnly || upcomingCount(v) > 0)
+    && (!filters.towns.length || (!!v.city && filters.towns.includes(v.city)))
+    && (!filters.kinds.length || filters.kinds.includes(v.venueType))
+    && (!filters.mineOnly || favoriteIds.has(v.id))
+    && (!wanted || fold(v.name).includes(wanted)))
+}
+
+/** A to Z, so a venue someone knows is easy to find. */
+export function sortVenues<V extends VenueListing>(venues: V[]): V[] {
+  return [...venues].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+}
+
+/** How many filters differ from the defaults, for the Filters button. Each town and kind counts. */
+export function venueFiltersSet(filters: VenueFilters): number {
+  return filters.towns.length + filters.kinds.length
+    + (filters.upcomingOnly ? 0 : 1) + (filters.mineOnly ? 1 : 0)
+}
+
+export type VenueSection = 'where' | 'kind' | 'show'
+export type VenueHeadlinePart = string | { text: string, section: VenueSection }
+
+function joinWords(items: string[]): string {
+  if (items.length < 2) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/**
+ * "38 venues with events coming up in Pioneer Valley." The parts that a filter
+ * sets are underlined and open that filter; the sentence names only what is set.
+ */
+export function venuesHeadline(
+  filters: VenueFilters,
+  // onMap: the list is what the map beside it shows
+  { count, onMap }: { count: number, onMap: boolean },
+): VenueHeadlinePart[] {
+  const parts: VenueHeadlinePart[] = [`${count} `]
+  if (filters.mineOnly) parts.push('of ', { text: 'your', section: 'show' }, ' ')
+  if (filters.kinds.length) {
+    const kinds = VENUE_KINDS.filter(k => filters.kinds.includes(k.value))
+    // One of a kind: "1 club", but "1 of your clubs"
+    const named = count === 1 && kinds.length === 1 && !filters.mineOnly ? kinds[0]!.one : joinWords(kinds.map(k => k.plural))
+    parts.push({ text: named, section: 'kind' })
+  } else {
+    parts.push(count === 1 && !filters.mineOnly ? 'venue' : 'venues')
+  }
+  if (filters.upcomingOnly) parts.push(' ', { text: 'with events coming up', section: 'show' })
+  if (filters.towns.length) parts.push(' in ', { text: joinWords(filters.towns), section: 'where' })
+  else if (onMap) parts.push(' on the map')
+  parts.push('.')
+  return parts
+}
+
+/** "Next: Sat, Dec 26 · Darlingside", the day as the venue's clock has it. */
+export function nextEventText(next: { title: string, startsAt: string | Date }, timeZone: string): string {
+  const day = new Date(next.startsAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone })
+  return `Next: ${day} · ${next.title}`
+}
+
+export function eventsComingText(count: number): string {
+  return `${count} event${count === 1 ? '' : 's'} coming up`
+}
+
+export interface AreaTowns {
+  area: string
+  towns: Array<{ name: string, count: number }>
+}
+
+/**
+ * The Where filter's towns, under the area each is in: the visitor's own area
+ * first, then the rest by name. Each count is of the venues shown; a ticked town
+ * stays listed with none. `all` says which area a town is in.
+ */
+export function townsByArea(shown: VenueListing[], all: VenueListing[], ticked: string[], homeSlug: string | null): AreaTowns[] {
+  const areaOf = new Map<string, { slug: string, name: string }>()
+  for (const v of all) {
+    if (v.city && v.region && !areaOf.has(v.city)) areaOf.set(v.city, { slug: v.region.slug, name: areaLabel(v.region.name) })
+  }
+  const counts = new Map<string, number>(ticked.map(t => [t, 0]))
+  for (const v of shown) {
+    if (v.city) counts.set(v.city, (counts.get(v.city) ?? 0) + 1)
+  }
+  const groups = new Map<string, AreaTowns & { slug: string }>()
+  for (const [name, count] of counts) {
+    const area = areaOf.get(name)
+    if (!area) continue
+    const group = groups.get(area.slug) ?? { slug: area.slug, area: area.name, towns: [] }
+    group.towns.push({ name, count })
+    groups.set(area.slug, group)
+  }
+  return [...groups.values()]
+    .sort((a, b) => Number(b.slug === homeSlug) - Number(a.slug === homeSlug) || a.area.localeCompare(b.area))
+    .map(({ area, towns }) => ({ area, towns: towns.sort((a, b) => a.name.localeCompare(b.name)) }))
+}

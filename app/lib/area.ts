@@ -114,7 +114,7 @@ export function boundsAround(lat: number, lng: number, miles: number): MapBounds
 const FALLBACK_RADIUS_MILES = 25
 
 /** The map view that shows an area, or null when it has no centre. */
-export function areaMapView(area: Area | null | undefined): MapBounds | null {
+export function areaMapView(area: Area | null | undefined, scale = 1): MapBounds | null {
   if (typeof area?.centroidLat !== 'number' || typeof area.centroidLng !== 'number') return null
-  return boundsAround(area.centroidLat, area.centroidLng, area.defaultRadius ?? FALLBACK_RADIUS_MILES)
+  return boundsAround(area.centroidLat, area.centroidLng, (area.defaultRadius ?? FALLBACK_RADIUS_MILES) * scale)
 }

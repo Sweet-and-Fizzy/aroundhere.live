@@ -67,7 +67,11 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
 
 <template>
   <header class="bg-header text-white">
-    <div class="max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <!-- Lined up with the page below: the whole window on a fullWidth page -->
+    <div
+      class="mx-auto px-4 sm:px-6 lg:px-8"
+      :class="route.meta.fullWidth ? 'max-w-none' : 'max-w-5xl lg:max-w-6xl xl:max-w-7xl'"
+    >
       <div class="flex justify-between items-center h-16 gap-4">
         <NuxtLink
           to="/"

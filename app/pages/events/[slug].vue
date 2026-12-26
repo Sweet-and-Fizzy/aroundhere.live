@@ -1192,6 +1192,7 @@ useHead({
   text-decoration-color: var(--look-link);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
 }
 
 .prose :deep(a:hover) {

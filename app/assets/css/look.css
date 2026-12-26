@@ -110,6 +110,8 @@ h1, h2, h3 {
   text-decoration-color: var(--look-link);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+  /* One unbroken stroke, not gaps under every g, p, q and y */
+  text-decoration-skip-ink: none;
   padding: 0.05em 0.3em;
   margin-left: -0.3em;
   margin-right: -0.3em;
@@ -727,4 +729,19 @@ html:has(.look-rows-wrap) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.4rem 0.9rem;
   }
+}
+
+/* The map's credit line, in the site's own colours. One step more specific
+   than Leaflet's own rule, which loads after this file. */
+.leaflet-container .leaflet-bottom .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--look-paper) 85%, transparent);
+  color: var(--look-mute);
+  font-family: var(--font-sans);
+}
+
+.leaflet-container .leaflet-bottom .leaflet-control-attribution a {
+  color: var(--look-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-underline-offset: 2px;
 }
