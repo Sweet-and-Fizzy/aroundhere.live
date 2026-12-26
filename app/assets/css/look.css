@@ -577,10 +577,31 @@ html:has(.look-rows-wrap) {
   justify-content: flex-start;
 }
 
-.look-poster img {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 8px;
+/* A poster card in a grid shares its row's two tracks, the posters and the
+   words beneath, so titles line up across the row. The posters' track is as
+   tall as the tallest poster in the row, never taller than square: a row of
+   wide posters, or a day with one, is no taller than it needs to be. The card
+   itself must not be a size container: one cannot share its parent's rows. */
+.look-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+/* The poster's box is the container, so a poster is capped at its width */
+.look-card .look-poster {
+  aspect-ratio: auto;
+  container-type: inline-size;
+}
+
+.look-card .look-poster img {
+  max-height: 100cqw;
+}
+
+/* No poster: the title's square sits at the foot of the track like a poster */
+.look-card .look-typeset {
+  align-self: end;
 }
 
 /* The event page shows the poster at its own shape, not in a square */

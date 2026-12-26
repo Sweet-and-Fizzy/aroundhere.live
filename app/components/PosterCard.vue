@@ -46,7 +46,7 @@ const kind = computed(() => getEventTypeLabel(props.event.eventType))
 <template>
   <NuxtLink
     :to="`/events/${event.slug}`"
-    class="look-card block rounded-lg"
+    class="look-card rounded-lg"
   >
     <div
       v-if="hasPoster"
