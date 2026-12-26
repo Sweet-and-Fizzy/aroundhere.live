@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea, type EventListFilters } from '../event-query'
+import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea, upcomingListedEvents, type EventListFilters } from '../event-query'
 
 const NOT_PRIVATE = { OR: [{ eventType: { not: 'PRIVATE' } }, { eventType: null }] }
 
@@ -267,5 +267,23 @@ describe('a map area', () => {
       ],
     })
     expect(eventFilterConditions(withMap)).toContainEqual({ venueId: { in: ['v1'] } })
+  })
+})
+
+describe('upcoming events as the lists show them', () => {
+  const NOW = new Date('2027-01-10T15:00:00Z')
+
+  it('is the home list with nothing chosen, from this moment', () => {
+    const home = { ...parseEventListQuery({ musicOnly: 'false' }, 'America/New_York'), startDate: NOW }
+    expect(upcomingListedEvents(false, NOW)).toEqual({ AND: eventFilterConditions(home) })
+  })
+
+  it('leaves out private events and ones not classified yet', () => {
+    expect(upcomingListedEvents(false, NOW).AND).toContainEqual({ isMusic: { not: null }, OR: [{ eventType: { not: 'PRIVATE' } }, { eventType: null }] })
+  })
+
+  it('leaves out hidden areas unless the visitor may see them', () => {
+    expect(upcomingListedEvents(false, NOW).AND).toContainEqual({ region: { isPublic: true } })
+    expect(upcomingListedEvents(true, NOW).AND).not.toContainEqual({ region: { isPublic: true } })
   })
 })

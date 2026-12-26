@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../utils/prisma'
 import { venueListPaging, venueListPagination } from '../../utils/venue-list-paging'
 import { regionAccess } from '../../utils/region-visibility'
-import { eventFilterConditions, parseEventListQuery } from '../../utils/event-query'
+import { upcomingListedEvents } from '../../utils/event-query'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -19,13 +19,9 @@ export default defineEventHandler(async (event) => {
     ...(venueType && { venueType: venueType as Prisma.EnumVenueTypeFilter }),
   }
 
-  // Events as the home list shows them by default, so a venue's count matches
-  // what its "events coming up" link opens
-  const listed = parseEventListQuery({ musicOnly: 'false' }, 'America/New_York')
-  listed.includeHidden = access.seesHidden
-  // From now, so the next event is never one that has already started
-  listed.startDate = new Date()
-  const listedEvents: Prisma.EventWhereInput = { AND: eventFilterConditions(listed) }
+  // Events as the home list shows them by default, the same ones the venue
+  // page lists, so a venue's count matches what its page shows
+  const listedEvents = upcomingListedEvents(access.seesHidden)
 
   const [venues, total] = await Promise.all([
     prisma.venue.findMany({

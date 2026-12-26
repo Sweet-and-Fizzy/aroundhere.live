@@ -1,4 +1,5 @@
-import { areaLabel } from './area'
+import { areaLabel, type MapBounds } from './area'
+import type { MapAreaFilter } from '~~/shared/utils/mapArea'
 // The venues page: which venues it lists, in what order, and the sentence that
 // says so. Kept apart from the page so it can be tested without mounting it.
 
@@ -146,4 +147,24 @@ export function townsByArea(shown: VenueListing[], all: VenueListing[], ticked: 
   return [...groups.values()]
     .sort((a, b) => Number(b.slug === homeSlug) - Number(a.slug === homeSlug) || a.area.localeCompare(b.area))
     .map(({ area, towns }) => ({ area, towns: towns.sort((a, b) => a.name.localeCompare(b.name)) }))
+}
+
+/** The map view the venues page keeps for the visit, and the area it was in */
+export interface KeptMapView {
+  area: string | null
+  view: MapBounds
+}
+
+/**
+ * Where the venues map opens: where the visitor left it, coming back in the
+ * same area, otherwise on the area.
+ */
+export function mapViewToOpen(kept: KeptMapView | null, area: string | null, onArea: MapBounds | null): MapBounds | null {
+  return kept && kept.area === area ? kept.view : onArea
+}
+
+/** The edges of what the map shows, to open on again; none for a distance round a point */
+export function mapView(area: MapAreaFilter): MapBounds | null {
+  if (area.kind !== 'bounds') return null
+  return { north: area.north, south: area.south, east: area.east, west: area.west }
 }

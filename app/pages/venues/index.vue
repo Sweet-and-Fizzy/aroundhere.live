@@ -8,9 +8,12 @@ import {
   DEFAULT_VENUE_FILTERS,
   filterVenues,
   kindLabel,
+  mapView,
+  mapViewToOpen,
   sortVenues,
   venueFiltersSet,
   venuesHeadline,
+  type KeptMapView,
   type VenueFilters,
   type VenueListing,
   type VenueSection,
@@ -29,8 +32,11 @@ const { data: response } = await useFetch<{ venues: VenueListing[] }>('/api/venu
 const { areas, areaSlug } = useArea()
 const shownArea = computed(() => areas.value.find(a => a.slug === areaSlug.value) ?? null)
 const allVenues = computed(() => response.value?.venues || [])
-// A step in from the area's whole radius, so the map opens on its towns
-const openOn = computed(() => areaMapView(shownArea.value, 0.7))
+// Where the visitor left the map, kept for the visit so coming back from a
+// venue page finds it there. A step in from the area's whole radius the
+// first time, or in another area, so the map opens on its towns.
+const keptView = useState<KeptMapView | null>('venues-map-view', () => null)
+const openOn = computed(() => mapViewToOpen(keptView.value, areaSlug.value, areaMapView(shownArea.value, 0.7)))
 
 // The list above needs a script, so the server writes a plain link to every public
 // venue page into a <noscript> block for readers without one. It is the same for
@@ -98,6 +104,8 @@ const mapArea = ref<MapAreaFilter | null>(null)
 const mapShown = computed(() => isWide.value && mapMode.value !== 'hidden')
 function onMapArea(area: MapAreaFilter) {
   mapArea.value = area
+  const view = mapView(area)
+  if (view) keptView.value = { area: areaSlug.value, view }
 }
 
 const filtered = computed(() => sortVenues(filterVenues(allVenues.value, effective.value, { query: query.value, favoriteIds: favoriteIds.value })))
@@ -137,7 +145,8 @@ function clearFilters() {
 
 // Pointing at a row lights its pin; pressing one selects it on the map
 const pointedId = ref<string | null>(null)
-const selectedId = ref<string | null>(null)
+// Kept for the visit too, so the venue just looked at is still picked out
+const selectedId = useState<string | null>('venues-selected', () => null)
 
 function onPoint(id: string, on: boolean) {
   if (on) pointedId.value = id

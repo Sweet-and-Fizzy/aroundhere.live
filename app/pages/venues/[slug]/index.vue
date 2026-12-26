@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { cameFromVenues, directionsUrl, eventsHeading, homeListPath, venueFacts } from '~/lib/venuePage'
 
 const route = useRoute()
+const router = useRouter()
+
+// "Back to venues" when the previous page was the venues page here, behaving
+// like the browser's back button; the router's record of it exists only in
+// the browser
+const fromVenues = ref(false)
+onMounted(() => {
+  fromVenues.value = cameFromVenues(router.options.history.state.back as string | null)
+})
 const slug = route.params.slug as string
 
 interface Venue {
@@ -16,7 +26,8 @@ interface Venue {
   phone?: string
   email?: string
   capacity?: number
-  venueType?: string
+  isActive: boolean
+  venueType: string
   latitude?: number
   longitude?: number
   logoUrl?: string
@@ -30,7 +41,7 @@ interface Venue {
   }
 }
 
-const { data, error } = await useFetch<{ venue: Venue; events: Event[]; calendarFeed?: boolean }>(`/api/venues/${slug}`)
+const { data, error } = await useFetch<{ venue: Venue; events: Event[]; eventCount: number; calendarFeed?: boolean }>(`/api/venues/${slug}`)
 
 if (error.value) {
   throw createError({
@@ -41,26 +52,34 @@ if (error.value) {
 
 const venue = computed(() => data.value?.venue)
 const events = computed(() => data.value?.events ?? [])
+const eventCount = computed(() => data.value?.eventCount ?? events.value.length)
 
-// View mode toggle - persist in localStorage
+// Posters or list: the same choice as the home page's, so it follows the visitor
 const viewMode = ref<'card' | 'compact'>('card')
 onMounted(() => {
-  const saved = localStorage.getItem('venueEventViewMode')
+  const saved = localStorage.getItem('eventViewMode')
   if (saved === 'compact' || saved === 'card') {
     viewMode.value = saved
   }
 })
 watch(viewMode, (newMode) => {
-  localStorage.setItem('venueEventViewMode', newMode)
+  localStorage.setItem('eventViewMode', newMode)
 })
 
 const config = useRuntimeConfig()
 
-// Favorites
+const { loggedIn, user } = useUserSession()
+
+// Favorites. Signed out, the button signs in and comes back here.
 const { isVenueFavorited, toggleVenue } = useFavorites()
 const togglingFavorite = ref(false)
+const inMyVenues = computed(() => !!venue.value && loggedIn.value && isVenueFavorited(venue.value.id))
 async function handleToggleFavorite() {
   if (!venue.value) return
+  if (!loggedIn.value) {
+    await navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+    return
+  }
   togglingFavorite.value = true
   try {
     await toggleVenue({ id: venue.value.id, name: venue.value.name, slug: venue.value.slug })
@@ -70,7 +89,6 @@ async function handleToggleFavorite() {
 }
 
 // Check if user is admin or moderator
-const { loggedIn, user } = useUserSession()
 const isAdminOrModerator = computed(() => {
   if (!loggedIn.value) return false
   const role = user.value?.role as string
@@ -82,20 +100,56 @@ const claimModalOpen = ref(false)
 
 // Check if user is a verified moderator of this venue
 const isVenueModerator = ref(false)
+// Known once asked, so its owner never sees "Claim it" while the answer is coming
+const ownerChecked = ref(false)
 onMounted(() => {
   if (loggedIn.value && venue.value) {
     $fetch('/api/user/moderated-venues').then((res: any) => {
       const items = res?.items || []
       isVenueModerator.value = items.some((v: any) => v.venueId === venue.value?.id)
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => {
+      ownerChecked.value = true
+    })
   }
+})
+
+// Where the details sit in the page, so they are read in the order they are
+// seen. Phones until the width is known, which the server cannot know.
+const wide = ref(false)
+let wideQuery: ReturnType<typeof window.matchMedia> | undefined
+function onWidth(e: { matches: boolean }) {
+  wide.value = e.matches
+}
+onMounted(() => {
+  wideQuery = window.matchMedia('(min-width: 64rem)')
+  onWidth(wideQuery)
+  wideQuery.addEventListener('change', onWidth)
+})
+onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWidth))
+
+const directions = computed(() => venue.value ? directionsUrl(venue.value) : null)
+const facts = computed(() => venue.value ? venueFacts(venue.value) : '')
+
+// Anyone signed in may claim a venue, except staff and its verified owner
+const canClaim = computed(() => loggedIn.value && ownerChecked.value && !isAdminOrModerator.value && !isVenueModerator.value)
+
+// The venue's picture, or its logo without one
+const pictureUrl = computed(() => venue.value?.imageUrl || venue.value?.logoUrl || null)
+const isLogo = computed(() => !venue.value?.imageUrl && !!venue.value?.logoUrl)
+const picture = ref(true)
+const pictureEl = ref<HTMLImageElement | null>(null)
+// A picture that failed before the page came alive never reports it
+onMounted(() => {
+  const img = pictureEl.value
+  if (img && img.complete && img.naturalWidth === 0) picture.value = false
 })
 
 const seoDescription = computed(() => {
   if (!venue.value) return ''
   const desc = venue.value.description?.slice(0, 160)
   if (desc) return desc
-  return `Upcoming live music shows at ${venue.value.name} in ${venue.value.city}, ${venue.value.state}. Browse events and get tickets.`
+  const place = [venue.value.city, venue.value.state].filter(Boolean).join(', ')
+  return `Upcoming events at ${venue.value.name}${place ? ` in ${place}` : ''}. Browse events and get tickets.`
 })
 
 const canonicalUrl = computed(() => {
@@ -170,312 +224,287 @@ useHead({
 </script>
 
 <template>
-  <div v-if="venue">
-    <!-- Header with optional banner image -->
+  <div
+    v-if="venue"
+    class="max-w-6xl mx-auto"
+  >
+    <!-- Only for people who can act on this venue -->
     <div
-      class="relative text-white py-12 -mx-4 sm:-mx-6 lg:-mx-8 -mt-6 px-4 sm:px-6 lg:px-8 mb-8 min-h-[280px] sm:min-h-[320px] flex items-end"
-      :class="venue.imageUrl ? '' : 'bg-gray-900'"
+      v-if="isVenueModerator || isAdminOrModerator"
+      class="look-on-soft mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md bg-soft px-4 py-2 text-sm"
     >
-      <!-- Banner image background -->
-      <div
-        v-if="venue.imageUrl"
-        class="absolute inset-0 overflow-hidden"
+      <NuxtLink
+        v-if="isVenueModerator"
+        :to="`/venues/${venue.slug}/moderate`"
+        class="look-link"
       >
-        <img
-          :src="venue.imageUrl"
-          :alt="`${venue.name} banner`"
-          class="w-full h-full object-cover object-center"
+        Manage submissions
+      </NuxtLink>
+      <template v-if="isAdminOrModerator">
+        <span class="text-mute">Staff</span>
+        <NuxtLink
+          :to="`/admin/venues/${venue.id}/edit`"
+          class="look-link"
         >
-        <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/20" />
+          Edit
+        </NuxtLink>
+      </template>
+    </div>
+
+    <p class="mb-6 text-sm">
+      <button
+        v-if="fromVenues"
+        type="button"
+        class="look-link"
+        @click="router.back()"
+      >
+        Back to venues
+      </button>
+      <NuxtLink
+        v-else
+        to="/venues"
+        class="look-link"
+      >
+        All venues
+      </NuxtLink>
+    </p>
+
+    <div
+      class="venue-page"
+      :class="{ 'no-picture': !(pictureUrl && picture) }"
+    >
+      <!-- The venue's own picture, at its own shape -->
+      <div
+        v-if="pictureUrl && picture"
+        class="venue-picture"
+      >
+        <div
+          class="venue-picture-frame look-poster look-poster-whole"
+          :class="{ 'is-logo': isLogo }"
+        >
+          <img
+            ref="pictureEl"
+            :src="pictureUrl"
+            :alt="isLogo ? `${venue.name} logo` : venue.name"
+            @error="picture = false"
+          >
+        </div>
       </div>
 
-      <div class="relative max-w-4xl mx-auto">
-        <!-- Admin buttons — subtle, top-right -->
-        <div
-          v-if="isVenueModerator || (loggedIn && !isAdminOrModerator) || isAdminOrModerator"
-          class="flex items-center justify-end gap-2 mb-4"
-        >
-          <UButton
-            v-if="isVenueModerator"
-            :to="`/venues/${venue.slug}/moderate`"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-shield-check"
-            size="sm"
-            class="text-white/80 hover:text-white"
-          >
-            Manage Submissions
-          </UButton>
-          <UButton
-            v-else-if="loggedIn && !isAdminOrModerator"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-shield-check"
-            size="sm"
-            class="text-white/80 hover:text-white"
-            @click="claimModalOpen = true;"
-          >
-            Claim Venue
-          </UButton>
-          <UButton
-            v-if="isAdminOrModerator && venue"
-            :to="`/admin/venues/${venue.id}/edit`"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-pencil-square"
-            size="sm"
-            class="text-white/80 hover:text-white"
-          >
-            Edit
-          </UButton>
-        </div>
-
-        <!-- Venue identity -->
-        <div class="flex items-center gap-4">
-          <img
-            v-if="venue.logoUrl"
-            :src="venue.logoUrl"
-            :alt="`${venue.name} logo`"
-            class="h-20 w-20 object-contain bg-white/10 backdrop-blur rounded-lg p-2 border border-white/20"
-          >
-          <h1 class="text-3xl md:text-4xl font-bold drop-shadow-lg">
+      <!-- Who it is and what to do -->
+      <div class="venue-about min-w-0 space-y-6">
+        <div>
+          <h1 class="font-display text-4xl font-bold leading-tight text-ink sm:text-5xl">
             {{ venue.name }}
           </h1>
+          <p class="mt-3 text-lg text-ink">
+            {{ facts }}
+          </p>
         </div>
-      </div>
-    </div>
 
-    <div class="max-w-4xl mx-auto">
-      <!-- Description — standalone, not boxed -->
-      <p
-        v-if="venue.description"
-        class="text-gray-700 leading-relaxed mt-2"
-      >
-        {{ venue.description }}
-      </p>
-
-      <!-- Logistics + Map -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
-        <!-- Logistics panel -->
-        <div class="bg-gray-50 rounded-xl p-4 space-y-3">
-          <!-- Address -->
-          <a
-            v-if="venue.address"
-            :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([venue.address, venue.city, venue.state].filter(Boolean).join(', '))}`"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="flex items-start gap-3 text-gray-700 hover:text-primary-600 transition-colors"
-          >
-            <UIcon
-              name="i-heroicons-map-pin"
-              class="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0"
-            />
-            <span>{{ [venue.address, venue.city, venue.state].filter(Boolean).join(', ') }}</span>
-          </a>
-
-          <!-- Website -->
-          <a
-            v-if="venue.website"
-            :href="venue.website"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="flex items-center gap-3 text-gray-700 hover:text-primary-600 transition-colors"
-          >
-            <UIcon
-              name="i-heroicons-globe-alt"
-              class="w-5 h-5 text-gray-400 flex-shrink-0"
-            />
-            <span>Website</span>
-          </a>
-
-          <!-- Phone -->
-          <a
-            v-if="venue.phone"
-            :href="`tel:${venue.phone.replace(/\D/g, '')}`"
-            class="flex items-center gap-3 text-gray-700 hover:text-primary-600 transition-colors"
-          >
-            <UIcon
-              name="i-heroicons-phone"
-              class="w-5 h-5 text-gray-400 flex-shrink-0"
-            />
-            <span>{{ venue.phone }}</span>
-          </a>
-
-          <!-- Email -->
-          <a
-            v-if="venue.email"
-            :href="`mailto:${venue.email}`"
-            class="flex items-center gap-3 text-gray-700 hover:text-primary-600 transition-colors"
-          >
-            <UIcon
-              name="i-heroicons-envelope"
-              class="w-5 h-5 text-gray-400 flex-shrink-0"
-            />
-            <span class="truncate">{{ venue.email }}</span>
-          </a>
-
-          <!-- Save venue — matches contact row styling -->
-          <button
-            v-if="loggedIn"
-            class="flex items-center gap-3 pt-2 border-t border-gray-200 w-full text-left transition-colors group"
-            :class="isVenueFavorited(venue.id) ? 'text-red-500' : 'text-gray-700 hover:text-red-500'"
-            :disabled="togglingFavorite"
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            color="neutral"
+            :variant="inMyVenues ? 'outline' : 'solid'"
+            size="lg"
+            :icon="inMyVenues ? 'i-heroicons-check' : undefined"
+            :loading="togglingFavorite"
+            :aria-pressed="inMyVenues"
             @click="handleToggleFavorite"
           >
-            <UIcon
-              :name="isVenueFavorited(venue.id) ? 'i-heroicons-heart-solid' : 'i-heroicons-heart'"
-              class="w-5 h-5 flex-shrink-0"
-              :class="togglingFavorite && 'animate-pulse'"
-            />
-            <span>{{ isVenueFavorited(venue.id) ? 'Saved' : 'Save venue' }}</span>
-          </button>
-
-          <!-- Venue type + capacity — subtle metadata -->
-          <div
-            v-if="venue.venueType || venue.capacity"
-            class="flex items-center gap-4 pt-2 border-t border-gray-200 text-sm text-gray-600"
+            {{ inMyVenues ? 'In my venues' : 'Add to my venues' }}
+          </UButton>
+          <UButton
+            v-if="venue.website"
+            :to="venue.website"
+            target="_blank"
+            rel="noopener noreferrer"
+            color="neutral"
+            variant="outline"
+            size="lg"
+            external
           >
-            <span
-              v-if="venue.venueType"
-              class="flex items-center gap-1.5"
-            >
-              <UIcon
-                name="i-heroicons-building-storefront"
-                class="w-4 h-4 text-gray-400"
-              />
-              {{ venue.venueType.replace(/_/g, ' ') }}
-            </span>
-            <span
-              v-if="venue.capacity"
-              class="flex items-center gap-1.5"
-            >
-              <UIcon
-                name="i-heroicons-user-group"
-                class="w-4 h-4 text-gray-400"
-              />
-              {{ venue.capacity }} capacity
-            </span>
-          </div>
-        </div>
-
-        <!-- Map -->
-        <div
-          v-if="venue.latitude && venue.longitude"
-          class="space-y-2"
-        >
-          <div class="h-56 rounded-xl overflow-hidden bg-gray-100">
-            <VenueMap
-              :key="`venue-${venue.latitude}-${venue.longitude}`"
-              :venues="[{
-                id: 'single-venue',
-                name: venue.name,
-                slug: '',
-                latitude: venue.latitude,
-                longitude: venue.longitude,
-                city: venue.city,
-                address: venue.address
-              }]"
-              :force-center="true"
-              class="w-full h-full"
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- Accessibility info -->
-      <div
-        v-if="venue.accessibilityInfo"
-        class="mt-5 bg-blue-50 rounded-xl p-4"
-      >
-        <h3 class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-2">
-          <UIcon
-            name="i-heroicons-information-circle"
-            class="w-4 h-4 text-blue-500"
-          />
-          Accessibility
-        </h3>
-        <p class="text-sm text-gray-700 whitespace-pre-line">
-          {{ venue.accessibilityInfo }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Events Section -->
-    <div class="max-w-4xl mx-auto mt-10 pt-8 border-t border-gray-200">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-xl font-bold text-gray-900">
-          Upcoming Events
-          <span
-            v-if="events.length > 0"
-            class="text-gray-400 font-normal"
-          >{{ events.length }}</span>
-        </h2>
-
-        <div class="flex items-center gap-4">
+            Website
+          </UButton>
+          <UButton
+            v-if="directions"
+            :to="directions"
+            target="_blank"
+            rel="noopener noreferrer"
+            color="neutral"
+            variant="outline"
+            size="lg"
+            external
+          >
+            Directions
+          </UButton>
           <VenueCalendarLink
             v-if="data?.calendarFeed"
             :slug="venue.slug"
           />
-
-          <!-- View Toggle Buttons -->
-          <div
-            v-if="events.length > 0"
-            class="flex gap-1 bg-gray-100 rounded-lg p-1"
-            role="group"
-            aria-label="View mode"
-          >
-            <button
-              :class="[
-                'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                viewMode === 'card'
-                  ? 'bg-white shadow-sm text-primary-600'
-                  : 'text-gray-600 hover:text-gray-800'
-              ]"
-              aria-label="Card view"
-              :aria-pressed="viewMode === 'card'"
-              @click="viewMode = 'card'"
-            >
-              <UIcon
-                name="i-heroicons-squares-2x2"
-                class="w-4 h-4 sm:w-5 sm:h-5"
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              :class="[
-                'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                viewMode === 'compact'
-                  ? 'bg-white shadow-sm text-primary-600'
-                  : 'text-gray-600 hover:text-gray-800'
-              ]"
-              aria-label="Compact view"
-              :aria-pressed="viewMode === 'compact'"
-              @click="viewMode = 'compact'"
-            >
-              <UIcon
-                name="i-heroicons-bars-3"
-                class="w-4 h-4 sm:w-5 sm:h-5"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
         </div>
+
+        <p
+          v-if="venue.description"
+          class="text-lg leading-relaxed text-ink whitespace-pre-line"
+        >
+          {{ venue.description }}
+        </p>
       </div>
 
-      <EventList
-        :events="events"
-        :view-mode="viewMode"
-        :hide-venue="true"
-        :day-heading-level="3"
+      <!-- What it is like to go. In the page where it is read in the order it
+           is seen: beside the picture on wide screens, after the events on
+           phones. Phones until the width is known, which the server cannot. -->
+      <VenueDetails
+        v-if="wide"
+        class="venue-details"
+        :venue="venue"
+        :can-claim="canClaim"
+        @claim="claimModalOpen = true"
+      />
+      <!-- The events, in the same rows as the home page -->
+      <section
+        class="venue-events"
+        aria-labelledby="venue-events-heading"
+      >
+        <div class="mb-6 flex flex-wrap items-baseline gap-x-5 gap-y-3">
+          <h2
+            id="venue-events-heading"
+            class="font-display text-2xl font-bold text-ink sm:text-3xl"
+          >
+            {{ eventsHeading(eventCount, venue.name) }}
+          </h2>
+          <template v-if="eventCount > 0">
+            <!-- The events list knows only venues that are open -->
+            <NuxtLink
+              v-if="venue.isActive"
+              :to="homeListPath(venue.slug)"
+              class="look-link"
+            >
+              {{ eventCount > events.length ? `See all ${eventCount} on the events list` : 'See these on the events list' }}
+            </NuxtLink>
+            <ViewModeSwitch
+              v-model="viewMode"
+              class="inline-flex sm:ml-auto"
+            />
+          </template>
+        </div>
+
+        <!-- One venue rarely has two events a day, so posters go in a grid,
+             each with its day, rather than a row per day -->
+        <div
+          v-if="eventCount > 0 && viewMode === 'card'"
+          class="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4"
+        >
+          <PosterCard
+            v-for="e in events"
+            :key="e.id"
+            :event="e"
+            :heading-level="3"
+            with-day
+          />
+        </div>
+        <EventList
+          v-else-if="eventCount > 0"
+          :events="events"
+          view-mode="compact"
+          :hide-venue="true"
+          :day-heading-level="3"
+        />
+      </section>
+
+      <VenueDetails
+        v-if="!wide"
+        class="venue-details"
+        :venue="venue"
+        :can-claim="canClaim"
+        @claim="claimModalOpen = true"
       />
     </div>
+
     <FloatingChatButton always-visible />
 
     <VenueClaimModal
-      v-if="venue"
       v-model:open="claimModalOpen"
       :venue-id="venue.id"
       :venue-name="venue.name"
     />
   </div>
 </template>
+
+<style scoped>
+/* Phones: what it is, its events, then the practical details. Wide screens:
+   the picture on the left, what it is and the details on the right, the
+   events across the page beneath. */
+.venue-page {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "picture" "about" "events" "details";
+}
+
+.venue-picture { grid-area: picture; }
+
+/* The poster frame sits its picture at the foot; here it starts at the top */
+.venue-picture-frame { align-items: flex-start; }
+
+/* On phones the picture leaves the name in view */
+.venue-picture-frame img { max-height: 20rem; }
+
+/* A logo is a mark, not a photo: whole, on a tile in the header's dark,
+   since venue logos are mostly drawn light for dark backgrounds (the old
+   page showed them on its dark banner) */
+.venue-picture-frame.is-logo {
+  aspect-ratio: auto;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem;
+  border-radius: 8px;
+  background: var(--look-header);
+}
+
+.venue-picture-frame.is-logo img {
+  max-height: 8rem;
+  object-fit: contain;
+  border-radius: 0;
+}
+.venue-about { grid-area: about; }
+.venue-details { grid-area: details; }
+.venue-events { grid-area: events; }
+
+@media (min-width: 1024px) {
+  .venue-page {
+    column-gap: 3rem;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "picture about"
+      "picture details"
+      "events events";
+  }
+
+  /* Without a picture, what it is and its details take the page's width */
+  .venue-page.no-picture {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "about details"
+      "events events";
+  }
+
+  .venue-events {
+    margin-top: 1rem;
+  }
+
+  /* Stays in view beside the details, as the event page's poster does, and
+     stops where they end: its cell runs the height of the details */
+  .venue-picture-frame {
+    position: sticky;
+    top: 1.5rem;
+  }
+
+  .venue-picture-frame img { max-height: 40rem; }
+
+  .venue-picture-frame.is-logo img { max-height: 12rem; }
+}
+</style>

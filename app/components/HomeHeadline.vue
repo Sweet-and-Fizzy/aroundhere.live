@@ -172,25 +172,10 @@ const areaFigures = computed(() => {
       </button>
 
       <!-- On phones the choice is in the filter bar -->
-      <div
-        class="ml-auto hidden lg:inline-flex rounded-lg ring-[1.5px] ring-ink overflow-hidden"
-        role="group"
-        aria-label="How events are shown"
-      >
-        <button
-          v-for="choice in [{ value: 'card', label: 'Posters' }, { value: 'compact', label: 'List' }] as const"
-          :key="choice.value"
-          type="button"
-          class="px-3.5 py-1.5 font-semibold transition-colors"
-          :class="viewMode === choice.value
-            ? 'bg-ink text-on-ink cursor-default'
-            : 'bg-paper text-ink hover:bg-marker hover:text-on-marker'"
-          :aria-pressed="viewMode === choice.value"
-          @click="viewMode = choice.value"
-        >
-          {{ choice.label }}
-        </button>
-      </div>
+      <ViewModeSwitch
+        v-model="viewMode"
+        class="ml-auto hidden lg:inline-flex"
+      />
     </div>
 
     <p
