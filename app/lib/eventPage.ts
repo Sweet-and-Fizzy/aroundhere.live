@@ -91,3 +91,12 @@ export function tidyDescription(html: string): string {
     .replace(new RegExp(`(<\\/${BLOCK}>\\s*)${BR}\\s*`, 'gi'), '$1')
     .replace(new RegExp(`${BR}\\s*(?=<${BLOCK}\\b)`, 'gi'), '')
 }
+
+/** An event lasts this long when its listing gives no end */
+export const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000
+
+/** Whether an event has ended: past its end, or three hours after its start without one */
+export function eventIsOver(startsAt: string | Date, endsAt: string | Date | null | undefined, now = new Date()): boolean {
+  const end = endsAt ? new Date(endsAt) : new Date(new Date(startsAt).getTime() + DEFAULT_EVENT_DURATION_MS)
+  return end.getTime() < now.getTime()
+}

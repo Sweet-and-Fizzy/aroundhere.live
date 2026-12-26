@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameFromList, cardWhen, priceAndAge, sayTheSame, shortDay, tidyDescription, whenLine } from '../eventPage'
+import { cameFromList, cardWhen, eventIsOver, priceAndAge, sayTheSame, shortDay, tidyDescription, whenLine } from '../eventPage'
 
 describe('whether the visitor came from the events list on this site', () => {
   it('is true for the home page, with or without filters', () => {
@@ -126,5 +126,19 @@ describe('tidying the description markup from the venue', () => {
     expect(tidyDescription('<p>One.<br></p>')).toBe('<p>One.</p>')
     expect(tidyDescription('<ul><li><div>No drum kits<br>&nbsp;&nbsp;</div></li></ul>'))
       .toBe('<ul><li><div>No drum kits</div></li></ul>')
+  })
+})
+
+describe('whether an event is over', () => {
+  const now = new Date('2026-12-26T23:00:00Z')
+
+  it('is once its end has passed', () => {
+    expect(eventIsOver('2026-12-26T18:00:00Z', '2026-12-26T22:00:00Z', now)).toBe(true)
+    expect(eventIsOver('2026-12-26T18:00:00Z', '2026-12-27T01:00:00Z', now)).toBe(false)
+  })
+
+  it('takes three hours from the start when no end is given', () => {
+    expect(eventIsOver('2026-12-26T19:30:00Z', null, now)).toBe(true)
+    expect(eventIsOver('2026-12-26T20:30:00Z', null, now)).toBe(false)
   })
 })
