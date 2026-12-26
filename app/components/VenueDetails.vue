@@ -2,8 +2,9 @@
 import { addressLine, phoneHref, websiteName } from '~/lib/venuePage'
 
 // A venue's practical details: the map, address and contact links, getting
-// in and the claim link. The venue page places it beside its
-// picture on wide screens and after the events on phones.
+// in, and the links to claim the venue and to report a problem. The venue
+// page places it beside its picture on wide screens and after the events on
+// phones.
 const props = defineProps<{
   venue: {
     name: string
@@ -20,7 +21,7 @@ const props = defineProps<{
   canClaim: boolean
 }>()
 
-const emit = defineEmits<{ claim: [] }>()
+const emit = defineEmits<{ claim: [], report: [] }>()
 
 const address = computed(() => addressLine(props.venue))
 const hasMap = computed(() => props.venue.latitude != null && props.venue.longitude != null)
@@ -97,6 +98,16 @@ const hasMap = computed(() => props.venue.latitude != null && props.venue.longit
         @click="emit('claim')"
       >
         Claim it
+      </button>
+    </p>
+
+    <p class="text-sm text-mute">
+      Something wrong here? <button
+        type="button"
+        class="look-link"
+        @click="emit('report')"
+      >
+        Report a problem
       </button>
     </p>
   </div>

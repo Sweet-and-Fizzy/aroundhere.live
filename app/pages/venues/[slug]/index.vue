@@ -97,6 +97,7 @@ const isAdminOrModerator = computed(() => {
 
 // Venue claim modal
 const claimModalOpen = ref(false)
+const reportOpen = ref(false)
 
 // Check if user is a verified moderator of this venue
 const isVenueModerator = ref(false)
@@ -361,6 +362,7 @@ useHead({
         :venue="venue"
         :can-claim="canClaim"
         @claim="claimModalOpen = true"
+        @report="reportOpen = true"
       />
       <!-- The events, in the same rows as the home page -->
       <section
@@ -419,6 +421,7 @@ useHead({
         :venue="venue"
         :can-claim="canClaim"
         @claim="claimModalOpen = true"
+        @report="reportOpen = true"
       />
     </div>
 
@@ -428,6 +431,12 @@ useHead({
       v-model:open="claimModalOpen"
       :venue-id="venue.id"
       :venue-name="venue.name"
+    />
+    <ReportProblemDialog
+      :id="venue.id"
+      v-model:open="reportOpen"
+      kind="venue"
+      :name="venue.name"
     />
   </div>
 </template>

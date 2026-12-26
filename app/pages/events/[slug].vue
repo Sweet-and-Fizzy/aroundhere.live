@@ -1087,11 +1087,12 @@ useHead({
     </div>
     <FloatingChatButton always-visible />
 
-    <EventReportModal
+    <ReportProblemDialog
       v-if="event"
+      :id="event.id"
       v-model:open="reportModalOpen"
-      :event-id="event.id"
-      :event-title="event.title"
+      kind="event"
+      :name="event.title"
     />
   </div>
 </template>
