@@ -4,9 +4,11 @@ const findUnique = vi.fn()
 const update = vi.fn()
 const create = vi.fn()
 const setUserSession = vi.fn()
+const sendConfirmAddressLink = vi.fn()
 
 vi.mock('../../../utils/prisma', () => ({ prisma: { user: { findUnique, update, create } } }))
 vi.mock('../../../utils/auth-rate-limit', () => ({ enforceAuthRateLimit: vi.fn() }))
+vi.mock('../../../utils/confirm-address', () => ({ sendConfirmAddressLink }))
 vi.mock('bcrypt', () => ({ default: { hash: vi.fn(async () => 'hashed') } }))
 
 let body: { email: string; password: string }
@@ -20,6 +22,7 @@ const register = (await import('../register.post')).default as unknown as (event
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sendConfirmAddressLink.mockResolvedValue(undefined)
   body = { email: 'someone@example.com', password: 'long-enough-password' }
 })
 
@@ -70,5 +73,33 @@ describe('registering with an email address', () => {
     const without = await register({}).catch((e: Error) => e.message)
 
     expect(without).toBe(withPassword)
+  })
+
+  it('sends a new account a link to confirm its address', async () => {
+    findUnique.mockResolvedValue(null)
+    create.mockResolvedValue({ id: 'u1', email: 'someone@example.com', role: 'USER' })
+    await register({})
+    expect(sendConfirmAddressLink).toHaveBeenCalledWith({ id: 'u1', email: 'someone@example.com' })
+  })
+
+  it('still creates the account when the link cannot be sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    findUnique.mockResolvedValue(null)
+    create.mockResolvedValue({ id: 'u1', email: 'someone@example.com', role: 'USER' })
+    sendConfirmAddressLink.mockRejectedValue(new Error('mail down'))
+    expect((await register({})).success).toBe(true)
+  })
+
+  it('sends nothing to an address that already has an account', async () => {
+    findUnique.mockResolvedValue({ id: 'u1', email: 'someone@example.com', role: 'USER', passwordHash: 'x' })
+    await expect(register({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(sendConfirmAddressLink).not.toHaveBeenCalled()
+  })
+
+  it.each(['x0 <victim@example.com>', 'x<victim@example.com>', 'a@b', 'a@b.c,d@e.f', 'plain'])('refuses %s, which is not one address', async (email) => {
+    body = { email, password: 'long-enough-password' }
+    await expect(register({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(create).not.toHaveBeenCalled()
+    expect(sendConfirmAddressLink).not.toHaveBeenCalled()
   })
 })

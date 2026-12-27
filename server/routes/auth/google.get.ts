@@ -1,6 +1,7 @@
 import { sendRedirect, getQuery, getCookie, setCookie, deleteCookie } from 'h3'
 import { prisma } from '../../utils/prisma'
 import { needsAreaStep } from '../../utils/account-area'
+import { provenAddress } from '../../utils/proven-address'
 import { afterSignInPath } from '../../../shared/utils/chooseArea'
 import { safeRedirectPath } from '../../../shared/utils/safeRedirect'
 
@@ -25,6 +26,7 @@ const googleHandler = defineOAuthGoogleEventHandler({
 
     try {
       // Find existing user by email or Google ID
+      let passwordRemoved = false
       let user = await prisma.user.findFirst({
         where: {
           OR: [
@@ -34,6 +36,10 @@ const googleHandler = defineOAuthGoogleEventHandler({
         },
       })
 
+      if (user && !user.isActive) {
+        return sendRedirect(event, '/login?error=account_disabled')
+      }
+
       if (user) {
         // Update existing user with Google ID if not set, and ensure 'google' is in authMethods
         const updates: Record<string, unknown> = {}
@@ -42,13 +48,15 @@ const googleHandler = defineOAuthGoogleEventHandler({
           updates.googleId = googleUser.sub
         }
 
-        if (!user.authMethods.includes('google')) {
-          updates.authMethods = { push: 'google' }
-        }
+        // Google has checked its own address, which proves the account's only
+        // when they are the same
+        const proven = user.email.toLowerCase() === email ? provenAddress(user) : {}
+        Object.assign(updates, proven)
+        passwordRemoved = 'passwordHash' in proven
 
-        // Always mark email as verified when using Google OAuth
-        if (!user.emailVerified) {
-          updates.emailVerified = true
+        const methods = 'passwordHash' in proven ? proven.authMethods : user.authMethods
+        if (!methods.includes('google')) {
+          updates.authMethods = [...methods, 'google']
         }
 
         // Update display name if not set
@@ -58,7 +66,8 @@ const googleHandler = defineOAuthGoogleEventHandler({
 
         if (Object.keys(updates).length > 0) {
           user = await prisma.user.update({
-            where: { id: user.id },
+            // Drop only the password that was read, not one reset at this moment
+            where: { id: user.id, ...(passwordRemoved && { passwordHash: user.passwordHash }) },
             data: updates,
           })
         }
@@ -75,11 +84,6 @@ const googleHandler = defineOAuthGoogleEventHandler({
         })
       }
 
-      // Check if account is active
-      if (!user.isActive) {
-        return sendRedirect(event, '/login?error=account_disabled')
-      }
-
       const needsArea = await needsAreaStep(prisma, user)
 
       // Set user session
@@ -90,6 +94,11 @@ const googleHandler = defineOAuthGoogleEventHandler({
           role: user.role,
         },
       })
+
+      if (passwordRemoved) {
+        // The page reads this once, to say so
+        setCookie(event, 'password-removed', '1', { secure: !import.meta.dev, sameSite: 'lax', maxAge: 600, path: '/' })
+      }
 
       return sendRedirect(event, afterSignInPath(redirectTo, needsArea))
     } catch (error) {

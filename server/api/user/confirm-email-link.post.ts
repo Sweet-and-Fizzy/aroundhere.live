@@ -1,13 +1,12 @@
 /**
  * POST /api/user/confirm-email-link
- * Emails the signed-in account a sign-in link at its own address; opening it
- * confirms the address, which the weekly email needs. The address comes from
- * the account and nothing is read from the request. It shares the sign-in
- * link's limits.
+ * Emails the signed-in account a link that confirms its own address, which the
+ * weekly email needs. The address comes from the account and nothing is read
+ * from the request. It shares the sign-in link's limits.
  */
 import prisma from '../../utils/prisma'
 import { enforceAuthRateLimit } from '../../utils/auth-rate-limit'
-import { sendSignInLink } from '../../utils/sign-in-link'
+import { sendConfirmAddressLink } from '../../utils/confirm-address'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -31,7 +30,7 @@ export default defineEventHandler(async (event) => {
   enforceAuthRateLimit(event, 'magic-link', user.email)
 
   try {
-    await sendSignInLink(user)
+    await sendConfirmAddressLink(user)
   } catch (error) {
     console.error('Error sending confirmation link:', error)
     throw createError({ statusCode: 500, message: 'Failed to send the link' })

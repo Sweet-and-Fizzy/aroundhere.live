@@ -1,3 +1,19 @@
+<script setup lang="ts">
+// Google sign-in is a redirect, so what it has to say waits in a cookie
+const passwordRemoved = useCookie<unknown>('password-removed')
+const toast = useToast()
+
+onMounted(() => {
+  if (!passwordRemoved.value) return
+  passwordRemoved.value = null
+  toast.add({
+    title: 'Your password was removed',
+    description: 'It was set before this email address was confirmed. To set a new one, use "Forgot password" when you sign in. A calendar app subscribed to your events will need subscribing again too.',
+    duration: 20000,
+  })
+})
+</script>
+
 <template>
   <UApp>
     <!-- Skip link for keyboard navigation -->

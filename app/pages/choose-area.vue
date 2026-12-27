@@ -24,6 +24,8 @@ const weeklyEmailAtLoad = ref(false)
 const weeklyEmail = ref(false)
 // The weekly email only goes to a confirmed address
 const emailVerified = ref(true)
+// Signing up with a password sends the link without being asked
+const confirmLinkSent = ref(false)
 const confirmLink = ref<'idle' | 'sending' | 'sent' | 'failed'>('idle')
 const loading = ref(true)
 const saving = ref(false)
@@ -73,6 +75,7 @@ onMounted(async () => {
     const choices = await $fetch('/api/user/area-choices')
     areas.value = choices.areas
     emailVerified.value = choices.emailVerified
+    confirmLinkSent.value = choices.confirmLinkSent
     weeklyEmailAtLoad.value = choices.weeklyEmail
     weeklyEmail.value = choices.weeklyEmail
 
@@ -237,7 +240,7 @@ useSeoMeta({
             v-if="weeklyEmail && !emailVerified"
             class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600"
           >
-            <span>We'll start once you confirm your email address.</span>
+            <span>We'll start once you confirm your email address.{{ confirmLinkSent ? ' We\'ve emailed you a link.' : '' }}</span>
             <span
               v-if="confirmLink === 'sent'"
               role="status"
@@ -250,7 +253,7 @@ useSeoMeta({
               :disabled="confirmLink === 'sending'"
               @click="sendConfirmLink"
             >
-              Send me the link
+              {{ confirmLinkSent ? 'Send it again' : 'Send me the link' }}
             </button>
             <span
               v-if="confirmLink === 'failed'"

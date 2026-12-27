@@ -1,3 +1,4 @@
+import { isEmailAddress } from '../../utils/email-address'
 import { prisma } from '../../utils/prisma'
 import { enforceAuthRateLimit } from '../../utils/auth-rate-limit'
 import { sendSignInLink } from '../../utils/sign-in-link'
@@ -5,7 +6,7 @@ import { sendSignInLink } from '../../utils/sign-in-link'
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ email: string; redirect?: string }>(event)
 
-  if (!body.email || !body.email.includes('@')) {
+  if (!isEmailAddress(body.email)) {
     throw createError({
       statusCode: 400,
       message: 'Valid email address is required',

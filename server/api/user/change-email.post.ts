@@ -1,5 +1,6 @@
 import { getRequestIP } from 'h3'
 import prisma from '../../utils/prisma'
+import { isEmailAddress } from '../../utils/email-address'
 import { checkRateLimit } from '../../utils/rate-limit'
 import { randomBytes } from 'crypto'
 import { createCheckedSend } from '../../utils/email-send'
@@ -32,8 +33,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Basic email validation
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(newEmail)) {
+  if (!isEmailAddress(newEmail) || newEmail !== newEmail.trim()) {
     throw createError({
       statusCode: 400,
       message: 'Invalid email address',

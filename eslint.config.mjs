@@ -38,6 +38,7 @@ const nuxtGlobals = {
   $fetch: 'readonly',
   useEvents: 'readonly',
   useToast: 'readonly',
+  useCookie: 'readonly',
   // Nuxt auth utils
   useUserSession: 'readonly',
   getUserSession: 'readonly',

@@ -152,6 +152,67 @@ interface FavoriteEvent {
   matchedGenres: string[]
 }
 
+/** The link that confirms a new account's address. Rejects when it is not sent. */
+export async function sendConfirmAddressEmail(email: string, link: string): Promise<void> {
+  const config = useRuntimeConfig()
+  const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
+
+  // Log the link for local development
+  if (process.dev) {
+    console.log(`\n========== CONFIRM ADDRESS ==========\n${email}\n${link}\n`)
+  }
+
+  await sendEmail('confirm address', {
+    from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
+    to: email,
+    subject: 'Confirm your email address',
+    html: emailLayout({
+      logoUrl: `${baseUrl}/around-here-logo-email.png`,
+      content: `
+          <h2 style="color: #111827; margin-top: 0; font-size: 20px; font-weight: 600;">Confirm your email address</h2>
+
+          <p style="color: #4b5563; font-size: 15px; margin-bottom: 28px;">
+            Someone signed up for AroundHere with this address. If that was you, confirm it so the Wednesday email can reach you.
+          </p>
+
+          <div style="text-align: center; margin: 32px 0;">
+            <a href="${link}"
+               style="background-color: #111827;
+                      color: #ffffff;
+                      text-decoration: none;
+                      padding: 14px 32px;
+                      border-radius: 8px;
+                      font-weight: 600;
+                      font-size: 15px;
+                      display: inline-block;">
+              Confirm this address
+            </a>
+          </div>
+
+          <p style="color: #6b7280; font-size: 13px; margin-top: 32px;">
+            If it wasn't you, ignore this email and don't press the button.
+          </p>
+        `,
+      footerContent: `
+          <p style="color: #9ca3af; font-size: 12px; margin: 0;">
+            This link lasts 24 hours.
+          </p>
+        `,
+    }),
+    text: `
+Confirm your email address
+
+Someone signed up for AroundHere with this address. If that was you, confirm it so the Wednesday email can reach you:
+
+${link}
+
+This link lasts 24 hours.
+
+If it wasn't you, ignore this email and don't open the link.
+      `.trim(),
+  })
+}
+
 export async function sendMagicLinkEmail(email: string, magicLink: string) {
   const config = useRuntimeConfig()
   const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
