@@ -82,7 +82,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
         <NuxtLink
           to="/"
           class="flex-shrink-0 rounded"
-          aria-label="AroundHere home"
+          aria-label="AroundHere.live home"
         >
           <HeaderLogo
             :playing="logoPlaying"

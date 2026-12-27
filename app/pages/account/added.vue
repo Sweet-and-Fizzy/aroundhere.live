@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useSeoMeta({ title: 'Events you added - AroundHere' })
+useSeoMeta({ title: 'Events you added - AroundHere.live' })
 </script>
 
 <template>

@@ -2,7 +2,7 @@
 import { shallowRef } from 'vue'
 import { settingSaver, type SettingSaver } from '~/lib/accountSettings'
 
-useSeoMeta({ title: 'Wednesday email - AroundHere' })
+useSeoMeta({ title: 'Wednesday email - AroundHere.live' })
 
 interface EmailSettings {
   enableRecommendations: boolean

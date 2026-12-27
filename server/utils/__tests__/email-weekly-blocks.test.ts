@@ -22,7 +22,7 @@ describe('first email intro', () => {
   })
 
   it('renders as HTML', () => {
-    expect(renderFirstEmailIntro('Western MA')).toContain('Welcome to your AroundHere weekly roundup.')
+    expect(renderFirstEmailIntro('Western MA')).toContain('Welcome to the AroundHere.live Wednesday email.')
   })
 
   it('writes the area name safely into the HTML, and leaves the plain text as it is', () => {

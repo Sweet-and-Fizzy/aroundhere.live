@@ -121,12 +121,12 @@ function emailLayout(options: {
           <!--[if mso]>
           <table role="presentation" align="center"><tr><td>
           <![endif]-->
-          <img src="${options.logoUrl}" alt="AroundHere.Live" style="height: 28px; width: auto; display: inline-block;" />
+          <img src="${options.logoUrl}" alt="AroundHere.live" style="height: 28px; width: auto; display: inline-block;" />
           <!--[if mso]>
           </td></tr></table>
           <![endif]-->
           <div style="display: none; max-height: 0; overflow: hidden; color: #ffffff; font-size: 20px; font-weight: 700; letter-spacing: -0.5px;">
-            AroundHere<span style="color: #22c55e; font-weight: 400;">.Live</span>
+            AroundHere.live
           </div>
         </div>
 
@@ -175,7 +175,7 @@ export async function sendMagicLinkEmail(email: string, magicLink: string) {
     await sendEmail('magic link', {
       from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
       to: email,
-      subject: 'Sign in to AroundHere',
+      subject: 'Sign in to AroundHere.live',
       html: emailLayout({
         logoUrl,
         content: `
@@ -210,7 +210,7 @@ export async function sendMagicLinkEmail(email: string, magicLink: string) {
         `,
       }),
       text: `
-Sign in to AroundHere
+Sign in to AroundHere.live
 
 Click the link below to sign in to your account:
 
@@ -487,7 +487,7 @@ export async function sendEventReportAdminEmail(
             <a href="${baseUrl}/admin/reports" style="background-color: #111827; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;">Review Reports</a>
           </div>
         `,
-        footerContent: '<p style="color: #9ca3af; font-size: 12px; margin: 0;">Admin notification from AroundHere</p>',
+        footerContent: '<p style="color: #9ca3af; font-size: 12px; margin: 0;">Admin notification from AroundHere.live</p>',
       }),
     })
     return { success: true }
@@ -525,7 +525,7 @@ export async function sendEventSubmissionAdminEmail(
             <a href="${baseUrl}/admin/submissions" style="background-color: #111827; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;">Review Submissions</a>
           </div>
         `,
-        footerContent: '<p style="color: #9ca3af; font-size: 12px; margin: 0;">Admin notification from AroundHere</p>',
+        footerContent: '<p style="color: #9ca3af; font-size: 12px; margin: 0;">Admin notification from AroundHere.live</p>',
       }),
     })
     return { success: true }
@@ -554,15 +554,15 @@ export async function sendSubmissionStatusEmail(
   const content = isApproved
     ? `
       <h2 style="color: #111827; margin-top: 0; font-size: 20px; font-weight: 600;">Event Approved</h2>
-      <p style="color: #4b5563; font-size: 15px;">Your event <strong>${escapeHtml(params.eventTitle)}</strong> has been approved and is now live on AroundHere.</p>
+      <p style="color: #4b5563; font-size: 15px;">Your event <strong>${escapeHtml(params.eventTitle)}</strong> is now listed on AroundHere.live.</p>
       <div style="text-align: center; margin: 32px 0;">
         <a href="${baseUrl}/events/${params.eventSlug}" style="background-color: #111827; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;">View Event</a>
       </div>
     `
     : `
       <h2 style="color: #111827; margin-top: 0; font-size: 20px; font-weight: 600;">Submission Not Approved</h2>
-      <p style="color: #4b5563; font-size: 15px;">Unfortunately, your event submission <strong>${escapeHtml(params.eventTitle)}</strong> was not approved. This may be because it didn't meet our listing guidelines or was a duplicate of an existing listing.</p>
-      <p style="color: #4b5563; font-size: 15px;">Feel free to submit a revised event if you think this was a mistake.</p>
+      <p style="color: #4b5563; font-size: 15px;">Your event <strong>${escapeHtml(params.eventTitle)}</strong> wasn't approved. Usually that means it was already listed or isn't the kind of event we list.</p>
+      <p style="color: #4b5563; font-size: 15px;">If you think that's a mistake, you can submit it again.</p>
     `
 
   try {
@@ -790,18 +790,18 @@ export async function sendRecommendationEmail(
   }
   const subject = subjectParts.length > 0
     ? `This week: ${subjectParts.join(' + ')}`
-    : 'Your weekly event roundup'
+    : 'Your week in events'
 
   // Build intro text
   const hasPersonalized = totalRecommendations > 0
   const hasAttendance = totalAttendance > 0
   let introText: string
   if (hasPersonalized && hasAttendance) {
-    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love and the week's listings.`
+    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} picked for you and the week's listings.`
   } else if (hasAttendance) {
     introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}. Here's what else is happening this week.`
   } else if (hasPersonalized) {
-    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love, plus the week's listings for your area.`
+    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} picked for you, plus the week's listings for your area.`
   } else {
     introText = `Here's what's happening this week in your area.`
   }
@@ -817,7 +817,7 @@ export async function sendRecommendationEmail(
           ${blocks.intro}
 
           <h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 600;">
-            Your Weekly Roundup
+            Your week
           </h2>
 
           <p style="color: #4b5563; font-size: 15px; margin-bottom: 28px;">
@@ -847,7 +847,7 @@ export async function sendRecommendationEmail(
         `,
         footerContent: `
           <p style="color: #6b7280; font-size: 12px; margin: 0 0 12px 0;">
-            <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere</a> aggregates local event listings from venues in your area. Always check the venue website before heading out to confirm times and details.
+            <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere.live</a> lists events from venues around your area. Details may change, so check the venue's website before heading out.
           </p>
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
             <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
@@ -1199,7 +1199,7 @@ function generateRecommendationPlainText(
 
   const hasPersonalized = favoriteArtistEvents.length > 0 || weekendPicks.length > 0 || comingUpPicks.length > 0
   const intro = hasPersonalized
-    ? 'Here are events we think you\'ll love, plus the week\'s listings for your area.'
+    ? 'Here are events picked for you, plus the week\'s listings for your area.'
     : 'Here\'s what\'s happening this week in your area.'
 
   const welcome = data.isFirstEmail
@@ -1207,15 +1207,15 @@ function generateRecommendationPlainText(
     : ''
 
   return `
-${welcome}Your Weekly Roundup
+${welcome}Your week
 
 ${intro}
 
 ${sections.join('\n\n---\n\n')}
 
 ---
-AroundHere aggregates local event listings from venues in your area.
-Always check the venue website before heading out to confirm times and details.
+AroundHere.live lists events from venues around your area.
+Details may change, so check the venue's website before heading out.
 
 Browse all events: ${baseUrl}/
 Manage preferences: ${baseUrl}/account/email
@@ -1267,8 +1267,8 @@ ${AREA_PROMPT_LINE}
 ${AREA_PROMPT_LINK}: ${chooseUrl}
 ${attendanceText ? `\n---\n\n${attendanceText}\n` : ''}
 ---
-AroundHere aggregates local event listings from venues in your area.
-Always check the venue website before heading out to confirm times and details.
+AroundHere.live lists events from venues around your area.
+Details may change, so check the venue's website before heading out.
 
 Manage preferences: ${baseUrl}/account/email
 Unsubscribe: ${unsubscribePageUrl}
@@ -1304,7 +1304,7 @@ Unsubscribe: ${unsubscribePageUrl}
         `,
         footerContent: `
           <p style="color: #6b7280; font-size: 12px; margin: 0 0 12px 0;">
-            <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere</a> aggregates local event listings from venues in your area. Always check the venue website before heading out to confirm times and details.
+            <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere.live</a> lists events from venues around your area. Details may change, so check the venue's website before heading out.
           </p>
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
             <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
@@ -1360,7 +1360,7 @@ export async function sendVenueModeratorSubmissionEmail(
             <a href="${baseUrl}/venues/${encodeURIComponent(params.venueSlug)}/moderate" style="background-color: #111827; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;">Review Submission</a>
           </div>
         `,
-        footerContent: `<p style="color: #9ca3af; font-size: 12px; margin: 0;">You're receiving this because you're a moderator for ${escapeHtml(params.venueName)} on AroundHere.</p>`,
+        footerContent: `<p style="color: #9ca3af; font-size: 12px; margin: 0;">You're receiving this because you're a moderator for ${escapeHtml(params.venueName)} on AroundHere.live.</p>`,
       }),
     })
     return { success: true }

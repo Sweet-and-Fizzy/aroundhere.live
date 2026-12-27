@@ -60,7 +60,7 @@ async function handleToggle(artist: Artist) {
 
 const tooltipText = computed(() => {
   if (!loggedIn.value) {
-    return 'Sign in to favorite artists'
+    return 'Sign in to follow artists'
   }
   return 'Favorite artists'
 })
@@ -125,7 +125,7 @@ const tooltipText = computed(() => {
               >
                 Sign in
               </NuxtLink>
-              to favorite artists and get notified about their shows.
+              to follow artists and get an email about their shows.
             </div>
           </template>
         </div>

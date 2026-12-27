@@ -689,7 +689,7 @@ onMounted(() => {
                       {{ biggerMapLine }}
                     </span>
                     <span class="text-sm text-mute">
-                      Filters update as you pan/zoom
+                      The list follows the map as you move it
                     </span>
                   </div>
                   <div class="flex gap-2">

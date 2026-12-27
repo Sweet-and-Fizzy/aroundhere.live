@@ -31,7 +31,7 @@ const enabledPlaylists = computed(() => {
 // Get user's current region from composable
 const { region: currentRegion, loaded: regionLoaded } = useCurrentRegion()
 
-// Selected region (null = All Regions/Global)
+// Selected region (null = All areas/Global)
 const selectedRegionId = ref<string | null>(null)
 
 // Initialize selection based on user's region
@@ -115,11 +115,11 @@ const config = useRuntimeConfig()
 const canonicalUrl = `${config.public.siteUrl}/playlist`
 
 useSeoMeta({
-  title: 'Live Music Playlist - AroundHere',
-  description: 'A Spotify playlist featuring artists playing live shows nearby. Updated daily with upcoming performances.',
+  title: 'Live music playlist - AroundHere.live',
+  description: 'Songs by artists with shows coming up nearby, on Spotify. Updated every day.',
   // Open Graph
-  ogTitle: 'Live Music Playlist - AroundHere',
-  ogDescription: 'A Spotify playlist featuring artists playing live shows nearby. Updated daily with upcoming performances.',
+  ogTitle: 'Live music playlist - AroundHere.live',
+  ogDescription: 'Songs by artists with shows coming up nearby, on Spotify. Updated every day.',
   ogUrl: canonicalUrl,
   ogType: 'music.playlist',
   ogImage: `${config.public.siteUrl}/og-image-playlist.png`,
@@ -127,8 +127,8 @@ useSeoMeta({
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
-  twitterTitle: 'Live Music Playlist - AroundHere',
-  twitterDescription: 'Discover artists playing live shows nearby with our daily-updated Spotify playlist.',
+  twitterTitle: 'Live music playlist - AroundHere.live',
+  twitterDescription: 'Songs by artists with shows coming up nearby, on Spotify. Updated every day.',
   twitterImage: `${config.public.siteUrl}/og-image-playlist.png`,
 })
 
@@ -143,10 +143,10 @@ useHead({
   <div class="max-w-4xl mx-auto">
     <header class="mb-8 text-center">
       <h1 class="text-3xl font-bold text-gray-900 mb-3">
-        Live Music Playlist
+        Live music playlist
       </h1>
       <p class="text-lg text-gray-600 max-w-2xl mx-auto">
-        Discover artists playing live shows nearby. This playlist is automatically updated daily with tracks from musicians with upcoming performances.
+        Songs by artists with shows coming up nearby, updated every day.
       </p>
     </header>
 
@@ -164,7 +164,7 @@ useHead({
             v-if="hasGlobalPlaylist"
             :value="null"
           >
-            All Regions
+            All areas
           </option>
           <option
             v-for="region in availableRegions"
@@ -213,28 +213,28 @@ useHead({
               name="i-heroicons-musical-note"
               class="w-5 h-5 text-primary-500 mt-0.5"
             />
-            <span>We match artists from upcoming local shows to their Spotify profiles</span>
+            <span>We find the artists with local shows coming up on Spotify</span>
           </li>
           <li class="flex items-start gap-2">
             <UIcon
               name="i-heroicons-arrow-path"
               class="w-5 h-5 text-primary-500 mt-0.5"
             />
-            <span>The playlist updates daily with 2-4 tracks per artist based on how soon they're playing</span>
+            <span>Each one gets 2 to 4 songs, more if they're playing soon</span>
           </li>
           <li class="flex items-start gap-2">
             <UIcon
               name="i-heroicons-calendar"
               class="w-5 h-5 text-primary-500 mt-0.5"
             />
-            <span>Shows happening sooner appear first so you can preview what's coming up</span>
+            <span>The soonest shows come first</span>
           </li>
           <li class="flex items-start gap-2">
             <UIcon
               name="i-heroicons-trash"
               class="w-5 h-5 text-primary-500 mt-0.5"
             />
-            <span>After a show passes, those tracks are removed to keep things fresh</span>
+            <span>Once a show is over, its songs come off the list</span>
           </li>
         </ul>
       </div>
@@ -249,7 +249,7 @@ useHead({
           · {{ playlist.region.name }}
         </span>
         <span v-else-if="!selectedRegionId">
-          · All Regions
+          · All areas
         </span>
       </div>
     </div>
@@ -264,7 +264,7 @@ useHead({
         class="w-16 h-16 text-gray-300 mx-auto mb-4"
       />
       <p class="text-gray-500">
-        No playlist configured yet. Check back soon!
+        There's no playlist here yet.
       </p>
     </div>
   </div>

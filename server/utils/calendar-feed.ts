@@ -13,7 +13,7 @@ import { buildCalendar, DEFAULT_CALENDAR_TIMEZONE, type IcalEvent } from './ical
  */
 
 export const FEED_EVENT_LIMIT = 500
-export const PERSONAL_FEED_NAME = 'My AroundHere events'
+export const PERSONAL_FEED_NAME = 'My AroundHere.live events'
 
 // An event stays in a feed until it has most likely ended, so tonight's show
 // does not vanish from a calendar while it is on

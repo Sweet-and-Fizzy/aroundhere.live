@@ -53,7 +53,7 @@ async function unsubscribe() {
 
       <template v-else>
         <p class="text-gray-700 mb-6">
-          Stop getting the AroundHere weekly email?
+          Stop getting the AroundHere.live weekly email?
         </p>
         <UButton
           :loading="status === 'working'"

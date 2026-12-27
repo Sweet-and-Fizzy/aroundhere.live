@@ -55,7 +55,7 @@ export function firstEmailIntro(regionName: string | null): string {
   const whatWeSend = regionName
     ? `Every Wednesday we send event listings for ${regionName}, plus picks based on what you like.`
     : 'Every Wednesday we send picks based on what you like.'
-  return `Welcome to your AroundHere weekly roundup. ${whatWeSend} You're getting this because you have an AroundHere account. You can unsubscribe any time with the link at the bottom of this email.`
+  return `Welcome to the AroundHere.live Wednesday email. ${whatWeSend} You're getting this because you have an AroundHere.live account. You can unsubscribe any time with the link at the bottom of this email.`
 }
 
 export function renderFirstEmailIntro(regionName: string | null): string {

@@ -171,8 +171,8 @@ async function handleSubmit() {
 
       if ((result as any).resubmitted) {
         toast.add({
-          title: 'Changes saved — re-review required',
-          description: 'Your event has been resubmitted for review because of major changes.',
+          title: 'Changes saved, waiting for review',
+          description: 'We check changes like these before they are listed.',
           color: 'warning',
         })
         router.push('/account/added')
@@ -225,7 +225,7 @@ async function handleSubmit() {
       } else {
         toast.add({
           title: 'Event submitted',
-          description: 'Your event has been submitted for review.',
+          description: 'We will email you when it is approved.',
           color: 'success',
         })
       }
@@ -244,8 +244,8 @@ async function handleSubmit() {
 }
 
 useSeoMeta({
-  title: isEditMode.value ? 'Edit Submission - AroundHere' : 'Submit an Event - AroundHere',
-  description: 'Submit an event to be listed on AroundHere',
+  title: isEditMode.value ? 'Edit your event - AroundHere.live' : 'Submit an event - AroundHere.live',
+  description: 'Submit an event to be listed on AroundHere.live',
 })
 </script>
 
@@ -255,7 +255,7 @@ useSeoMeta({
       {{ isEditMode ? 'Edit Submission' : 'Submit an Event' }}
     </h1>
     <p class="text-gray-600 mb-6">
-      {{ isEditMode ? 'Update your event.' : 'Add an event to AroundHere. Submissions are reviewed before appearing publicly.' }}
+      {{ isEditMode ? 'Update your event.' : 'Add an event to AroundHere.live.' }}
     </p>
 
     <!-- Info banner for new submissions -->
@@ -271,7 +271,7 @@ useSeoMeta({
         <p class="font-medium mb-1">
           How submissions work
         </p>
-        <p>Events are reviewed by our team before going live, usually within 24 hours. You'll receive an email when your event is approved.</p>
+        <p>We check each event before it's listed, usually within 24 hours, and email you when it's approved.</p>
       </div>
     </div>
 
@@ -286,9 +286,9 @@ useSeoMeta({
       />
       <div class="text-sm text-amber-800">
         <p class="font-medium mb-1">
-          Editing a live event
+          Editing a listed event
         </p>
-        <p>Minor changes (description, links, cover charge) will update immediately. Changing the title, date/time, or artists will require re-review.</p>
+        <p>Changes to the description, links or cover charge show right away. If you change the title, date, time or artists, we check it again first.</p>
       </div>
     </div>
 

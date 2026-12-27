@@ -99,7 +99,7 @@ const { open: chatOpen } = useChatPanel()
         Mostly straight from each venue's own calendar, checked twice a day. People add events too. Event pages link back to where the listing came from, so you can check the details before you head out.
       </p>
       <p class="mt-3">
-        If something's wrong, use "Report a problem" on the event or venue page and a person will fix it.
+        If something's wrong, use "Report a problem" on the event or venue page and we'll fix it.
       </p>
     </section>
 
