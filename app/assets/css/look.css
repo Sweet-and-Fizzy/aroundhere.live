@@ -115,9 +115,10 @@ h1, h2, h3 {
   text-underline-offset: 3px;
   /* One unbroken stroke, not gaps under every g, p, q and y */
   text-decoration-skip-ink: none;
-  padding: 0.05em 0.3em;
-  margin-left: -0.3em;
-  margin-right: -0.3em;
+  /* Narrower than a space, or the background covers the end of the word before */
+  padding: 0.05em 0.2em;
+  margin-left: -0.2em;
+  margin-right: -0.2em;
   cursor: pointer;
   background:
     /* Reaches a pixel past each edge: the marker image is drawn to whole

@@ -24,5 +24,7 @@ export async function sendSignInLink(user: { id: string; email: string }, redire
   const config = useRuntimeConfig()
   const baseUrl = config.public.siteUrl || `http://localhost:${process.env.PORT || 3000}`
   const redirectParam = redirect ? `&redirect=${encodeURIComponent(redirect)}` : ''
-  await sendMagicLinkEmail(user.email, `${baseUrl}/auth/verify?token=${token}${redirectParam}`)
+  const { success } = await sendMagicLinkEmail(user.email, `${baseUrl}/auth/verify?token=${token}${redirectParam}`)
+  // Said to the person, who would otherwise wait for a link that isn't coming
+  if (!success) throw new Error('The sign-in link could not be emailed')
 }

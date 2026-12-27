@@ -57,6 +57,7 @@ let n = 0
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sendMagicLinkEmail.mockResolvedValue({ success: true })
   n += 1
   ip = `198.51.100.${n}`
   body = { email: `person${n}@example.com` }
@@ -93,6 +94,11 @@ describe('sendSignInLink', () => {
 })
 
 describe('asking for a sign-in link', () => {
+  it('says so when the email did not go out, so nobody waits for it', async () => {
+    sendMagicLinkEmail.mockResolvedValue({ success: false, error: 'refused' })
+    await expect(sendLink({})).rejects.toMatchObject({ statusCode: 500 })
+  })
+
   it('sends one to the address given, carrying the destination', async () => {
     body = { ...body, redirect: '/my-events' }
     await sendLink({})
