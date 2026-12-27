@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
       // User exists but hasn't set a password - they use OAuth or magic link
       throw createError({
         statusCode: 401,
-        message: 'This account uses a different login method. Try signing in with Google or using a magic link.',
+        message: 'This account has no password. Sign in with Google, or with an emailed link.',
       })
     }
 

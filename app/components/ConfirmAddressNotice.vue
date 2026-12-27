@@ -7,7 +7,6 @@ const { preferences, refresh } = useAccountPreferences()
 
 const state = ref<'idle' | 'sending' | 'sent' | 'failed'>('idle')
 
- 
 const message = ref<HTMLElement | null>(null)
 
 async function send() {
@@ -51,7 +50,7 @@ async function send() {
       :aria-disabled="state === 'sending'"
       @click="send"
     >
-      Send me the link
+      Email me a link to confirm it
     </button>
     <span
       v-if="state === 'failed'"
