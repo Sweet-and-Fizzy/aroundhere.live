@@ -32,7 +32,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     model: EMBEDDING_MODEL,
     input: text,
     dimensions: EMBEDDING_DIMENSIONS,
-  }).catch(async (error) => {
+  }, { timeout: 20_000, maxRetries: 1 }).catch(async (error) => {
     await reportProviderFailure('openai', 'embeddings', error)
     throw error
   })

@@ -134,15 +134,12 @@ export default defineEventHandler(async (event) => {
     },
   })
 
-  // Build/update taste profile if interest description was updated
+  // Build/update taste profile if interest description was updated or cleared
   // This generates both interestEmbedding and tasteProfileEmbedding
-  if (interestDescriptionChanged && user.interestDescription) {
-    try {
-      await buildUserTasteProfile(userId)
-    } catch (err) {
-      // Log error but don't fail the request
-      console.error('Failed to build taste profile:', err)
-    }
+  // It takes seconds, so the save does not wait. A caller that needs the result
+  // asks for it with POST /api/user/taste-profile, which joins this one.
+  if (interestDescriptionChanged) {
+    void buildUserTasteProfile(userId)
   }
 
   return user

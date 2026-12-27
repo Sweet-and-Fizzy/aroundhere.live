@@ -4,9 +4,10 @@ const userFindUnique = vi.fn()
 const userUpdate = vi.fn(async (_args: { data: Record<string, unknown> }) => ({ regionId: 'x' }))
 const regionFindFirst = vi.fn()
 const getUserSession = vi.fn()
+const buildUserTasteProfile = vi.fn()
 
 vi.mock('../../../utils/prisma', () => ({ default: { user: { findUnique: userFindUnique, update: userUpdate }, region: { findFirst: regionFindFirst } } }))
-vi.mock('../../../services/artist-profile', () => ({ buildUserTasteProfile: vi.fn() }))
+vi.mock('../../../services/artist-profile', () => ({ buildUserTasteProfile }))
 
 let body: Record<string, unknown>
 
@@ -143,5 +144,20 @@ describe('choosing a region in settings', () => {
     body = { emailNotifications: false }
     await save({})
     expect(userUpdate.mock.lastCall![0].data).toEqual({ emailNotifications: false })
+  })
+})
+
+describe('what a person says they like', () => {
+  it('recalculates picks when the words are cleared', async () => {
+    body = { interestDescription: '' }
+    await save({})
+    expect(userUpdate.mock.lastCall![0].data).toMatchObject({ interestDescription: null })
+    expect(buildUserTasteProfile).toHaveBeenCalledWith('u1')
+  })
+
+  it('does not recalculate when the words were not sent', async () => {
+    body = { displayName: 'A' }
+    await save({})
+    expect(buildUserTasteProfile).not.toHaveBeenCalled()
   })
 })

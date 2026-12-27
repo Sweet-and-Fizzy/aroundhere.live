@@ -36,8 +36,8 @@ export default defineEventHandler(async (event) => {
   try {
     // Find users who need taste profile updates:
     // 1. Have recommendations enabled
-    // 2. Have at least one favorite artist
-    // 3. Either have no taste profile, or favorites changed since last update
+    // 2. Like something the profile is built from
+    // 3. Either have no taste profile, had one fail to update, or favorites changed since last update
     const users = await prisma.$queryRaw<Array<{
       id: string
       email: string
@@ -61,8 +61,11 @@ export default defineEventHandler(async (event) => {
         ) as "favoriteCount"
       FROM users u
       WHERE u."enableRecommendations" = true
-        AND EXISTS (
-          SELECT 1 FROM user_favorite_artists fa WHERE fa."userId" = u.id
+        AND (
+          EXISTS (SELECT 1 FROM user_favorite_artists fa WHERE fa."userId" = u.id)
+          OR EXISTS (SELECT 1 FROM user_favorite_genres fg WHERE fg."userId" = u.id)
+          OR EXISTS (SELECT 1 FROM user_favorite_event_types ft WHERE ft."userId" = u.id)
+          OR u."interestDescription" <> ''
         )
         AND (
           u."tasteProfileUpdatedAt" IS NULL
