@@ -475,3 +475,24 @@ describe('the welcome in the first weekly email', () => {
     expect(sentData().isFirstEmail).toBe(false)
   })
 })
+
+describe('the two lists of picks', () => {
+  beforeEach(() => { seed({ ...account, region: pv }) })
+
+  it('do not both list a weekly event', async () => {
+    const at = (id: string, title: string) => ({ ...show(id), title, venue: { id: 'v1', name: 'Iron Horse' } })
+    findCandidateEvents
+      .mockResolvedValueOnce([at('fri', 'Bachata Night')])
+      .mockResolvedValueOnce([at('next-fri', 'Bachata Night'), at('other', 'Trivia')])
+    await run({})
+    const [weekend, comingUp] = curateMultipleSections.mock.lastCall! as Array<Array<{ event: { id: string } }>>
+    expect(weekend!.map(e => e.event.id)).toEqual(['fri'])
+    expect(comingUp!.map(e => e.event.id)).toEqual(['other'])
+  })
+
+  it('leave no gap after the weekend', async () => {
+    await run({})
+    const [weekend, comingUp] = findCandidateEvents.mock.calls as Array<[Date, Date]>
+    expect(comingUp![0].getTime() - weekend![1].getTime()).toBe(1)
+  })
+})

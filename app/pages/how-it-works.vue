@@ -172,7 +172,7 @@ const { loggedIn, ready } = useUserSession()
               Weekly Recommendations
             </h2>
             <p class="text-gray-600">
-              Every Wednesday you'll get a curated email with personalized picks based on your interests, plus a full list of what's happening that week. Enabled by default, adjustable in
+              Every Wednesday you'll get a curated email with personalized picks based on your interests, plus a full list of that week's music. Enabled by default, adjustable in
               <NuxtLink
                 to="/account/email"
                 class="text-primary-600 hover:text-primary-700 font-medium underline"
