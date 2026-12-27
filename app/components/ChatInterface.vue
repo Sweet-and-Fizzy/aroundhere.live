@@ -53,15 +53,9 @@ defineExpose({
       v-if="!hideHeader"
       class="chat-header"
     >
-      <div class="flex items-center gap-2">
-        <UIcon
-          name="i-heroicons-chat-bubble-left-right"
-          class="w-5 h-5 text-primary-600"
-        />
-        <h3 class="font-semibold text-gray-900">
-          Ask AroundHere
-        </h3>
-      </div>
+      <h3 class="font-semibold text-ink">
+        Ask a question
+      </h3>
       <button
         v-if="messages.length > 0"
         class="new-chat-btn"
@@ -139,7 +133,7 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--look-line);
   flex-shrink: 0;
 }
 
@@ -150,18 +144,18 @@ defineExpose({
   padding: 0.375rem 0.625rem;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: #6b7280;
-  background: white;
-  border: 1px solid #d1d5db;
+  color: var(--look-mute);
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .new-chat-btn:hover {
-  background: #f9fafb;
-  color: #374151;
-  border-color: #9ca3af;
+  background: var(--look-soft);
+  color: var(--look-ink);
+  border-color: var(--look-mute);
 }
 
 .messages-container {
@@ -184,16 +178,16 @@ defineExpose({
 }
 
 .messages-container::-webkit-scrollbar-track {
-  background: #f9fafb;
+  background: var(--look-soft);
 }
 
 .messages-container::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--look-line);
   border-radius: 0.1875rem;
 }
 
 .messages-container::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: var(--look-mute);
 }
 
 /* Screen reader only */

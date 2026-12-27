@@ -32,7 +32,7 @@ describe('countStyleColours', () => {
 // Files already moved to the new look, which follow light and dark through the
 // named colours. Add a file here when a PR restyles it.
 const NEW_LOOK = [
-  'app/components/SidebarTabs.vue',
+  'app/components/HomeSidebar.vue',
   'app/components/EventFiltersSidebar.vue',
   'app/components/filters/DateRangeFilter.vue',
   'app/components/filters/EventTypeFilter.vue',
@@ -44,6 +44,12 @@ const NEW_LOOK = [
   'app/components/map/MapLocateButton.vue',
   'app/components/map/MapLocationSearch.vue',
   'app/pages/account/saved.vue',
+  'app/components/ChatPanel.vue',
+  'app/components/ChatInterface.vue',
+  'app/components/chat/ChatEmptyState.vue',
+  'app/components/chat/ChatInput.vue',
+  'app/components/chat/ChatMessage.vue',
+  'app/components/chat/ChatTypingIndicator.vue',
 ]
 
 describe('files in the new look', () => {

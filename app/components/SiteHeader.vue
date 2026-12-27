@@ -60,6 +60,12 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
 
 const menuSections = computed(() => phoneMenu(navUser.value))
 
+const { open: chatOpen } = useChatPanel()
+function askQuestion() {
+  menuOpen.value = false
+  chatOpen.value = true
+}
+
 // White on the dark header; yellow marks what you point at
 const iconButton = 'rounded-lg text-white hover:bg-marker hover:text-on-marker transition-colors'
 const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker hover:text-on-marker transition-colors flex items-center gap-2'
@@ -219,6 +225,17 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
                     />
                     {{ link.label }}
                   </SiteNavLink>
+
+                  <!-- The chat, in place of the old floating button -->
+                  <button
+                    v-if="section.id === 'pages'"
+                    type="button"
+                    class="w-full text-left"
+                    :class="menuRow"
+                    @click="askQuestion"
+                  >
+                    Ask a question
+                  </button>
 
                   <button
                     v-if="section.signOut"
