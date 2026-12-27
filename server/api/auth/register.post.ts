@@ -1,6 +1,8 @@
 import bcrypt from 'bcrypt'
+import { isEmailAddress } from '../../utils/email-address'
 import { prisma } from '../../utils/prisma'
 import { enforceAuthRateLimit } from '../../utils/auth-rate-limit'
+import { sendConfirmAddressLink } from '../../utils/confirm-address'
 
 const BCRYPT_ROUNDS = 12
 const MIN_PASSWORD_LENGTH = 8
@@ -9,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{ email: string; password: string }>(event)
 
   // Validate email
-  if (!body.email || !body.email.includes('@')) {
+  if (!isEmailAddress(body.email)) {
     throw createError({
       statusCode: 400,
       message: 'Valid email address is required',
@@ -58,6 +60,12 @@ export default defineEventHandler(async (event) => {
         },
       })
     }
+
+    // The Wednesday email needs a confirmed address. Signing up does not wait
+    // for this, and works without it; the link can be asked for again.
+    void sendConfirmAddressLink({ id: user.id, email: user.email }).catch((error: unknown) => {
+      console.error('Error sending confirmation link:', error)
+    })
 
     // Auto-login: set user session
     await setUserSession(event, {

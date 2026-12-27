@@ -9,6 +9,7 @@
  */
 import prisma from '../../utils/prisma'
 import { AREA_SELECT, USABLE_AREA, usableArea } from '../../utils/account-area'
+import { CONFIRM_LINK_LIFETIME_MS } from '../../utils/confirm-address-token'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
 import { suggestAreaFromRequest } from '../../utils/suggest-area'
 
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event) => {
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { enableRecommendations: true, emailVerified: true, region: { select: AREA_SELECT } },
+      select: { enableRecommendations: true, emailVerified: true, authMethods: true, createdAt: true, region: { select: AREA_SELECT } },
     }),
     // Limited and remembered inside; the list itself always loads
     suggestAreaFromRequest(prisma, event, { userId }),
@@ -48,5 +49,8 @@ export default defineEventHandler(async (event) => {
     weeklyEmail: account?.enableRecommendations ?? false,
     // The weekly email only goes to a confirmed address
     emailVerified: account?.emailVerified ?? false,
+    // A password sign-up is sent the link at once, and it lasts a day
+    confirmLinkSent: !!account && !account.emailVerified && !!account.authMethods?.includes('password')
+      && Date.now() - account.createdAt.getTime() < CONFIRM_LINK_LIFETIME_MS,
   }
 })
