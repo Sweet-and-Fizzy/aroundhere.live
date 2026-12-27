@@ -26,6 +26,7 @@
       </main>
 
       <BackToTop />
+      <ChatPanel />
 
       <!-- Footer -->
       <footer class="bg-soft border-t border-line look-on-soft">

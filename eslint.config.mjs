@@ -128,6 +128,7 @@ const nuxtGlobals = {
   useLocationFilter: 'readonly',
   useFavorites: 'readonly',
   useSignInAction: 'readonly',
+  useChatPanel: 'readonly',
   useEventFilters: 'readonly',
   useEventTime: 'readonly',
   useEventAttendance: 'readonly',

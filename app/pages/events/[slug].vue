@@ -218,7 +218,6 @@ const openGoogleCalendar = () => openUrl(googleCalendarUrl.value)
 const openOutlookCalendar = () => openUrl(outlookCalendarUrl.value)
 const downloadIcs = () => openUrl(icsUrl.value)
 
-
 if (error.value) {
   throw createError({
     statusCode: 404,
@@ -1091,7 +1090,6 @@ useHead({
         </div>
       </section>
     </div>
-    <FloatingChatButton always-visible />
 
     <ReportProblemDialog
       v-if="event"

@@ -17,14 +17,8 @@ function selectQuery(query: string) {
 
 <template>
   <div class="empty-state">
-    <div class="empty-icon">
-      <UIcon
-        name="i-heroicons-sparkles"
-        class="w-12 h-12 text-gray-500"
-      />
-    </div>
     <h4 class="empty-title">
-      Ask me about local events
+      Ask about events around here
     </h4>
     <p class="empty-subtitle">
       Try asking:
@@ -36,10 +30,6 @@ function selectQuery(query: string) {
         class="example-query-btn"
         @click="selectQuery(query)"
       >
-        <UIcon
-          name="i-heroicons-chat-bubble-left-ellipsis"
-          class="w-4 h-4"
-        />
         {{ query }}
       </button>
     </div>
@@ -57,20 +47,16 @@ function selectQuery(query: string) {
   height: 100%;
 }
 
-.empty-icon {
-  margin-bottom: 1rem;
-}
-
 .empty-title {
   font-size: 1.125rem;
   font-weight: 600;
-  color: #111827;
+  color: var(--look-ink);
   margin-bottom: 0.5rem;
 }
 
 .empty-subtitle {
   font-size: 0.875rem;
-  color: #6b7280;
+  color: var(--look-mute);
   margin-bottom: 1rem;
 }
 
@@ -89,17 +75,17 @@ function selectQuery(query: string) {
   padding: 0.75rem 1rem;
   font-size: 0.8125rem;
   text-align: left;
-  color: #374151;
-  background: white;
-  border: 1px solid #e5e7eb;
+  color: var(--look-ink);
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.5rem;
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .example-query-btn:hover {
-  background: #f9fafb;
-  border-color: #2563eb;
-  color: #2563eb;
+  background: var(--look-soft);
+  border-color: var(--look-ink);
+  color: var(--look-ink);
 }
 </style>

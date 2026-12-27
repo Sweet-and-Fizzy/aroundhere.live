@@ -120,7 +120,7 @@ const peekWhen = computed(() => {
   return [time ? `${day} ${time}` : day, place].filter(Boolean).join(' at ')
 })
 
-// Track active sidebar tab for dynamic width
+// The sidebar widens while it shows the chat
 const sidebarTab = ref<'filters' | 'chat'>('filters')
 
 function handleTabChange(tab: 'filters' | 'chat') {
@@ -232,14 +232,14 @@ useHead({
             class="flex flex-col"
             :class="sidebarTab === 'chat' ? 'h-[calc(100vh-6rem)]' : ''"
           >
-            <SidebarTabs
+            <HomeSidebar
               ref="sidebarRef"
               :venues="venues"
               :genres="genres"
               :genre-labels="genreLabels"
               :facets="facets"
               :result-count="events.length"
-              @tab-change="handleTabChange"
+              @view-change="handleTabChange"
             />
           </div>
 
@@ -398,8 +398,5 @@ useHead({
         </p>
       </main>
     </div>
-
-    <!-- Floating Chat Button - Mobile/Tablet only (hidden on desktop) -->
-    <FloatingChatButton />
   </div>
 </template>

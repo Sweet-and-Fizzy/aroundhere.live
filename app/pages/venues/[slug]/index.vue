@@ -431,8 +431,6 @@ useHead({
       />
     </div>
 
-    <FloatingChatButton always-visible />
-
     <VenueClaimModal
       v-model:open="claimModalOpen"
       :venue-id="venue.id"

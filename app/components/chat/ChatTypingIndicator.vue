@@ -3,12 +3,6 @@
 
 <template>
   <div class="message assistant">
-    <div class="message-avatar">
-      <UIcon
-        name="i-heroicons-sparkles"
-        class="w-4 h-4 animate-pulse"
-      />
-    </div>
     <div class="message-content">
       <div class="typing-indicator">
         <span />
@@ -25,18 +19,6 @@
   gap: 0.75rem;
 }
 
-.message-avatar {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-  background: #f3f4f6;
-  color: #6b7280;
-}
-
 .message-content {
   flex: 1;
   min-width: 0;
@@ -46,7 +28,7 @@
   display: flex;
   gap: 0.25rem;
   padding: 0.625rem 0.875rem;
-  background: #f3f4f6;
+  background: var(--look-soft);
   border-radius: 0.5rem;
   width: fit-content;
 }
@@ -54,7 +36,7 @@
 .typing-indicator span {
   width: 0.375rem;
   height: 0.375rem;
-  background: #9ca3af;
+  background: var(--look-mute);
   border-radius: 50%;
   animation: typingBounce 1.4s infinite;
 }

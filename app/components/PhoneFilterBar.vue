@@ -25,6 +25,7 @@ const viewMode = defineModel<'card' | 'compact'>('viewMode', { required: true })
 const shortened = defineModel<boolean>('shortened', { default: false })
 
 const { loggedIn } = useUserSession()
+const { open: chatOpen } = useChatPanel()
 const { filters, mapNarrows, needsArea, setField } = useEventFilters()
 const { areas, areaSlug } = useArea()
 const { getEventTypeLabel } = useEventTypeLabels()
@@ -206,6 +207,15 @@ defineExpose({ openSheet, openSearch })
           >, on</span>
         </button>
       </template>
+      <!-- Tablets only: phones have it in the menu, and the desktop sidebar has its own -->
+      <button
+        type="button"
+        class="look-link hidden md:inline shrink-0 text-[15px] font-semibold"
+        aria-haspopup="dialog"
+        @click="chatOpen = true"
+      >
+        Ask a question
+      </button>
       <div
         class="ml-auto shrink-0 inline-flex rounded-lg ring-[1.5px] ring-ink overflow-hidden text-[15px]"
         role="group"
