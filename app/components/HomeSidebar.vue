@@ -117,7 +117,8 @@ defineExpose({ showFilters })
   flex-direction: column;
   align-items: flex-start;
   margin: 0 -0.5rem;
-  padding: 0.5rem 0.5rem 1rem;
+  /* No top padding: the search sticks to the very top, so nothing shows above it */
+  padding: 0 0.5rem 1rem;
   overflow-y: auto;
   max-height: calc(100vh - 8rem);
 }
