@@ -1,108 +1,79 @@
 <script setup lang="ts">
-const { data, status } = await useFetch('/api/user/submissions')
+const { data, status, error, refresh } = useLazyFetch('/api/user/submissions', { server: false })
 
-const submissions = computed(() => (data.value as any)?.items || [])
+const submissions = computed(() => data.value?.items ?? [])
 
 function formatDate(date: string) {
   return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function statusColor(reviewStatus: string) {
-  if (reviewStatus === 'APPROVED') return 'success'
-  if (reviewStatus === 'REJECTED') return 'error'
-  return 'warning'
+const STATUS: Record<string, string> = {
+  PENDING: 'Waiting for review',
+  APPROVED: 'Published',
+  REJECTED: 'Not accepted',
 }
 </script>
 
 <template>
   <div>
-    <div
-      v-if="status === 'pending'"
-      class="flex justify-center py-4"
+    <p
+      v-if="error"
+      role="alert"
+      class="text-danger"
     >
-      <UIcon
-        name="i-heroicons-arrow-path"
-        class="w-5 h-5 animate-spin text-gray-400"
-      />
-    </div>
-
+      The events you added didn't load. <button
+        type="button"
+        class="look-link"
+        @click="refresh()"
+      >
+        Try again
+      </button>
+    </p>
     <div
-      v-else-if="submissions.length === 0"
-      class="text-sm text-gray-500 py-2"
-    >
-      No submissions yet.
+      v-else-if="status !== 'success'"
+      class="h-20 animate-pulse rounded-lg bg-soft motion-reduce:animate-none"
+      aria-hidden="true"
+    />
+    <p v-else-if="submissions.length === 0">
+      Nothing added yet. Know about an event we're missing?
       <NuxtLink
         to="/events/submit"
-        class="text-primary-600 hover:text-primary-700"
-      >
-        Submit an event
-      </NuxtLink>
-    </div>
-
-    <div
+        class="look-link"
+      >Submit an event</NuxtLink>
+    </p>
+    <ul
       v-else
-      class="divide-y divide-gray-100"
+      class="divide-y divide-line border-y border-line"
     >
-      <div
+      <li
         v-for="submission in submissions"
         :key="submission.id"
-        class="flex items-center justify-between gap-3 py-3"
+        class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3"
       >
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0">
           <NuxtLink
             v-if="submission.reviewStatus === 'APPROVED'"
             :to="`/events/${submission.slug}`"
-            class="text-sm font-medium text-primary-600 hover:text-primary-700 truncate block"
-          >
-            {{ submission.title }}
-          </NuxtLink>
+            class="look-link"
+          >{{ submission.title }}</NuxtLink>
           <span
             v-else
-            class="text-sm font-medium text-gray-900 truncate block"
-          >
-            {{ submission.title }}
-          </span>
-          <div class="flex items-center gap-2 mt-0.5">
-            <span class="text-xs text-gray-500">{{ formatDate(submission.startsAt) }}</span>
-            <span
-              v-if="eventLocationName(submission)"
-              class="text-xs text-gray-400"
-            >
-              &middot; {{ eventLocationName(submission) }}
-            </span>
-          </div>
+            class="font-semibold"
+          >{{ submission.title }}</span>
+          <p class="text-sm text-mute">
+            {{ [formatDate(submission.startsAt), eventLocationName(submission)].filter(Boolean).join(', ') }}
+          </p>
         </div>
-
-        <div class="flex items-center gap-2 flex-shrink-0">
-          <!-- Edit button for pending and approved submissions -->
-          <UButton
+        <div class="flex items-baseline gap-4 text-sm">
+          <span>{{ STATUS[submission.reviewStatus] ?? submission.reviewStatus }}</span>
+          <NuxtLink
             v-if="submission.reviewStatus !== 'REJECTED'"
-            icon="i-heroicons-pencil-square"
-            color="neutral"
-            variant="ghost"
-            size="xs"
             :to="`/events/submit?edit=${submission.id}`"
-            title="Edit event"
-          />
-          <!-- View button for approved submissions -->
-          <UButton
-            v-if="submission.reviewStatus === 'APPROVED'"
-            icon="i-heroicons-eye"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            :to="`/events/${submission.slug}`"
-            title="View event"
-          />
-          <UBadge
-            :color="statusColor(submission.reviewStatus)"
-            variant="soft"
-            size="sm"
-          >
-            {{ submission.reviewStatus.charAt(0) + submission.reviewStatus.slice(1).toLowerCase() }}
-          </UBadge>
+            class="look-link"
+            :aria-label="`Edit ${submission.title}`"
+          >Edit</NuxtLink>
         </div>
-      </div>
-    </div>
+      </li>
+    </ul>
   </div>
 </template>

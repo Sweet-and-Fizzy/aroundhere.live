@@ -32,22 +32,22 @@ async function unsubscribe() {
           You're unsubscribed from the weekly email.
         </p>
         <NuxtLink
-          to="/settings"
+          to="/account/email"
           class="underline text-gray-700"
         >
-          Manage your settings
+          Manage your emails
         </NuxtLink>
       </template>
 
       <template v-else-if="status === 'error'">
         <p class="text-gray-700 mb-4">
-          That link didn't work. You can turn the weekly email off in your settings instead.
+          That link didn't work. You can turn the weekly email off in your account instead.
         </p>
         <NuxtLink
-          to="/settings"
+          to="/account/email"
           class="underline text-gray-700"
         >
-          Go to settings
+          Go to your account
         </NuxtLink>
       </template>
 

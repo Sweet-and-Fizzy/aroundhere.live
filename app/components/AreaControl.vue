@@ -84,12 +84,12 @@ function confirm() {
               v-if="loggedIn"
               class="text-sm text-mute"
             >
-              This changes what you see here. Your account's area is in
+              This changes what you see here. To change your account's area, go to
               <NuxtLink
-                to="/settings"
+                to="/account/email"
                 class="underline"
                 @click="open = false"
-              >settings</NuxtLink>.
+              >your account</NuxtLink>.
             </p>
 
             <div class="flex justify-end gap-2">

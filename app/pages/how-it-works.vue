@@ -76,12 +76,12 @@ const { loggedIn, ready } = useUserSession()
               Save Favorites & Get Notified
             </h2>
             <p class="text-gray-600">
-              Tap the heart on any event to save artists and venues you like. We'll email you when they have upcoming shows — enabled by default, adjustable anytime in settings. You can also describe your taste on your
+              Tap the heart on any event to save artists and venues you like. We'll email you when they have upcoming shows — enabled by default, adjustable anytime in your account. You can also describe your taste on your
               <NuxtLink
-                to="/interests"
+                to="/account/likes"
                 class="text-primary-600 hover:text-primary-700 font-medium underline"
               >
-                interests page
+                What you like page
               </NuxtLink>
               to power personalized recommendations.
             </p>
@@ -129,7 +129,7 @@ const { loggedIn, ready } = useUserSession()
                 submit events
               </NuxtLink>. Submissions are reviewed by our team (usually within 24 hours) and you'll get an email when it's approved. You can edit your events anytime from the
               <NuxtLink
-                to="/my-events"
+                to="/account/added"
                 class="text-primary-600 hover:text-primary-700 font-medium underline"
               >
                 Events you added
@@ -174,10 +174,10 @@ const { loggedIn, ready } = useUserSession()
             <p class="text-gray-600">
               Every Wednesday you'll get a curated email with personalized picks based on your interests, plus a full list of what's happening that week. Enabled by default, adjustable in
               <NuxtLink
-                to="/settings"
+                to="/account/email"
                 class="text-primary-600 hover:text-primary-700 font-medium underline"
               >
-                settings
+                your account
               </NuxtLink>.
             </p>
           </div>
@@ -265,10 +265,10 @@ const { loggedIn, ready } = useUserSession()
       </NuxtLink>
       <NuxtLink
         v-else
-        to="/interests"
+        to="/account/likes"
         class="inline-flex items-center gap-2 px-6 py-3 bg-gray-900 text-white font-semibold rounded-lg hover:bg-gray-800 transition-colors"
       >
-        View Your Interests
+        What you like
         <UIcon
           name="i-heroicons-arrow-right"
           class="w-4 h-4"

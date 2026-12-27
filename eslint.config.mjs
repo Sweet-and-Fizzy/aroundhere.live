@@ -123,6 +123,7 @@ const nuxtGlobals = {
   useEventFacets: 'readonly',
   useSidebarSections: 'readonly',
   useAccountArea: 'readonly',
+  useAccountPreferences: 'readonly',
   useGenreLabels: 'readonly',
   useEventTypeLabels: 'readonly',
   useLocationFilter: 'readonly',

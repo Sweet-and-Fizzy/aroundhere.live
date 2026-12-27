@@ -2,11 +2,8 @@
 import type { Event } from '~/composables/useEvents'
 import { savedEventsList, type SavedPage } from '~/lib/savedEventsList'
 
-definePageMeta({ middleware: ['auth'] })
-
 useSeoMeta({
   title: 'Saved events - AroundHere',
-  robots: 'noindex',
 })
 
 // Which saved events: all of them, or only those marked Interested or Going
@@ -46,7 +43,7 @@ const emptyMessage = computed(() => ({
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl py-6 sm:py-10 text-ink">
+  <div class="max-w-3xl text-ink">
     <h1 class="font-display text-3xl font-bold leading-tight">
       Saved events
     </h1>

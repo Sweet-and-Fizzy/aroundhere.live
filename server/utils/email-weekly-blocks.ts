@@ -83,13 +83,13 @@ export function renderAreaNote(areaName: string, baseUrl: string): string {
   return `
     <p style="${NOTE_STYLE}">
       Listings for ${escapeHtml(areaName)}.
-      <a href="${baseUrl}/settings" style="${LINK_STYLE}">Change your area</a>
+      <a href="${baseUrl}/account/email" style="${LINK_STYLE}">Change your area</a>
     </p>
   `
 }
 
 export function areaNoteText(areaName: string, baseUrl: string): string {
-  return `Listings for ${areaName}. Change your area: ${baseUrl}/settings`
+  return `Listings for ${areaName}. Change your area: ${baseUrl}/account/email`
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {
@@ -103,14 +103,14 @@ function renderInterestsNote(hasTasteProfile: boolean, baseUrl: string): string 
   return `
     <p style="${NOTE_STYLE}">
       ${lead}
-      <a href="${baseUrl}/interests" style="${LINK_STYLE}">${link}.</a>
+      <a href="${baseUrl}/account/likes" style="${LINK_STYLE}">${link}.</a>
     </p>
   `
 }
 
 export function interestsNoteText(hasTasteProfile: boolean, baseUrl: string): string {
   const { lead, link } = interestsNoteCopy(hasTasteProfile)
-  return `${lead} ${link}: ${baseUrl}/interests`
+  return `${lead} ${link}: ${baseUrl}/account/likes`
 }
 
 /** HTML blocks for one email. A block that shouldn't show is an empty string. */

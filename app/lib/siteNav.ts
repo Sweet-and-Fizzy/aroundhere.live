@@ -1,5 +1,6 @@
 // What the shared header links to, for whom. Pure; the header and its phone menu
 // both render from here so the two cannot drift apart.
+import { ACCOUNT_GROUPS } from './accountArea'
 
 export interface NavLink {
   label: string
@@ -40,10 +41,8 @@ export function linkState(to: string, path: string): 'page' | 'section' | null {
 export function accountLinks(user: NavUser | null | undefined): NavLink[] {
   if (!user) return []
   return [
-    { label: 'Events you added', icon: 'i-heroicons-calendar-days', to: '/my-events' },
-    { label: 'Submit Event', icon: 'i-heroicons-plus-circle', to: '/events/submit' },
-    { label: 'My Interests', icon: 'i-heroicons-heart', to: '/interests' },
-    { label: 'Settings', icon: 'i-heroicons-cog-6-tooth', to: '/settings' },
+    ...ACCOUNT_GROUPS.flatMap(group => group.links),
+    { label: 'Submit an event', icon: 'i-heroicons-plus-circle', to: '/events/submit' },
   ]
 }
 

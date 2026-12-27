@@ -511,8 +511,8 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
       if (!hasTasteProfile && !hasFavorites) {
         return {
           events: [],
-          message: 'You haven\'t set up your taste profile or added any favorites yet. Visit /interests to tell us what you like, or use the heart icon on events to favorite artists, venues, and genres.',
-          setupUrl: '/interests',
+          message: 'You haven\'t set up your taste profile or added any favorites yet. Visit /account/likes to tell us what you like, or use the heart icon on events to favorite artists, venues, and genres.',
+          setupUrl: '/account/likes',
         }
       }
 

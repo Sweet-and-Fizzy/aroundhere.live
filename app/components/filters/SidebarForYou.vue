@@ -69,7 +69,7 @@ const emit = defineEmits<{
         >
           You haven't picked any yet.
           <NuxtLink
-            to="/interests"
+            to="/account/likes"
             class="look-link"
             :aria-label="`Pick ${row.label.toLowerCase()}`"
           >
@@ -81,7 +81,7 @@ const emit = defineEmits<{
 
     <div class="flex flex-col items-start gap-2 pt-3 border-t border-line">
       <NuxtLink
-        to="/interests"
+        to="/account/likes"
         class="look-link text-sm"
       >
         Change what I like

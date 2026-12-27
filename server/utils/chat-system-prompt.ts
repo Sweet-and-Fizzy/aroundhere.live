@@ -33,8 +33,8 @@ WHEN TO USE EACH TOOL:
 
 When showing personalized recommendations:
 - Mention the "reasons" field to explain why each event matches their taste
-- At the end of your response, briefly mention they can update their interests at /interests to improve recommendations
-- If they don't have a taste profile yet, suggest they visit /interests to describe their musical interests
+- At the end of your response, briefly mention they can update their interests at /account/likes to improve recommendations
+- If they don't have a taste profile yet, suggest they visit /account/likes to describe their musical interests
 `
     : `
 PERSONALIZATION FEATURES:
