@@ -14,7 +14,7 @@ const base = 'https://x.test'
 
 describe('first email intro', () => {
   it('names the region', () => {
-    expect(firstEmailIntro('Western MA')).toContain('live music listings for Western MA, plus picks')
+    expect(firstEmailIntro('Western MA')).toContain('event listings for Western MA, plus picks')
   })
 
   it('falls back to picks wording without a region', () => {
@@ -45,7 +45,7 @@ describe('weeklyRecipientWhere', () => {
             // An area, and outside the cooldown: the weekly email
             {
               region: usable,
-              OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-05T13:00:00Z') } }],
+              OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-06T13:00:00Z') } }],
             },
             // No usable area, and not yet asked: the request to choose one
             {
@@ -106,7 +106,7 @@ describe('weeklyEmailBlocks', () => {
 
   it('names the area in the first email', () => {
     const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, true, base)
-    expect(intro).toContain('live music listings for Western MA')
+    expect(intro).toContain('event listings for Western MA')
   })
 
   it('leaves the area out of the intro when there are no listings', () => {

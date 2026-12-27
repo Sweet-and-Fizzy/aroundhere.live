@@ -24,7 +24,7 @@ const listings = [{
   dayLabel: 'Friday, Dec 25',
   events: [{ time: '8:00 PM', venue: 'Iron Horse', title: 'Local Band', slug: 'local-band' }],
 }]
-const nothing = { userId: 'u1', favoriteArtistEvents: [], weekendPicks: [], comingUpPicks: [], hasTasteProfile: false }
+const nothing = { userId: 'u1', chosenKinds: [] as string[], otherKinds: null, favoriteArtistEvents: [], weekendPicks: [], comingUpPicks: [], hasTasteProfile: false }
 
 async function sent(data: Parameters<typeof sendRecommendationEmail>[1]): Promise<{ html: string; text: string; subject: string }> {
   await sendRecommendationEmail('someone@example.com', data)
@@ -133,14 +133,65 @@ describe('the weekly email for an account with an area', () => {
   it('writes an area name safely into the HTML', async () => {
     const { html, text } = await sent({ ...withArea, areaName: 'Rock & <Roll>' })
     expect(html).toContain('Listings for Rock &amp; &lt;Roll&gt;.')
-    expect(html).toContain('live music listings for Rock &amp; &lt;Roll&gt;, plus picks')
+    expect(html).toContain('event listings for Rock &amp; &lt;Roll&gt;, plus picks')
     expect(html).not.toContain('<Roll>')
-    expect(text).toContain('live music listings for Rock & <Roll>, plus picks')
+    expect(text).toContain('event listings for Rock & <Roll>, plus picks')
   })
 
   it('names the area in a first email', async () => {
     const { html, text } = await sent(withArea)
-    expect(html).toContain('live music listings for the Pioneer Valley')
-    expect(text).toContain('live music listings for the Pioneer Valley')
+    expect(html).toContain('event listings for the Pioneer Valley')
+    expect(text).toContain('event listings for the Pioneer Valley')
   })
+})
+
+describe('the listings in the weekly email', () => {
+  const week = { ...nothing, areaName: 'the Pioneer Valley', fullWeekendListings: [{ ...listings[0]!, events: [
+    ...listings[0]!.events,
+    { time: '9:00 PM', venue: 'The Comedy Room', title: 'Stand-up <Night>', slug: 'stand-up', kind: 'Comedy' },
+  ] }] }
+  const words = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+
+  it('name the kind beside anything that is not music', async () => {
+    const { html, text } = await sent(week)
+    expect(words(html)).toContain('Stand-up &lt;Night&gt; Comedy')
+    expect(text).toContain('9:00 PM - Stand-up <Night> (Comedy) @ The Comedy Room')
+    expect(text).toContain('8:00 PM - Local Band @ Iron Horse')
+  })
+
+  it('do not claim to be only music, and offer a way to choose, for someone who has chosen no kinds', async () => {
+    const { html, text, subject } = await sent(week)
+    expect(subject).toBe('This week: 2 events')
+    for (const body of [words(html), text]) {
+      expect(body).not.toMatch(/music listings|all the music/i)
+      expect(body).toContain('Only want some kinds of event?')
+    }
+    expect(html).toContain('href="https://x.test/account/likes"')
+  })
+
+  it('say they follow the kinds chosen, and what else is on', async () => {
+    const { html, text } = await sent({ ...week, chosenKinds: ['COMEDY'], otherKinds: { text: 'Also this week: Games (2).', path: '/?regions=pioneer-valley&types=GAMES' } })
+    for (const body of [words(html), text]) {
+      expect(body).toContain('Music, plus the kinds of event you chose.')
+      expect(body).toContain('Also this week: Games (2).')
+      expect(body).not.toContain('Only want some kinds of event?')
+    }
+    expect(html).toContain('href="https://x.test/?regions=pioneer-valley&amp;types=GAMES"')
+    expect(text).toContain('https://x.test/?regions=pioneer-valley&types=GAMES')
+  })
+
+  it('say they are the music for someone who chose only that', async () => {
+    const { text } = await sent({ ...week, chosenKinds: ['MUSIC'] })
+    expect(text).toContain('All the music around your area this week.')
+  })
+})
+
+it('keeps a busy week small enough that Gmail, which cuts emails off at about 102 KB, shows it all', async () => {
+  const busy = Array.from({ length: 180 }, (_, i) => ({
+    time: '10:30 PM', venue: 'Springfield Performing Arts Ventures', kind: 'Workshop',
+    title: 'A Fairly Long Event Title With Two Special Guests', slug: `a-fairly-long-event-title-with-two-special-guests-2026-12-${i}`,
+  }))
+  const { html } = await sent({ ...nothing, areaName: 'the Pioneer Valley', fullWeekendListings: [{ ...listings[0]!, events: busy }] })
+  // Leaves room for picks and saved events
+  expect(html.length).toBeLessThan(80_000)
 })

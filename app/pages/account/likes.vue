@@ -155,6 +155,7 @@ function retry() {
         <AccountSection
           heading="Kinds of event"
           heading-id="likes-types"
+          about="Your Wednesday email lists music and the kinds you choose here, or every kind if you choose none."
           v-bind="line('types')"
         >
           <div

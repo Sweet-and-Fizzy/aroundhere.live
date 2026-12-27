@@ -7,7 +7,9 @@ import type { RegionSummary } from '../services/recommendations/listing-region'
 import { CHOOSE_AREA_PATH } from '../../shared/utils/chooseArea'
 import { USABLE_AREA } from './account-area'
 
-const COOLDOWN_MS = 6 * 24 * 60 * 60 * 1000
+// Under a week by enough that someone reached by a rerun a day or so late is
+// still due the next Wednesday
+const COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000
 const SEND_PAUSE_MS = 600
 
 const NOTE_STYLE = 'color: #4b5563; font-size: 14px; margin: 0 0 16px 0;'
@@ -51,7 +53,7 @@ export function pauseBetweenSends(): Promise<void> {
 
 export function firstEmailIntro(regionName: string | null): string {
   const whatWeSend = regionName
-    ? `Every Wednesday we send live music listings for ${regionName}, plus picks based on what you like.`
+    ? `Every Wednesday we send event listings for ${regionName}, plus picks based on what you like.`
     : 'Every Wednesday we send picks based on what you like.'
   return `Welcome to your AroundHere weekly roundup. ${whatWeSend} You're getting this because you have an AroundHere account. You can unsubscribe any time with the link at the bottom of this email.`
 }
@@ -124,6 +126,17 @@ export function weeklyEmailBlocks(
     // The line naming the area sits quietly beside the interests note
     interestsNote: `${renderInterestsNote(data.hasTasteProfile, baseUrl)}${renderAreaNote(data.areaName, baseUrl)}`,
   }
+}
+
+/** What the listings hold, by the kinds of event the person chose, and where to change that. */
+export function listingsNote(chosenKinds: string[]): { about: string; ask: string; link: string } {
+  if (chosenKinds.length === 0) {
+    return { about: 'Everything coming up around your area this week.', ask: 'Only want some kinds of event?', link: 'Choose them' }
+  }
+  const about = chosenKinds.every(kind => kind === 'MUSIC')
+    ? 'All the music around your area this week.'
+    : 'Music, plus the kinds of event you chose.'
+  return { about, ask: '', link: 'Change the kinds' }
 }
 
 /** The state behind a send or skip, so a log line alone can explain it. */

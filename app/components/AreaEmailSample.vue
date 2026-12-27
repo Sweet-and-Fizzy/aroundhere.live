@@ -111,7 +111,10 @@ const expander = computed(() => areaSampleExpander(count.value, preview.value.le
             class="border-b border-line py-2.5 sm:grid sm:grid-cols-[4.25rem_1fr_11rem] sm:gap-x-2 sm:border-0 sm:py-1"
           >
             <span class="block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-mute sm:text-[13px] sm:font-normal sm:normal-case sm:tracking-normal">{{ row.time }}</span>
-            <span class="block min-w-0 text-[15px] font-medium text-ink sm:text-[13px] sm:font-normal">{{ row.title }}</span>
+            <span class="block min-w-0 text-[15px] font-medium text-ink sm:text-[13px] sm:font-normal">{{ row.title }}<span
+              v-if="row.kind"
+              class="ml-1.5 text-[12px] font-normal text-mute"
+            ><span class="sr-only">, </span>{{ row.kind }}</span></span>
             <span class="block min-w-0 text-[13px] text-mute">{{ row.venue }}</span>
           </li>
         </ul>

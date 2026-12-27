@@ -8,9 +8,7 @@ export const listableEventWhere: Prisma.EventWhereInput = {
   region: { isPublic: true },
   isCancelled: false,
   reviewStatus: 'APPROVED',
-  // Only include music events
-  OR: [
-    { isMusic: true },
-    { isMusic: null, eventType: null }, // Unclassified, might be music
-  ],
+  // Every kind but private events, for anyone; splitByKind narrows it to the
+  // kinds a person chose. A null kind has to be named, or "not" would drop it.
+  OR: [{ eventType: null }, { eventType: { not: 'PRIVATE' } }],
 }

@@ -196,3 +196,10 @@ export function buildHeadline(state: EventFilterState, names: HeadlineNames, opt
 
   return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state)])
 }
+
+/** The line under the headline. `venues` is null when filters narrow the list. */
+export function countLine({ total, search, venues }: { total: number; search: boolean; venues: number | null }): string {
+  const count = (n: number, noun: string) => `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`
+  if (search) return count(total, 'result')
+  return total && venues ? `${count(total, 'event')} at ${count(venues, 'venue')}` : count(total, 'event')
+}

@@ -3,7 +3,7 @@ import { Resend } from 'resend'
 import { createCheckedSend } from './email-send'
 import { reportEmailFailure } from '../services/alerting'
 import { eventLocationName, eventLocationCity } from '../../shared/utils/eventLocation'
-import { AREA_PROMPT_LINE, AREA_PROMPT_LINK, AREA_PROMPT_SUBJECT, areaNoteText, areaPromptUrl, firstEmailIntro, interestsNoteText, pickDetailLine, weeklyEmailBlocks } from './email-weekly-blocks'
+import { AREA_PROMPT_LINE, AREA_PROMPT_LINK, AREA_PROMPT_SUBJECT, areaNoteText, areaPromptUrl, firstEmailIntro, interestsNoteText, listingsNote, pickDetailLine, weeklyEmailBlocks } from './email-weekly-blocks'
 import { createUnsubscribeToken } from './unsubscribe-token'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -33,6 +33,9 @@ function emailLayout(options: {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
+          .listing-table small {
+            font-size: 12px;
+          }
           /* Prevent auto-linking of dates/times */
           a[x-apple-data-detectors] {
             color: inherit !important;
@@ -101,6 +104,9 @@ function emailLayout(options: {
               font-weight: 500 !important;
               color: #111827 !important;
               margin-bottom: 2px !important;
+            }
+            .listing-table small {
+              color: #6b7280 !important;
             }
             .listing-table td.listing-venue {
               display: block !important;
@@ -647,6 +653,7 @@ interface WeekendListingEvent {
   venue: string
   title: string
   slug: string
+  kind?: string
   attendanceStatus?: 'INTERESTED' | 'GOING'
 }
 
@@ -679,6 +686,10 @@ interface RecommendationEmailData {
   comingUpPicks: RecommendationEvent[]
   upcomingAttendanceEvents?: UpcomingAttendanceEvent[]
   fullWeekendListings?: WeekendDayListings[]
+  /** Kinds chosen under "What you like"; none means every kind is listed */
+  chosenKinds: string[]
+  /** The kinds left out of the listings, and the site's page for them */
+  otherKinds: { text: string; path: string } | null
   userId: string
   isFirstEmail?: boolean
   // The account's own area, as written in a sentence. An account with none
@@ -749,7 +760,7 @@ export async function sendRecommendationEmail(
   const upcomingAttendanceHtml = renderUpcomingAttendance(upcomingAttendanceEvents || [], baseUrl)
 
   // Generate HTML for full weekend listings
-  const fullListingsHtml = renderWeekendListings(fullWeekendListings || [], baseUrl)
+  const fullListingsHtml = renderWeekendListings(fullWeekendListings || [], baseUrl, data)
   const blocks = weeklyEmailBlocks(data, totalListingEvents > 0, baseUrl)
 
   // Generate plain text version
@@ -775,7 +786,7 @@ export async function sendRecommendationEmail(
     subjectParts.push(`${totalRecommendations} picks for you`)
   }
   if (totalListingEvents > 0) {
-    subjectParts.push(`${totalListingEvents} shows this week`)
+    subjectParts.push(`${totalListingEvents} ${totalListingEvents === 1 ? 'event' : 'events'}`)
   }
   const subject = subjectParts.length > 0
     ? `This week: ${subjectParts.join(' + ')}`
@@ -786,11 +797,11 @@ export async function sendRecommendationEmail(
   const hasAttendance = totalAttendance > 0
   let introText: string
   if (hasPersonalized && hasAttendance) {
-    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love and the week's full music listings.`
+    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love and the week's listings.`
   } else if (hasAttendance) {
     introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}. Here's what else is happening this week.`
   } else if (hasPersonalized) {
-    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love, plus the week's full music listings for your area.`
+    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love, plus the week's listings for your area.`
   } else {
     introText = `Here's what's happening this week in your area.`
   }
@@ -1042,9 +1053,17 @@ function renderUpcomingAttendance(
  */
 function renderWeekendListings(
   listings: WeekendDayListings[],
-  baseUrl: string
+  baseUrl: string,
+  kinds: Pick<RecommendationEmailData, 'chosenKinds' | 'otherKinds'>
 ): string {
-  if (!listings || listings.length === 0) return ''
+  const others = kinds.otherKinds
+    ? `<p style="color: #4b5563; font-size: 14px; margin: 0 0 32px 0;">
+        ${escapeHtml(kinds.otherKinds.text)}
+        <a href="${escapeHtml(`${baseUrl}${kinds.otherKinds.path}`)}" style="color: #374151; text-decoration: underline;">See them</a>
+      </p>`
+    : ''
+  if (!listings || listings.length === 0) return others
+  const note = listingsNote(kinds.chosenKinds)
 
   const daysHtml = listings.map(day => {
     const eventsHtml = day.events.map(event => {
@@ -1056,28 +1075,20 @@ function renderWeekendListings(
         attendanceIndicator = '<span style="color: #d97706; margin-right: 4px;" title="Interested">⭐</span>'
       }
 
-      return `
-      <tr>
-        <td class="listing-time" style="color: #6b7280; font-size: 13px; padding: 4px 0; white-space: nowrap; vertical-align: top; width: 65px;">
-          ${escapeHtml(event.time)}
-        </td>
-        <td class="listing-title" style="font-size: 13px; padding: 4px 8px; vertical-align: top;">
-          ${attendanceIndicator}<a href="${baseUrl}/events/${event.slug}" style="color: #111827; text-decoration: none;">
-            ${escapeHtml(event.title)}
-          </a>
-        </td>
-        <td class="listing-venue" style="color: #6b7280; font-size: 13px; padding: 4px 0; vertical-align: top; text-align: left;">
-          ${escapeHtml(event.venue)}
-        </td>
-      </tr>
-    `}).join('')
+      // Kept short: a busy week has 180 of these, and Gmail cuts an email off
+      // at about 102 KB, unsubscribe link and all. What rows share is on the table.
+      const kind = event.kind ? ` <small>${escapeHtml(event.kind)}</small>` : ''
+      return `<tr valign="top"><td class="listing-time" width="65" nowrap>${escapeHtml(event.time)}</td>`
+        + `<td class="listing-title">${attendanceIndicator}<a href="${baseUrl}/events/${event.slug}" style="color:#111827;text-decoration:none">${escapeHtml(event.title)}</a>${kind}</td>`
+        + `<td class="listing-venue">${escapeHtml(event.venue)}</td></tr>`
+    }).join('')
 
     return `
       <div style="margin-bottom: 20px;">
         <div style="font-weight: 600; color: #374151; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px;">
           ${escapeHtml(day.dayLabel)}
         </div>
-        <table class="listing-table" style="width: 100%; border-collapse: collapse;">
+        <table class="listing-table" cellpadding="4" style="width: 100%; border-collapse: collapse; color: #6b7280; font-size: 13px;">
           ${eventsHtml}
         </table>
       </div>
@@ -1088,11 +1099,12 @@ function renderWeekendListings(
     <div style="margin-bottom: 32px;">
       <h3 style="color: #111827; font-size: 16px; font-weight: 600; margin: 0 0 8px 0; display: flex; align-items: center;">
         <span style="display: inline-block; width: 24px; height: 24px; background-color: #059669; border-radius: 50%; margin-right: 10px; text-align: center; line-height: 24px; color: white; font-size: 12px; flex-shrink: 0;">&#9776;</span>
-        This Week's Full Music Listings
+        This Week's Listings
       </h3>
-      <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">All the music in your area this week.</p>
+      <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">${note.about} ${note.ask} <a href="${baseUrl}/account/likes" style="color: #374151; text-decoration: underline;">${note.link}</a></p>
       ${daysHtml}
     </div>
+    ${others}
   `
 }
 
@@ -1175,17 +1187,19 @@ function generateRecommendationPlainText(
       const eventsText = day.events
         .map(event => {
           const statusPrefix = event.attendanceStatus === 'GOING' ? '✓ ' : event.attendanceStatus === 'INTERESTED' ? '⭐ ' : ''
-          return `  ${event.time} - ${statusPrefix}${event.title} @ ${event.venue}`
+          return `  ${event.time} - ${statusPrefix}${event.title}${event.kind ? ` (${event.kind})` : ''} @ ${event.venue}`
         })
         .join('\n')
       return `${day.dayLabel.toUpperCase()}\n${eventsText}`
     }).join('\n\n')
-    sections.push(`THIS WEEK'S FULL MUSIC LISTINGS\n\n${daysText}`)
+    const note = listingsNote(data.chosenKinds)
+    sections.push(`THIS WEEK'S LISTINGS\n${[note.about, note.ask, `${note.link}: ${baseUrl}/account/likes`].filter(Boolean).join(' ')}\n\n${daysText}`)
   }
+  if (data.otherKinds) sections.push(`${data.otherKinds.text} See them: ${baseUrl}${data.otherKinds.path}`)
 
   const hasPersonalized = favoriteArtistEvents.length > 0 || weekendPicks.length > 0 || comingUpPicks.length > 0
   const intro = hasPersonalized
-    ? 'Here are events we think you\'ll love, plus the week\'s full music listings for your area.'
+    ? 'Here are events we think you\'ll love, plus the week\'s listings for your area.'
     : 'Here\'s what\'s happening this week in your area.'
 
   const welcome = data.isFirstEmail

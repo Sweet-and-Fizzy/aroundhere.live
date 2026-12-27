@@ -66,6 +66,17 @@ describe('weeklyListingDays', () => {
     expect(days.flatMap(day => day.events.map(e => e.id))).toEqual(['early', 'mid', 'late'])
   })
 
+  it('names the kind of anything that is not music', () => {
+    const [day] = weeklyListingDays([
+      event('band', '2026-12-26T01:00:00Z', { eventType: 'MUSIC', isMusic: true }),
+      event('comic', '2026-12-26T02:00:00Z', { eventType: 'COMEDY', isMusic: false }),
+      event('mic', '2026-12-26T03:00:00Z', { eventType: 'OPEN_MIC', isMusic: true }),
+      event('odd', '2026-12-26T04:00:00Z', { eventType: 'OTHER', isMusic: false }),
+      event('unknown', '2026-12-26T04:30:00Z'),
+    ], 'America/New_York')
+    expect(day!.events.map(e => e.kind)).toEqual([undefined, 'Comedy', undefined, undefined, undefined])
+  })
+
   it('is empty when there is nothing on', () => {
     expect(weeklyListingDays([], 'America/New_York')).toEqual([])
   })
