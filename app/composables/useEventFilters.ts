@@ -344,15 +344,14 @@ export function useEventFilters() {
   }
 
   // For the "search all events" hint: drop the narrowing filters, keeping the search,
-  // location, and the For You and My Events choices
+  // location, and the For You choices
   function clearFiltersKeepSearch() {
-    const { searchQuery, selectedRegions, selectedCities, myEvents, recommended, filterByFavoriteArtists, filterByFavoriteVenues, filterByFavoriteGenres } = filters.value
+    const { searchQuery, selectedRegions, selectedCities, recommended, filterByFavoriteArtists, filterByFavoriteVenues, filterByFavoriteGenres } = filters.value
     filters.value = {
       ...defaultFilterState(),
       searchQuery,
       selectedRegions,
       selectedCities,
-      myEvents,
       recommended,
       filterByFavoriteArtists,
       filterByFavoriteVenues,

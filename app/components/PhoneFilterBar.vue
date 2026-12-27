@@ -73,13 +73,13 @@ watchEffect(() => {
 
 const forYouOn = computed(() => loggedIn.value && (filters.value.recommended
   || filters.value.filterByFavoriteArtists || filters.value.filterByFavoriteVenues
-  || filters.value.filterByFavoriteGenres || !!filters.value.myEvents))
+  || filters.value.filterByFavoriteGenres))
 
 const SHEETS: Record<Sheet, { title: string, sections: SidebarSection[] }> = {
   when: { title: 'When', sections: ['when'] },
   where: { title: 'Where', sections: ['where'] },
   what: { title: 'What', sections: ['what'] },
-  forYou: { title: 'For you', sections: ['forYou', 'myEvents'] },
+  forYou: { title: 'For you', sections: ['forYou'] },
 }
 const sheet = ref<Sheet | null>(null)
 const sheetOpen = computed({

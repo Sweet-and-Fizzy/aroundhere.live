@@ -113,21 +113,17 @@ function leaveList(e: FocusEvent) {
     </div>
 
     <!-- Empty State -->
-    <UCard
+    <div
       v-else-if="!loading && events.length === 0"
-      class="text-center py-12"
+      class="py-10"
     >
-      <UIcon
-        name="i-heroicons-calendar-days"
-        class="w-12 h-12 mx-auto text-gray-400"
-      />
-      <h3 class="mt-4 text-lg font-medium text-gray-900">
+      <p class="text-lg font-semibold text-ink">
         No events found
-      </h3>
-      <p class="mt-2 text-gray-500">
-        {{ emptyMessage || 'Try adjusting your filters or check back later.' }}
       </p>
-    </UCard>
+      <p class="mt-1 text-mute">
+        {{ emptyMessage || 'Try fewer filters, or check back later.' }}
+      </p>
+    </div>
 
     <!-- Posters: each day under its big date -->
     <div

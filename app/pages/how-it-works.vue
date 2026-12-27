@@ -132,7 +132,7 @@ const { loggedIn, ready } = useUserSession()
                 to="/my-events"
                 class="text-primary-600 hover:text-primary-700 font-medium underline"
               >
-                My Events
+                Events you added
               </NuxtLink>
               page.
             </p>

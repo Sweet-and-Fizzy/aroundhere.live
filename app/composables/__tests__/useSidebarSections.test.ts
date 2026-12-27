@@ -16,7 +16,7 @@ beforeEach(() => {
 describe('the sidebar sections', () => {
   it('are all folded before anything is restored, as the server renders them', () => {
     const { isOpen } = useSidebarSections()
-    expect(['when', 'where', 'what', 'forYou', 'myEvents'].some(s => isOpen(s as 'when'))).toBe(false)
+    expect(['when', 'where', 'what', 'forYou'].some(s => isOpen(s as 'when'))).toBe(false)
   })
 
   it('open and close independently', () => {

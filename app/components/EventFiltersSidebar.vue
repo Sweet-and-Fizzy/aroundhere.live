@@ -41,7 +41,6 @@ import DateRangeFilter from '~/components/filters/DateRangeFilter.vue'
 import EventTypeFilter from '~/components/filters/EventTypeFilter.vue'
 import GenreFilter from '~/components/filters/GenreFilter.vue'
 import SidebarForYou from '~/components/filters/SidebarForYou.vue'
-import MyEventsFilter from '~/components/filters/MyEventsFilter.vue'
 import LocationFilter from '~/components/filters/LocationFilter.vue'
 
 type CalendarDateRange = DateRange | any
@@ -133,7 +132,6 @@ const selectedCities = filterField('selectedCities')
 const filterByFavoriteArtists = filterField('filterByFavoriteArtists')
 const filterByFavoriteVenues = filterField('filterByFavoriteVenues')
 const filterByFavoriteGenres = filterField('filterByFavoriteGenres')
-const myEvents = filterField('myEvents')
 const recommended = filterField('recommended')
 
 // Use location filter composable for hierarchical filtering
@@ -326,8 +324,7 @@ const hasActiveFilters = computed(() => {
     filterByFavoriteArtists.value ||
     filterByFavoriteVenues.value ||
     filterByFavoriteGenres.value ||
-    recommended.value ||
-    myEvents.value !== null
+    recommended.value
   )
 })
 
@@ -343,7 +340,6 @@ const activeFilterCount = computed(() => {
   if (selectedRegions.value.length > 0) count++
   if (selectedCities.value.length > 0) count++
   if (filterByFavoriteArtists.value || filterByFavoriteVenues.value || filterByFavoriteGenres.value || recommended.value) count++
-  if (myEvents.value !== null) count++
   return count
 })
 
@@ -848,22 +844,6 @@ onMounted(() => {
       />
     </FilterSection>
 
-    <!-- Saved Events - events user marked as interested/going -->
-    <FilterSection
-      v-if="loggedIn && shows('myEvents')"
-      title="Saved events"
-      section-key="myEvents"
-      :bare="bare"
-      :is-expanded="isSectionExpanded('myEvents')"
-      :badge="myEvents ? (myEvents === 'all' ? 'All saved' : myEvents === 'interested' ? 'Interested' : 'Going') : undefined"
-      @toggle="toggleSection"
-    >
-      <MyEventsFilter
-        :model-value="myEvents"
-        @update:model-value="val => { myEvents = val }"
-      />
-    </FilterSection>
-
     <!-- Reset Button -->
     <div
       v-if="hasActiveFilters && !only"
@@ -917,9 +897,8 @@ onMounted(() => {
 
 .reset-section {
   padding-top: 0.75rem;
-  margin-top: 0.25rem;
-  border-top: 1px solid var(--look-line);
 }
+
 
 .reset-all-btn {
   display: inline-flex;

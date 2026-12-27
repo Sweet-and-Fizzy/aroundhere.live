@@ -6,8 +6,10 @@ import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
 import { typesetSize } from '~/lib/posterCard'
 import { peekIntent } from '~/lib/peekIntent'
 
+// Old links that filtered this page to saved events go to their own page
+definePageMeta({ middleware: ['saved-events-link'] })
+
 const { events, loading, error: eventsError, pagination, searchTotalCount, fetchEvents, searchEvents } = useEvents()
-const { attendance } = useEventAttendance()
 
 // Fetch venues and genres for filters
 const { data: venuesData } = await useFetch('/api/venues')
@@ -39,13 +41,6 @@ const { currentFilters, waitingForArea, start: startEventList, stop: stopEventLi
 onMounted(startEventList)
 onUnmounted(stopEventList)
 
-// Refetch when attendance changes and myEvents filter is active
-watch(attendance, () => {
-  if (currentFilters.value.myEvents) {
-    fetchEvents(currentFilters.value)
-  }
-}, { deep: true })
-
 // A part of the headline was pressed: show the filter that sets it
 const { open: openSidebarSection } = useSidebarSections()
 const sidebarEl = ref<HTMLElement | null>(null)
@@ -58,7 +53,7 @@ async function openFilter(section: HeadlineSection) {
   // Below `lg` the filters open in a sheet from the phone bar
   if (!window.matchMedia('(min-width: 64rem)').matches) {
     if (section === 'search') phoneBar.value?.openSearch()
-    else phoneBar.value?.openSheet(section === 'myEvents' ? 'forYou' : section)
+    else phoneBar.value?.openSheet(section)
     return
   }
   sidebarRef.value?.showFilters()
@@ -130,20 +125,6 @@ const sidebarTab = ref<'filters' | 'chat'>('filters')
 
 function handleTabChange(tab: 'filters' | 'chat') {
   sidebarTab.value = tab
-}
-
-// Playlist banner dismiss state (resets after 7 days)
-const playlistBannerDismissed = ref(false)
-onMounted(() => {
-  const dismissedAt = localStorage.getItem('playlistBannerDismissedAt')
-  if (dismissedAt) {
-    const daysSinceDismissed = (Date.now() - parseInt(dismissedAt)) / (1000 * 60 * 60 * 24)
-    playlistBannerDismissed.value = daysSinceDismissed < 7
-  }
-})
-function dismissPlaylistBanner() {
-  playlistBannerDismissed.value = true
-  localStorage.setItem('playlistBannerDismissedAt', String(Date.now()))
 }
 
 // Track if we're in search mode
@@ -322,37 +303,6 @@ useHead({
           :loading="loading || waitingForArea"
         />
 
-        <!-- Feedback Banner -->
-        <div
-          v-if="!playlistBannerDismissed"
-          class="flex items-center justify-between gap-3 mb-3 px-3 py-2 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg"
-        >
-          <div class="flex items-center gap-2 text-sm text-gray-900">
-            <UIcon
-              name="i-heroicons-chat-bubble-left-right"
-              class="w-4 h-4 flex-shrink-0 text-blue-600"
-            />
-            <span>Know about a show that isn't listed? <NuxtLink
-              to="/events/submit"
-              class="font-medium underline hover:text-gray-700"
-            >Submit an event</NuxtLink> — or send us feedback at <a
-              href="mailto:whatsup@aroundhere.live"
-              class="font-medium underline hover:text-gray-700"
-            >whatsup@aroundhere.live</a></span>
-          </div>
-          <button
-            class="text-gray-500 hover:text-gray-700 p-1 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded"
-            aria-label="Dismiss banner"
-            @click="dismissPlaylistBanner"
-          >
-            <UIcon
-              name="i-heroicons-x-mark"
-              class="w-4 h-4"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
         <HomeHeadline
           v-model:view-mode="viewMode"
           :venues="venues"
@@ -416,21 +366,36 @@ useHead({
         <!-- Load More / Pagination -->
         <div
           v-if="pagination.hasMore && !loading"
-          class="mt-4 sm:mt-6 text-center pb-4"
+          class="mt-6 text-center"
         >
-          <UButton
-            color="primary"
-            variant="soft"
-            size="md"
-            class="w-full sm:w-auto"
+          <button
+            type="button"
+            class="look-choice"
             @click="loadMore"
           >
-            Show More Days
-          </UButton>
-          <p class="text-xs sm:text-sm text-gray-600 mt-2">
+            Show more days
+          </button>
+          <p class="mt-2 text-sm text-mute">
             Showing {{ events.length }} of {{ pagination.total }} events
           </p>
         </div>
+
+        <!-- At the foot of the list, for whoever has looked through what's on -->
+        <p
+          v-if="!loading"
+          class="mt-8 border-t border-line pt-4 text-sm text-mute"
+        >
+          Know about an event that isn't listed? <NuxtLink
+            to="/events/submit"
+            class="look-link"
+          >Submit it</NuxtLink>, <NuxtLink
+            to="/contact"
+            class="look-link"
+          >suggest a venue</NuxtLink>, or write to <a
+            href="mailto:whatsup@aroundhere.live"
+            class="look-link"
+          >whatsup@aroundhere.live</a>.
+        </p>
       </main>
     </div>
 

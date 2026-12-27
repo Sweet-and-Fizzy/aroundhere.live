@@ -27,7 +27,6 @@ export interface EventFilterState {
   selectedGenres: string[]
   // [] means all events; ALL_MUSIC and OTHER_EVENTS stand for their whole group
   selectedEventTypes: string[]
-  myEvents: string | null
   recommended: boolean
   filterByFavoriteArtists: boolean
   filterByFavoriteVenues: boolean
@@ -45,7 +44,6 @@ export function defaultFilterState(): EventFilterState {
     mapArea: null,
     selectedGenres: [],
     selectedEventTypes: [],
-    myEvents: null,
     recommended: false,
     filterByFavoriteArtists: false,
     filterByFavoriteVenues: false,
@@ -369,13 +367,23 @@ export function toApiFilters(state: EventFilterState, ctx: ApiFilterContext): Ev
     // Tells the server a switch is on even when nothing of that kind is picked,
     // so the list is empty instead of unfiltered
     favoritesOnly: ctx.favoritesReady && (state.filterByFavoriteArtists || state.filterByFavoriteVenues || state.filterByFavoriteGenres) ? true : undefined,
-    myEvents: state.recommended ? 'recommended' : (state.myEvents || undefined),
+    myEvents: state.recommended ? 'recommended' : undefined,
   }
 }
 
 const VALID_EVENT_TYPES = new Set(['ALL_MUSIC', 'OTHER_EVENTS', ...EVENT_TYPE_GROUPS.ALL_MUSIC, ...EVENT_TYPE_GROUPS.OTHER_EVENTS])
 const VALID_DATE_PRESETS = ['today', 'tomorrow', 'weekend', 'week', 'month', 'all', 'custom']
-const VALID_MY_EVENTS = ['interested', 'going', 'all']
+
+// Saved events have their own page. An old link that filtered the home page to
+// them (myEvents=interested, going or all) goes there; myEvents=recommended is
+// For you and stays.
+const SAVED_EVENTS_SHOWN: Record<string, string> = { interested: '?show=interested', going: '?show=going', all: '' }
+
+export function savedEventsAddress(query: Record<string, unknown>): string | null {
+  const choice = queryString(query.myEvents) ?? ''
+  // An own key only, so constructor, toString and the like stay on the home page
+  return Object.hasOwn(SAVED_EVENTS_SHOWN, choice) ? `/account/saved${SAVED_EVENTS_SHOWN[choice]}` : null
+}
 
 // Every query key the parser reads, including legacy ones
 export const FILTER_QUERY_KEYS = [
@@ -461,12 +469,9 @@ export function parseFiltersFromQuery(query: Record<string, unknown>): { filters
   }
 
   // myEvents=recommended is the old spelling of recommended=true
-  const myEvents = queryString(query.myEvents)
-  if (myEvents === 'recommended' || queryString(query.recommended) === 'true') {
+  if (queryString(query.myEvents) === 'recommended' || queryString(query.recommended) === 'true') {
     filters.recommended = true
-    filters.myEvents = null
   }
-  if (myEvents && VALID_MY_EVENTS.includes(myEvents)) filters.myEvents = myEvents
 
   return { filters, venueSlugs: queryList(query.venues) ?? [] }
 }
@@ -503,7 +508,6 @@ export function parseStoredFilters(raw: string | null): Partial<EventFilterState
     mapArea: saved.mapArea && typeof saved.mapArea === 'object' ? storedMapArea(saved.mapArea as Record<string, unknown>) : null,
     selectedGenres: plainList(saved.selectedGenres),
     selectedEventTypes: validEventTypes(eventTypes),
-    myEvents: typeof saved.myEvents === 'string' && VALID_MY_EVENTS.includes(saved.myEvents) ? saved.myEvents : null,
     recommended: saved.recommended === true,
     filterByFavoriteArtists: saved.filterByFavoriteArtists === true,
     filterByFavoriteVenues: saved.filterByFavoriteVenues === true,
@@ -524,7 +528,6 @@ export function serializeFilters(state: EventFilterState): string {
     selectedGenres: state.selectedGenres,
     selectedEventTypes: state.selectedEventTypes,
     searchQuery: state.searchQuery,
-    myEvents: state.myEvents,
     recommended: state.recommended,
     filterByFavoriteArtists: state.filterByFavoriteArtists,
     filterByFavoriteVenues: state.filterByFavoriteVenues,
@@ -550,16 +553,15 @@ export function filtersToQuery(state: EventFilterState, venues: { id: string, sl
   } else if (state.datePreset !== 'all' && state.datePreset !== 'custom') {
     query.date = state.datePreset
   }
-  if (state.myEvents) query.myEvents = state.myEvents
   if (state.recommended) query.recommended = 'true'
   return query
 }
 
 // The query for a link to hand to someone else: only filters that mean the same for
-// anyone. For you, saved shows and the "only from my" switches depend on the account.
+// anyone. For you and the "only from my" switches depend on the account.
 export function shareableQuery(state: EventFilterState, venues: { id: string, slug: string }[]): { query: Record<string, string>, leftOutPersonal: boolean } {
-  const query = filtersToQuery({ ...state, myEvents: null, recommended: false }, venues)
-  const leftOutPersonal = state.recommended || !!state.myEvents ||
+  const query = filtersToQuery({ ...state, recommended: false }, venues)
+  const leftOutPersonal = state.recommended ||
     state.filterByFavoriteArtists || state.filterByFavoriteVenues || state.filterByFavoriteGenres
   return { query, leftOutPersonal }
 }

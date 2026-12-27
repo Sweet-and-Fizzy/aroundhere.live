@@ -79,12 +79,19 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div class="pt-3 border-t border-line">
+    <div class="flex flex-col items-start gap-2 pt-3 border-t border-line">
       <NuxtLink
         to="/interests"
         class="look-link text-sm"
       >
         Change what I like
+      </NuxtLink>
+      <!-- Saved events have their own page -->
+      <NuxtLink
+        to="/account/saved"
+        class="look-link text-sm"
+      >
+        My saved events
       </NuxtLink>
     </div>
   </div>

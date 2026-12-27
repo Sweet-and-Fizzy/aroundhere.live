@@ -2,8 +2,8 @@
 // whose parts the page renders as buttons. Pure; the page supplies the names.
 import type { EventFilterState } from './eventFilters'
 
-export type HeadlineSection = 'what' | 'when' | 'where' | 'search' | 'forYou' | 'myEvents'
-export type HeadlineClears = 'what' | 'types' | 'genres' | 'when' | 'places' | 'search' | 'mine' | 'saved'
+export type HeadlineSection = 'what' | 'when' | 'where' | 'search' | 'forYou'
+export type HeadlineClears = 'what' | 'types' | 'genres' | 'when' | 'places' | 'search' | 'mine'
 
 export interface HeadlinePart {
   text: string
@@ -32,7 +32,7 @@ export interface HeadlineNames {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const SECTION_NOUN: Record<HeadlineSection, string> = { what: 'what', when: 'dates', where: 'where', search: 'search', forYou: 'your filters', myEvents: 'saved events' }
+const SECTION_NOUN: Record<HeadlineSection, string> = { what: 'what', when: 'dates', where: 'where', search: 'search', forYou: 'your filters' }
 
 // "Open Mic" becomes "open mic" mid-sentence; "DJ" and "R&B" keep their capitals
 function midSentence(text: string): string {
@@ -168,18 +168,6 @@ function mineSegments(state: EventFilterState): Array<string | HeadlinePart> {
   return [', ', part(`only from my ${list}`, 'forYou', 'mine')]
 }
 
-// The saved-events choice, which no other part shows
-const SAVED_WORDS: Record<string, string> = {
-  all: 'only events I saved',
-  interested: 'only events I\'m interested in',
-  going: 'only events I\'m going to',
-}
-
-function savedSegments(state: EventFilterState): Array<string | HeadlinePart> {
-  const words = state.myEvents ? SAVED_WORDS[state.myEvents] : undefined
-  return words ? [', ', part(words, 'myEvents', 'saved')] : []
-}
-
 // A search long enough to push the sentence off the page is cut short
 const LONGEST_SEARCH_SHOWN = 40
 
@@ -203,9 +191,8 @@ export function buildHeadline(state: EventFilterState, names: HeadlineNames, opt
       whenSegments(state, false),
       whereSegments(state, names, mapNarrowed),
       mineSegments(state),
-      savedSegments(state),
     ])
   }
 
-  return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state), savedSegments(state)])
+  return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state)])
 }

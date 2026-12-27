@@ -14,7 +14,6 @@ export function withHeadlineCleared(state: EventFilterState, clears: HeadlineCle
     // The area stays: it is what the list falls back to
     case 'places': return { ...state, selectedVenueIds: [], selectedCities: [] }
     case 'search': return { ...state, searchQuery: '' }
-    case 'saved': return { ...state, myEvents: null }
     case 'mine': return { ...state, filterByFavoriteArtists: false, filterByFavoriteVenues: false, filterByFavoriteGenres: false }
   }
 }
@@ -34,7 +33,6 @@ export function anythingToClear(state: EventFilterState, mapNarrowed: boolean): 
     || state.selectedVenueIds.length > 0
     || state.selectedGenres.length > 0
     || (state.selectedEventTypes.length > 0 && !coversEverything(state.selectedEventTypes))
-    || state.myEvents !== null
     || state.recommended
     || state.filterByFavoriteArtists
     || state.filterByFavoriteVenues
