@@ -6,8 +6,10 @@
  * Quality over quantity - rejects weak matches.
  */
 
+import { EVENT_TYPE_LABELS } from '../../../shared/utils/eventTypeLabels'
 import { llmService } from '../llm'
 import { MODELS } from '../llm/models'
+import { placesForOtherKinds, withMusicShare } from './music-share'
 import type { ScoredEvent, UserProfile } from './index'
 
 export interface CuratedEvent {
@@ -82,14 +84,14 @@ export async function curateEvents(
     const picks = parseAIResponse(response.content, topCandidates)
 
     return {
-      picks: picks.slice(0, maxPicks),
+      picks: withMusicShare(picks, maxPicks, topCandidates),
       tokensUsed: response.usage?.totalTokens || 0,
     }
   } catch (error) {
     console.error('[AI Curator] Error calling LLM:', error)
     // Fallback: return top candidates without notes
     return {
-      picks: topCandidates.slice(0, maxPicks).map((c) => ({
+      picks: withMusicShare(topCandidates, maxPicks).map((c) => ({
         event: c.event,
         explanation: summaryLine(c.event.summary),
         score: c.score,
@@ -104,6 +106,7 @@ function buildSystemPrompt(
   sectionType: 'weekend' | 'coming_up'
 ): string {
   const favoriteGenres = userProfile.favoriteGenres
+  const favoriteKinds = userProfile.favoriteEventTypes.map(kind => EVENT_TYPE_LABELS[kind] ?? kind)
 
   let sectionContext = ''
   if (sectionType === 'weekend') {
@@ -112,12 +115,13 @@ function buildSystemPrompt(
     sectionContext = `These are upcoming events for the next couple weeks. Help the user plan ahead for shows they shouldn't miss.`
   }
 
-  return `You are a local music curator helping personalize event recommendations for a music fan.
+  return `You are a local events curator helping personalize event recommendations for someone who goes out locally, mostly to live music unless their profile says otherwise.
 
 ${sectionContext}
 
 USER PROFILE:
 - Favorite genres: ${favoriteGenres.length > 0 ? favoriteGenres.join(', ') : 'not specified'}
+${favoriteKinds.length > 0 ? `- Favorite kinds of event: ${favoriteKinds.join(', ')}` : ''}
 ${userProfile.interestDescription ? `- Interests: "${userProfile.interestDescription}"` : ''}
 
 YOUR TASK:
@@ -141,6 +145,7 @@ function buildUserPrompt(candidates: ScoredEvent[], maxPicks: number): string {
       const artists = c.event.artists.map((a) => a.name).join(', ')
       const venue = c.event.venue?.name || 'Unknown venue'
       const genres = c.event.canonicalGenres.join(', ') || 'No genres listed'
+      const kind = c.event.eventType ? EVENT_TYPE_LABELS[c.event.eventType] ?? c.event.eventType : 'Not given'
       const date = new Date(c.event.startsAt).toLocaleDateString('en-US', {
         weekday: 'short',
         month: 'short',
@@ -152,6 +157,7 @@ function buildUserPrompt(candidates: ScoredEvent[], maxPicks: number): string {
    Artists: ${artists || 'TBA'}
    Venue: ${venue}
    Date: ${date}
+   Kind: ${kind}
    Genres: ${genres}
    Score: ${c.score.toFixed(2)}
    Why it might fit: ${reasons || 'none given'}
@@ -159,7 +165,12 @@ function buildUserPrompt(candidates: ScoredEvent[], maxPicks: number): string {
     })
     .join('\n\n')
 
-  return `Here are the top scored events to consider. Select up to ${maxPicks} that you think are the best fit:
+  const { least, most } = placesForOtherKinds(candidates, maxPicks)
+  const share = most > 0
+    ? `\nSome of these are not music but are of a kind this person chose. Make ${least === most ? most : least > 0 ? `between ${least} and ${most}` : `up to ${most}`} of them part of your selection.`
+    : ''
+
+  return `Here are the top scored events to consider. Select up to ${maxPicks} that you think are the best fit:${share}
 
 ${eventsText}
 
@@ -207,8 +218,8 @@ function parseAIResponse(
     console.error('[AI Curator] Failed to parse AI response:', error)
     console.error('[AI Curator] Raw content:', content.slice(0, 500))
 
-    // Fallback: return top candidates without notes
-    return candidates.slice(0, 5).map((c) => ({
+    // Fallback: the candidates in order, for the caller to cut to length
+    return candidates.map((c) => ({
       event: c.event,
       explanation: summaryLine(c.event.summary),
       score: c.score,

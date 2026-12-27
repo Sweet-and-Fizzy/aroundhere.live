@@ -332,3 +332,20 @@ describe('"For you" with a map area and other places', () => {
     expect(await picked()).toEqual(['a', 'd'])
   })
 })
+
+describe('"For you" with a kind of event chosen', () => {
+  it('keeps to that kind', async () => {
+    getUserProfile.mockResolvedValue({ id: 'u1', regionId: 'pv', favoriteEventTypes: ['GAMES'] })
+    const candidate = (id: string, eventType: string, isMusic: boolean) => (
+      { id, title: id, slug: id, startsAt: new Date('2027-01-01'), venue: null, artists: [], eventType, isMusic })
+    findCandidateEvents.mockResolvedValue([candidate('folk', 'MUSIC', true), candidate('trivia', 'GAMES', false)])
+    scoreEventsForUser.mockImplementation(async (list: unknown[]) => list.map(event => ({ event, score: 0.9, reasons: [] })))
+    const ids = async (filters: Record<string, unknown>) => {
+      query = { myEvents: 'recommended', ...filters }
+      return ((await listEvents({})).events as Array<{ id: string }>).map(e => e.id)
+    }
+    expect(await ids({ musicOnly: 'true' })).toEqual(['folk'])
+    expect(await ids({ eventTypes: 'GAMES' })).toEqual(['trivia'])
+    expect(await ids({ musicOnly: 'false' })).toEqual(['folk', 'trivia'])
+  })
+})

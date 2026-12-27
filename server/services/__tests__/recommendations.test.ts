@@ -66,12 +66,6 @@ describe('Recommendations Service', () => {
       expect(recommendationsService).toContain('eventTypeMatch')
       expect(recommendationsService).toContain('favoriteEventTypes.includes')
     })
-
-    it('provides human-readable event type labels', () => {
-      expect(recommendationsService).toContain("'MUSIC': 'Live Music'")
-      expect(recommendationsService).toContain("'DJ': 'DJ'")
-      expect(recommendationsService).toContain("'COMEDY': 'Comedy'")
-    })
   })
 
   describe('Confidence threshold', () => {

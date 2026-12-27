@@ -18,7 +18,7 @@ describe('first email intro', () => {
   })
 
   it('falls back to picks wording without a region', () => {
-    expect(firstEmailIntro(null)).toContain('live music picks based on what you like')
+    expect(firstEmailIntro(null)).toContain('we send picks based on what you like')
   })
 
   it('renders as HTML', () => {
@@ -111,7 +111,7 @@ describe('weeklyEmailBlocks', () => {
 
   it('leaves the area out of the intro when there are no listings', () => {
     const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, false, base)
-    expect(intro).toContain('live music picks based on what you like')
+    expect(intro).toContain('we send picks based on what you like')
   })
 })
 

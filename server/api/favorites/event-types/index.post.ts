@@ -1,10 +1,10 @@
 import prisma from '../../../utils/prisma'
 import { buildUserTasteProfile } from '../../../services/artist-profile'
 
-// Valid event types from the EventType enum
+// Valid event types from the EventType enum. PRIVATE is left out: it is never listed
 const VALID_EVENT_TYPES = [
   'MUSIC', 'DJ', 'OPEN_MIC', 'COMEDY', 'THEATER', 'GAMES',
-  'KARAOKE', 'PRIVATE', 'FILM', 'SPOKEN_WORD', 'DANCE',
+  'KARAOKE', 'FILM', 'SPOKEN_WORD', 'DANCE',
   'MARKET', 'WORKSHOP', 'PARTY', 'FITNESS', 'DRAG', 'OTHER',
 ]
 
