@@ -1,7 +1,7 @@
 <script setup lang="ts">
 useSeoMeta({
   title: 'Privacy Policy',
-  description: 'How AroundHere handles your data',
+  description: 'How AroundHere.live handles your data',
 })
 </script>
 
@@ -21,12 +21,12 @@ useSeoMeta({
           What we collect
         </h2>
         <ul class="list-disc list-inside space-y-2 text-gray-700">
-          <li><strong>Email address</strong> — to log you in and send notifications you've requested</li>
-          <li><strong>Your favorites</strong> — artists, venues, and genres you choose to follow</li>
-          <li><strong>Your area</strong> — so we can show you relevant local events</li>
-          <li><strong>Interest description</strong> — if you tell us what music you like, we use it to personalize recommendations</li>
-          <li><strong>Chat conversations</strong> — when you use the AI assistant, we log conversations to manage costs and improve the service. These logs are not linked to your account.</li>
-          <li><strong>IP address</strong> — for rate limiting and to suggest an area when you choose one</li>
+          <li><strong>Email address</strong>: to log you in and send notifications you've requested</li>
+          <li><strong>Your favorites</strong>: artists, venues, and genres you choose to follow</li>
+          <li><strong>Your area</strong>: so we can show you relevant local events</li>
+          <li><strong>Interest description</strong>: if you tell us what music you like, we use it to choose picks for you</li>
+          <li><strong>Chat conversations</strong>: when you use the AI assistant, we log conversations to manage costs and improve the service. These logs are not linked to your account.</li>
+          <li><strong>IP address</strong>: for rate limiting and to suggest an area when you choose one</li>
         </ul>
       </section>
 
@@ -35,9 +35,9 @@ useSeoMeta({
           How we use it
         </h2>
         <ul class="list-disc list-inside space-y-2 text-gray-700">
-          <li>Sending you magic link emails to log in</li>
+          <li>Emailing you links to sign in</li>
           <li>Notifying you about events matching your favorites (if you opt in)</li>
-          <li>Sending a weekly roundup of local events and personalized picks (on by default; you can turn it off when you choose your area or any time in your account)</li>
+          <li>Sending a weekly email of local events and picks chosen from what you like (on by default; you can turn it off when you choose your area or any time in your account)</li>
           <li>Showing you events in your area</li>
           <li>Improving the app based on how it's used</li>
         </ul>
@@ -62,10 +62,10 @@ useSeoMeta({
           We use a few services to make the app work:
         </p>
         <ul class="list-disc list-inside space-y-2 text-gray-700">
-          <li><strong>Google Analytics</strong> — helps us understand how people use the site (via Google Tag Manager)</li>
-          <li><strong>Resend</strong> — delivers our emails</li>
-          <li><strong>Anthropic (Claude)</strong> — powers the AI chat and recommendations</li>
-          <li><strong>ip-api.com</strong> — determines your approximate location from your IP address</li>
+          <li><strong>Google Analytics</strong>: helps us understand how people use the site (via Google Tag Manager)</li>
+          <li><strong>Resend</strong>: delivers our emails</li>
+          <li><strong>Anthropic (Claude)</strong>: powers the AI chat and recommendations</li>
+          <li><strong>ip-api.com</strong>: determines your approximate location from your IP address</li>
         </ul>
       </section>
 
@@ -82,7 +82,7 @@ useSeoMeta({
               your account
             </NuxtLink>
           </li>
-          <li>You can turn off weekly recommendations</li>
+          <li>You can turn off the weekly email</li>
           <li>You can remove favorites whenever you want</li>
           <li>
             If you want your account deleted, <NuxtLink
@@ -100,7 +100,7 @@ useSeoMeta({
           Questions or suggestions?
         </h2>
         <p class="text-gray-700">
-          We're committed to respecting your privacy and are always open to feedback. If you have questions about how we handle your data or suggestions for how we can do better, <NuxtLink
+          If you have questions about how we handle your data, or think we could do it better, <NuxtLink
             to="/contact"
             class="text-primary-600 hover:underline"
           >

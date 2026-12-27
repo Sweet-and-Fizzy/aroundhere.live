@@ -63,8 +63,8 @@ describe('the email asking an account with no area to choose one', () => {
   it('is not the weekly roundup with pieces missing', async () => {
     const { html, text } = await prompt()
     for (const body of [html, text]) {
-      expect(body).not.toContain('Your Weekly Roundup')
-      expect(body).not.toContain('Welcome to your AroundHere weekly roundup')
+      expect(body).not.toContain('Your week')
+      expect(body).not.toContain('Welcome to the AroundHere.live Wednesday email')
       expect(body).not.toContain('/account/likes')
       expect(body).not.toContain('Browse All Events')
       expect(body).not.toContain('Listings for')

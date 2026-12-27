@@ -23,7 +23,7 @@ export const ACCOUNT_GROUPS: AccountGroup[] = [
     heading: 'Account',
     links: [
       { label: 'Events you added', icon: 'i-heroicons-ticket', to: '/account/added' },
-      { label: 'Profile and sign-in', icon: 'i-heroicons-user-circle', to: '/account/profile' },
+      { label: 'Profile', icon: 'i-heroicons-user-circle', to: '/account/profile' },
     ],
   },
 ]

@@ -2,7 +2,7 @@
 import { nextTick } from 'vue'
 import type { SaveState } from '~/lib/accountSettings'
 
-useSeoMeta({ title: 'Profile and sign-in - AroundHere' })
+useSeoMeta({ title: 'Profile - AroundHere.live' })
 
 const { preferences, failed, refresh, save } = useAccountPreferences()
 const { clear: clearSession } = useUserSession()
@@ -87,7 +87,7 @@ async function signOut() {
 <template>
   <div class="max-w-2xl">
     <h1 class="font-display text-3xl font-bold leading-tight">
-      Profile and sign-in
+      Profile
     </h1>
     <!-- Always there, so a screen reader hears the message arrive -->
     <div role="status">

@@ -21,17 +21,17 @@ export default defineNuxtConfig({
     buildAssetsDir: '/_nuxt/',
 
     head: {
-      title: 'AroundHere',
+      title: 'AroundHere.live',
       htmlAttrs: {
         lang: 'en',
       },
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'Discover live music events in Western Massachusetts' },
+        { name: 'description', content: 'Music, comedy, theater and other events at local venues, listed by day.' },
         // Open Graph defaults
         { property: 'og:type', content: 'website' },
-        { property: 'og:site_name', content: 'AroundHere' },
+        { property: 'og:site_name', content: 'AroundHere.live' },
         { property: 'og:locale', content: 'en_US' },
         // Twitter Card defaults
         { name: 'twitter:card', content: 'summary_large_image' },

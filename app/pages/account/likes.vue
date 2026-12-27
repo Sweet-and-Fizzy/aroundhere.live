@@ -3,7 +3,7 @@ import { groupSaves, textSaver } from '~/lib/likesSaving'
 import type { PickerItem } from '~/components/LikesPicker.vue'
 import { SELECTABLE_EVENT_TYPES } from '~/composables/useEventTypeLabels'
 
-useSeoMeta({ title: 'What you like - AroundHere' })
+useSeoMeta({ title: 'What you like - AroundHere.live' })
 
 const { preferences, failed: settingsFailed, refresh: refreshSettings, save } = useAccountPreferences()
 const { favorites, loaded, error: likesError, fetchFavorites, toggleArtist, toggleVenue, toggleGenre, toggleEventType } = useFavorites()

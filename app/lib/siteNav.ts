@@ -19,7 +19,6 @@ export const MAIN_LINKS: NavLink[] = [
   { label: 'Playlist', to: '/playlist' },
   // The how-it-works page under a shorter name; its address stays
   { label: 'About', to: '/how-it-works' },
-  { label: 'Contact', to: '/contact' },
 ]
 
 function clean(path: string): string {
@@ -40,10 +39,8 @@ export function linkState(to: string, path: string): 'page' | 'section' | null {
 
 export function accountLinks(user: NavUser | null | undefined): NavLink[] {
   if (!user) return []
-  return [
-    ...ACCOUNT_GROUPS.flatMap(group => group.links),
-    { label: 'Submit an event', icon: 'i-heroicons-plus-circle', to: '/events/submit' },
-  ]
+  // Submitting an event starts from "Events you added"
+  return ACCOUNT_GROUPS.flatMap(group => group.links)
 }
 
 export function adminLinks(user: NavUser | null | undefined): NavLink[] {

@@ -25,8 +25,8 @@ const { requestSignIn } = useSignInAction()
 
 function promptLogin(kind: 'interested' | 'going') {
   const notice = toast.add({
-    title: 'Sign in to track events',
-    description: 'Create an account to mark events and get personalized recommendations.',
+    title: 'Sign in to save events',
+    description: 'Your saved events are kept in your account and come back in the Wednesday email.',
     icon: 'i-heroicons-user-circle',
     color: 'info',
     duration: 8000,

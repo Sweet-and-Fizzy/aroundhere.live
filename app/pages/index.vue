@@ -191,11 +191,11 @@ const siteUrl = config.public.siteUrl
 const { regionName } = useCurrentRegion()
 
 useSeoMeta({
-  title: 'AroundHere - Live Shows',
-  description: () => `Find live music events, concerts, and shows in ${regionName.value}. Browse upcoming shows at local venues.`,
+  title: 'AroundHere.live - Local music and events',
+  description: () => `Music, comedy, theater and other events in ${regionName.value}, listed by day.`,
   // Open Graph (no region for sharing)
-  ogTitle: 'AroundHere - Discover Live Events Near You',
-  ogDescription: 'Find live music, concerts, comedy shows, and local events. Browse upcoming performances at venues near you.',
+  ogTitle: 'AroundHere.live - Local music and events',
+  ogDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
   ogUrl: siteUrl,
   ogType: 'website',
   ogImage: `${siteUrl}/og-image.png`,
@@ -203,8 +203,8 @@ useSeoMeta({
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
-  twitterTitle: 'AroundHere - Discover Live Events Near You',
-  twitterDescription: 'Find live music, concerts, comedy, and local events at venues near you.',
+  twitterTitle: 'AroundHere.live - Local music and events',
+  twitterDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
   twitterImage: `${siteUrl}/og-image.png`,
 })
 

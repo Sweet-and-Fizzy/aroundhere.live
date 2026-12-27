@@ -5,7 +5,7 @@ describe('the account area', () => {
   it('lists its pages in two groups', () => {
     expect(ACCOUNT_GROUPS.map(g => [g.heading, g.links.map(l => l.label)])).toEqual([
       ['For you', ['What you like', 'Wednesday email', 'Saved events', 'Calendar']],
-      ['Account', ['Events you added', 'Profile and sign-in']],
+      ['Account', ['Events you added', 'Profile']],
     ])
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useSeoMeta({ title: 'Calendar - AroundHere' })
+useSeoMeta({ title: 'Calendar - AroundHere.live' })
 </script>
 
 <template>

@@ -229,7 +229,7 @@ describe('personalFeed', () => {
     expect(query.take).toBe(FEED_EVENT_LIMIT)
 
     expect(feed!.filename).toBe('aroundhere-my-events.ics')
-    expect(feed!.ics).toContain('X-WR-CALNAME:My AroundHere events\r\n')
+    expect(feed!.ics).toContain('X-WR-CALNAME:My AroundHere.live events\r\n')
     expect(feed!.ics).toContain('X-WR-TIMEZONE:America/Chicago\r\n')
     expect(feed!.ics.match(/BEGIN:VEVENT/g)).toHaveLength(2)
   })

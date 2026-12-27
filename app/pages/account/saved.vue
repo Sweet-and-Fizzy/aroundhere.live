@@ -3,7 +3,7 @@ import type { Event } from '~/composables/useEvents'
 import { savedEventsList, type SavedPage } from '~/lib/savedEventsList'
 
 useSeoMeta({
-  title: 'Saved events - AroundHere',
+  title: 'Saved events - AroundHere.live',
 })
 
 // Which saved events: all of them, or only those marked Interested or Going

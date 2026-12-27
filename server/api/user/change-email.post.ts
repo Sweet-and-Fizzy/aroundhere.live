@@ -102,14 +102,14 @@ export default defineEventHandler(async (event) => {
           </head>
           <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f3f4f6;">
             <div style="background-color: #111827; padding: 32px 30px; text-align: center;">
-              <img src="${logoUrl}" alt="AroundHere.Live" style="height: 28px; width: auto;" />
+              <img src="${logoUrl}" alt="AroundHere.live" style="height: 28px; width: auto;" />
             </div>
 
             <div style="background-color: #ffffff; padding: 40px 30px;">
               <h2 style="color: #111827; margin-top: 0; font-size: 20px; font-weight: 600;">Confirm your new email address</h2>
 
               <p style="color: #4b5563; font-size: 15px; margin-bottom: 28px;">
-                Click the button below to confirm this as your new email address for AroundHere. This link will expire in 24 hours.
+                Click the button below to confirm this as your new email address for AroundHere.live. This link will expire in 24 hours.
               </p>
 
               <div style="text-align: center; margin: 32px 0;">
@@ -142,7 +142,7 @@ export default defineEventHandler(async (event) => {
       text: `
 Confirm your new email address
 
-Click the link below to confirm this as your new email address for AroundHere:
+Click the link below to confirm this as your new email address for AroundHere.live:
 
 ${verifyUrl}
 

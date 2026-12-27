@@ -219,18 +219,18 @@ const canonicalUrl = `${config.public.siteUrl}/venues`
 const { regionName } = useCurrentRegion()
 
 useSeoMeta({
-  title: 'Venues - AroundHere',
-  description: () => `Browse music venues in ${regionName.value}. Find bars, clubs, theaters, and more hosting live music.`,
-  ogTitle: 'Local Venues - AroundHere',
-  ogDescription: 'Explore venues near you. Find bars, clubs, theaters, and concert halls hosting live music and entertainment.',
+  title: 'Venues - AroundHere.live',
+  description: () => `Bars, clubs, theaters and concert halls in ${regionName.value}, and what's coming up at each.`,
+  ogTitle: 'Local venues - AroundHere.live',
+  ogDescription: 'Bars, clubs, theaters and concert halls near you, and what\'s coming up at each.',
   ogUrl: canonicalUrl,
   ogType: 'website',
   ogImage: `${config.public.siteUrl}/og-image-venues.png`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   twitterCard: 'summary_large_image',
-  twitterTitle: 'Local Venues - AroundHere',
-  twitterDescription: 'Explore venues near you hosting live music and entertainment.',
+  twitterTitle: 'Local venues - AroundHere.live',
+  twitterDescription: 'Bars, clubs, theaters and concert halls near you, and what\'s coming up at each.',
   twitterImage: `${config.public.siteUrl}/og-image-venues.png`,
 })
 

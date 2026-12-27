@@ -510,7 +510,7 @@ const canonicalUrl = computed(() => {
 })
 
 useSeoMeta({
-  title: () => event.value?.title ? `${event.value.title} - AroundHere` : 'Event Details',
+  title: () => event.value?.title ? `${event.value.title} - AroundHere.live` : 'Event Details',
   description: () => seoDescription.value,
   // Open Graph
   ogTitle: () => event.value?.title,
