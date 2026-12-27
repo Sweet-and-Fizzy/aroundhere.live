@@ -84,7 +84,7 @@ async function loadSubmission() {
       description: error.data?.message || 'Failed to load submission',
       color: 'error',
     })
-    router.push('/my-events')
+    router.push('/account/added')
   } finally {
     loadingEdit.value = false
   }
@@ -175,7 +175,7 @@ async function handleSubmit() {
           description: 'Your event has been resubmitted for review because of major changes.',
           color: 'warning',
         })
-        router.push('/my-events')
+        router.push('/account/added')
       } else {
         toast.add({
           title: 'Changes saved',
@@ -624,7 +624,7 @@ useSeoMeta({
         <UButton
           color="neutral"
           variant="outline"
-          :to="isEditMode ? '/my-events' : '/'"
+          :to="isEditMode ? '/account/added' : '/'"
         >
           Cancel
         </UButton>

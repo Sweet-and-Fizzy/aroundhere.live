@@ -167,7 +167,7 @@ useSeoMeta({
             id="choose-area-intro"
             class="mt-1.5 text-[15px] leading-snug text-gray-600"
           >
-            This is the area you'll see first. You can still look at events in any area, and change this in settings.
+            This is the area you'll see first. You can still look at events in any area, and change this in your account.
           </p>
         </div>
 

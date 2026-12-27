@@ -97,7 +97,7 @@ describe('weeklyEmailBlocks', () => {
   })
 
   it('links the plain text interests note', () => {
-    expect(interestsNoteText(false, base)).toContain('https://x.test/interests')
+    expect(interestsNoteText(false, base)).toContain('https://x.test/account/likes')
   })
 
   it('gives a returning user no intro', () => {

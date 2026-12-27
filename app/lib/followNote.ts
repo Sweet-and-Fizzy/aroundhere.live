@@ -29,7 +29,7 @@ const VENUE_PICKS = 'Events here are more likely to be in your Wednesday picks.'
 export function followNote(kind: 'artist' | 'venue', account: NoteAccount | null, venueAreaId?: string | null): FollowNote | null {
   if (kind === 'venue') {
     if (!account) return { text: VENUE_PICKS, follow: true }
-    if (!account.picks) return { text: 'Your Wednesday email is off.', link: { label: 'Turn it on in Settings', to: '/settings' } }
+    if (!account.picks) return { text: 'Your Wednesday email is off.', link: { label: 'Turn it on', to: '/account/email' } }
     if (!account.areaName) return CHOOSE_AREA
     if (venueAreaId && account.areaId && venueAreaId !== account.areaId) return null
     if (!account.confirmed) return { text: 'Confirm your email address to get the Wednesday email, where events here are more likely to be picked for you.' }
@@ -39,7 +39,7 @@ export function followNote(kind: 'artist' | 'venue', account: NoteAccount | null
     return { text: 'Follow to get an email when they announce a show near you, and to see their shows in your Wednesday email.', follow: true }
   }
   if (!account.artistAlerts) {
-    return { text: 'Your artist alerts are off, so following won’t email you about new shows.', link: { label: 'Turn them on in Settings', to: '/settings' } }
+    return { text: 'Your artist alerts are off, so following won’t email you about new shows.', link: { label: 'Turn them on', to: '/account/email' } }
   }
   if (!account.areaName) return CHOOSE_AREA
   const alert = `Following sends you an email when they announce a show around ${account.areaName}`

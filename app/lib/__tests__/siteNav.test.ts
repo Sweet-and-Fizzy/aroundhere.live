@@ -43,7 +43,7 @@ describe('which link is current', () => {
   it('leaves Events unmarked on every other page', () => {
     expect(linkState('/', '/venues')).toBeNull()
     expect(linkState('/', '/artists/darlingside')).toBeNull()
-    expect(linkState('/', '/settings')).toBeNull()
+    expect(linkState('/', '/account/email')).toBeNull()
   })
 
   it('does not match a page that only starts with the same letters', () => {
@@ -65,7 +65,7 @@ describe('account links', () => {
   })
 
   it('give a signed-in person their pages, without About, which is a main link now', () => {
-    expect(accountLinks(member).map(l => l.to)).toEqual(['/my-events', '/events/submit', '/interests', '/settings'])
+    expect(accountLinks(member).map(l => l.to)).toEqual(['/account/likes', '/account/email', '/account/saved', '/account/calendar', '/account/added', '/account/profile', '/events/submit'])
     expect(accountLinks(member).map(l => l.to)).not.toContain('/how-it-works')
   })
 

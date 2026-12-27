@@ -1,55 +1,34 @@
 <script setup lang="ts">
-const { data, status } = await useFetch('/api/user/moderated-venues')
+// Only for people who moderate a venue; nothing at all for anyone else
+const { data } = useLazyFetch('/api/user/moderated-venues', { server: false })
 
-const venues = computed(() => (data.value as any)?.items || [])
+const venues = computed(() => data.value?.items ?? [])
 </script>
 
 <template>
-  <UCard v-if="status !== 'pending' && venues.length > 0">
-    <template #header>
-      <div class="flex items-center gap-2">
-        <UIcon
-          name="i-heroicons-shield-check"
-          class="w-5 h-5 text-primary-500"
-        />
-        <span class="font-semibold">Moderated Venues</span>
-      </div>
-    </template>
-
-    <div class="space-y-2">
-      <div
+  <section v-if="venues.length > 0">
+    <h2 class="mb-3 text-lg font-semibold">
+      Venues you moderate
+    </h2>
+    <ul class="divide-y divide-line border-y border-line">
+      <li
         v-for="item in venues"
         :key="item.id"
-        class="flex items-center justify-between gap-2 py-1.5"
+        class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3"
       >
-        <div class="min-w-0 flex-1">
+        <NuxtLink
+          :to="`/venues/${item.venue.slug}`"
+          class="look-link"
+        >{{ item.venue.name }}</NuxtLink>
+        <div class="flex items-baseline gap-4 text-sm">
+          <span v-if="item.pendingCount > 0">{{ item.pendingCount }} waiting for review</span>
           <NuxtLink
-            :to="`/venues/${item.venue.slug}`"
-            class="text-sm font-medium text-primary-600 hover:text-primary-700 truncate block"
-          >
-            {{ item.venue.name }}
-          </NuxtLink>
-          <span class="text-xs text-gray-500">{{ item.role }}</span>
-        </div>
-        <div class="flex items-center gap-2 flex-shrink-0">
-          <UBadge
-            v-if="item.pendingCount > 0"
-            color="warning"
-            variant="soft"
-            size="sm"
-          >
-            {{ item.pendingCount }} pending
-          </UBadge>
-          <UButton
             :to="`/venues/${item.venue.slug}/moderate`"
-            size="xs"
-            color="primary"
-            variant="soft"
-          >
-            Moderate
-          </UButton>
+            class="look-link"
+            :aria-label="`Moderate ${item.venue.name}`"
+          >Moderate</NuxtLink>
         </div>
-      </div>
-    </div>
-  </UCard>
+      </li>
+    </ul>
+  </section>
 </template>

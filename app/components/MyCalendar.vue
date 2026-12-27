@@ -28,10 +28,7 @@ async function replaceAddress() {
 
 <template>
   <div class="space-y-3">
-    <h2 class="text-lg font-semibold text-ink">
-      Calendar
-    </h2>
-    <p class="text-sm text-ink">
+    <p class="text-ink">
       See events at your favorite venues, by your favorite artists, and ones you marked interested or going in your calendar app.
       Anyone with this address can see the calendar.
     </p>

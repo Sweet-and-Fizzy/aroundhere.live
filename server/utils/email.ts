@@ -428,9 +428,9 @@ export async function sendFavoriteNotificationEmail(
         `,
         footerContent: `
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-            <a href="${baseUrl}/interests" style="color: #6b7280; text-decoration: underline;">Manage interests</a>
+            <a href="${baseUrl}/account/likes" style="color: #6b7280; text-decoration: underline;">Manage interests</a>
             &nbsp;•&nbsp;
-            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
+            <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
           </p>
         `,
       }),
@@ -443,7 +443,7 @@ ${eventsText}
 
 ---
 Browse all events: ${baseUrl}/
-Manage interests: ${baseUrl}/interests
+Manage interests: ${baseUrl}/account/likes
       `.trim(),
     })
 
@@ -569,7 +569,7 @@ export async function sendSubmissionStatusEmail(
         content,
         footerContent: `
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
+            <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
           </p>
         `,
       }),
@@ -839,7 +839,7 @@ export async function sendRecommendationEmail(
             <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere</a> aggregates local event listings from venues in your area. Always check the venue website before heading out to confirm times and details.
           </p>
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
+            <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
             &nbsp;•&nbsp;
             <a href="${unsubscribePageUrl}" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
           </p>
@@ -1204,7 +1204,7 @@ AroundHere aggregates local event listings from venues in your area.
 Always check the venue website before heading out to confirm times and details.
 
 Browse all events: ${baseUrl}/
-Manage preferences: ${baseUrl}/settings
+Manage preferences: ${baseUrl}/account/email
 Unsubscribe: ${unsubscribeUrl}
   `.trim()
 }
@@ -1256,7 +1256,7 @@ ${attendanceText ? `\n---\n\n${attendanceText}\n` : ''}
 AroundHere aggregates local event listings from venues in your area.
 Always check the venue website before heading out to confirm times and details.
 
-Manage preferences: ${baseUrl}/settings
+Manage preferences: ${baseUrl}/account/email
 Unsubscribe: ${unsubscribePageUrl}
   `.trim()
 
@@ -1293,7 +1293,7 @@ Unsubscribe: ${unsubscribePageUrl}
             <a href="${baseUrl}" style="color: #374151; text-decoration: none; font-weight: 500;">AroundHere</a> aggregates local event listings from venues in your area. Always check the venue website before heading out to confirm times and details.
           </p>
           <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-            <a href="${baseUrl}/settings" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
+            <a href="${baseUrl}/account/email" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
             &nbsp;•&nbsp;
             <a href="${unsubscribePageUrl}" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
           </p>

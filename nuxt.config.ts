@@ -129,6 +129,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     },
   },
 
+  routeRules: {
+    // The account area is private and unindexed; see app/pages/account.vue
+    '/account/**': { ssr: false },
+  },
+
   // Nitro configuration for production
   nitro: {
     compressPublicAssets: true,

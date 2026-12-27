@@ -2,12 +2,15 @@ import { safeRedirectPath } from './safeRedirect'
 
 export const CHOOSE_AREA_PATH = '/choose-area'
 
-// Pages someone with no area can still open: the step itself, settings (which
-// has sign out), the pages for signing in or leaving the mailing list, and the
+// Pages someone with no area can still open: the step itself, the email
+// switches and the profile (which has sign out), the old settings address that
+// leads to them, the pages for signing in or leaving the mailing list, and the
 // pages that explain the site or reach its owner
 const OPEN_WITHOUT_AREA = [
   CHOOSE_AREA_PATH,
   '/settings',
+  '/account/email',
+  '/account/profile',
   '/login',
   '/register',
   '/auth',

@@ -37,7 +37,7 @@ useSeoMeta({
         <ul class="list-disc list-inside space-y-2 text-gray-700">
           <li>Sending you magic link emails to log in</li>
           <li>Notifying you about events matching your favorites (if you opt in)</li>
-          <li>Sending a weekly roundup of local events and personalized picks (on by default; you can turn it off when you choose your area or any time in Settings)</li>
+          <li>Sending a weekly roundup of local events and personalized picks (on by default; you can turn it off when you choose your area or any time in your account)</li>
           <li>Showing you events in your area</li>
           <li>Improving the app based on how it's used</li>
         </ul>
@@ -76,10 +76,10 @@ useSeoMeta({
         <ul class="list-disc list-inside space-y-2 text-gray-700">
           <li>
             You can update your notification preferences anytime in <NuxtLink
-              to="/settings"
+              to="/account/email"
               class="text-primary-600 hover:underline"
             >
-              Settings
+              your account
             </NuxtLink>
           </li>
           <li>You can turn off weekly recommendations</li>

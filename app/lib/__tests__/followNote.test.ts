@@ -4,7 +4,7 @@ import { followNote } from '../followNote'
 const account = (over: Partial<{ artistAlerts: boolean; picks: boolean; confirmed: boolean; areaId: string | null; areaName: string | null }> = {}) =>
   ({ artistAlerts: true, picks: true, confirmed: true, areaId: 'pv', areaName: 'Pioneer Valley', ...over })
 
-const SETTINGS = { label: 'Turn them on in Settings', to: '/settings' }
+const SETTINGS = { label: 'Turn them on', to: '/account/email' }
 const CHOOSE = { label: 'Choose your area', to: '/choose-area' }
 
 describe('the email note on an artist page', () => {
@@ -70,7 +70,7 @@ describe('the email note on a venue page', () => {
   it('says so when the Wednesday email is off', () => {
     expect(followNote('venue', account({ picks: false }))).toEqual({
       text: 'Your Wednesday email is off.',
-      link: { label: 'Turn it on in Settings', to: '/settings' },
+      link: { label: 'Turn it on', to: '/account/email' },
     })
   })
 

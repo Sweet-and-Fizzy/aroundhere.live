@@ -65,7 +65,7 @@ describe('the email asking an account with no area to choose one', () => {
     for (const body of [html, text]) {
       expect(body).not.toContain('Your Weekly Roundup')
       expect(body).not.toContain('Welcome to your AroundHere weekly roundup')
-      expect(body).not.toContain('/interests')
+      expect(body).not.toContain('/account/likes')
       expect(body).not.toContain('Browse All Events')
       expect(body).not.toContain('Listings for')
       expect(body.toUpperCase()).not.toContain("THIS WEEK'S FULL LISTINGS")
@@ -115,19 +115,19 @@ describe('the weekly email for an account with an area', () => {
   it('says which area the listings are for and how to change it, in the HTML', async () => {
     const { html } = await sent(withArea)
     expect(html).toContain('Listings for the Pioneer Valley.')
-    expect(html).toContain('<a href="https://x.test/settings"')
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/settings"[^>]*>Change your area<\/a>/)
+    expect(html).toContain('<a href="https://x.test/account/email"')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/email"[^>]*>Change your area<\/a>/)
   })
 
   it('says which area the listings are for and how to change it, in the plain text', async () => {
     const { text } = await sent(withArea)
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/settings')
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/email')
   })
 
   it('says so every week, not only in the first email', async () => {
     const { html, text } = await sent({ ...withArea, isFirstEmail: false })
     expect(html).toContain('Listings for the Pioneer Valley.')
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/settings')
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/email')
   })
 
   it('writes an area name safely into the HTML', async () => {
