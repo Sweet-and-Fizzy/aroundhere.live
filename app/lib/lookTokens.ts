@@ -14,7 +14,7 @@ function block(css: string, selector: RegExp): string {
 
 function declarations(body: string): LookTokens {
   const tokens: LookTokens = {}
-  for (const found of body.matchAll(/--look-([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+  for (const found of body.matchAll(/--look-([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)\s*;/g)) {
     tokens[found[1]!] = found[2]!.toLowerCase()
   }
   return tokens

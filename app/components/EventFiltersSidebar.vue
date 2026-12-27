@@ -526,9 +526,9 @@ onMounted(() => {
     >
       <UInput
         v-model="searchQuery"
-        placeholder="Search events, artists..."
+        placeholder="Search events, artists, venues"
         aria-label="Search events, artists and venues"
-        size="sm"
+        size="lg"
         class="w-full"
         icon="i-heroicons-magnifying-glass"
       />
@@ -605,7 +605,7 @@ onMounted(() => {
             class="map-narrowing"
             role="status"
           >
-            <span class="text-xs text-gray-700">{{ mapNotice }}</span>
+            <span class="text-sm text-ink">{{ mapNotice }}</span>
             <button
               type="button"
               class="map-narrowing-clear"
@@ -621,7 +621,7 @@ onMounted(() => {
           >
             <USwitch
               :model-value="showMap"
-              size="sm"
+              size="md"
               label="Show map"
               @update:model-value="setShowMap"
             />
@@ -652,7 +652,7 @@ onMounted(() => {
                     :id="`${uid}-map-title`"
                     class="text-lg font-semibold"
                   >
-                    Filter by Map
+                    Filter by map
                   </h3>
                   <button
                     ref="closeMapButton"
@@ -689,10 +689,10 @@ onMounted(() => {
                   class="map-modal-footer"
                 >
                   <div class="map-footer-info">
-                    <span class="text-sm font-medium text-gray-900">
+                    <span class="text-sm font-medium text-ink">
                       {{ biggerMapLine }}
                     </span>
-                    <span class="text-xs text-gray-500">
+                    <span class="text-sm text-mute">
                       Filters update as you pan/zoom
                     </span>
                   </div>
@@ -703,7 +703,7 @@ onMounted(() => {
                       size="sm"
                       @click="resetMap"
                     >
-                      Show All
+                      Show all
                     </UButton>
                     <UButton
                       color="primary"
@@ -719,7 +719,7 @@ onMounted(() => {
                   class="inline-map-footer"
                 >
                   <span
-                    class="text-xs text-gray-600"
+                    class="text-sm text-mute"
                     aria-live="polite"
                   >
                     {{ mapLine }}
@@ -750,7 +750,7 @@ onMounted(() => {
         <template #after-tree>
           <p
             v-if="!venuesByRegion.length"
-            class="text-xs text-gray-500"
+            class="text-sm text-mute"
           >
             No events at any venue with these filters.
           </p>
@@ -775,19 +775,15 @@ onMounted(() => {
               <label
                 v-for="area in otherAreaOptions"
                 :key="area.slug"
-                class="flex items-center gap-2 cursor-pointer py-1"
+                class="look-check"
               >
                 <input
                   type="checkbox"
                   :checked="area.selected"
                   :disabled="mapNarrowed"
-                  class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                   @change="toggleOtherArea(area.slug)"
                 >
-                <span
-                  class="text-sm flex-1"
-                  :class="{ 'text-gray-600': mapNarrowed }"
-                >{{ area.label }}</span>
+                <span :class="{ 'text-mute': mapNarrowed }">{{ area.label }}</span>
               </label>
             </div>
           </div>
@@ -817,12 +813,12 @@ onMounted(() => {
         role="group"
         :aria-labelledby="`${uid}-genres`"
       >
-        <div
+        <p
           :id="`${uid}-genres`"
-          class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2"
+          class="look-group-name"
         >
           Genres
-        </div>
+        </p>
         <GenreFilter
           :model-value="selectedGenres"
           :genres="genres"
@@ -855,11 +851,11 @@ onMounted(() => {
     <!-- Saved Events - events user marked as interested/going -->
     <FilterSection
       v-if="loggedIn && shows('myEvents')"
-      title="Saved Events"
+      title="Saved events"
       section-key="myEvents"
       :bare="bare"
       :is-expanded="isSectionExpanded('myEvents')"
-      :badge="myEvents ? (myEvents === 'all' ? 'All Saved' : myEvents === 'interested' ? 'Interested' : 'Going') : undefined"
+      :badge="myEvents ? (myEvents === 'all' ? 'All saved' : myEvents === 'interested' ? 'Interested' : 'Going') : undefined"
       @toggle="toggleSection"
     >
       <MyEventsFilter
@@ -882,7 +878,7 @@ onMounted(() => {
           class="w-4 h-4"
           aria-hidden="true"
         />
-        Reset All Filters
+        Reset all filters
         <span class="count-badge">{{ activeFilterCount }}</span>
       </button>
     </div>
@@ -899,75 +895,10 @@ onMounted(() => {
 .search-section {
   position: sticky;
   top: 0;
-  background: white;
-  padding-bottom: 0.5rem;
-  margin: -1rem -1rem 0.5rem -1rem;
-  padding: 1rem 1rem 0.75rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--look-paper);
+  padding: 0.5rem 0 0.75rem;
+  border-bottom: 1px solid var(--look-line);
   z-index: 10;
-}
-
-.filter-section {
-  border-bottom: 1px solid #e5e7eb;
-  padding-bottom: 0.5rem;
-}
-
-.filter-section:last-child {
-  border-bottom: none;
-}
-
-
-.section-header {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-.section-header:hover {
-  color: #2563eb;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #374151;
-}
-
-.section-header:hover .section-title {
-  color: #2563eb;
-}
-
-.section-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-  flex: 1;
-  justify-content: flex-end;
-}
-
-.section-summary {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #2563eb;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 120px;
-}
-
-.section-summary.muted {
-  color: #9ca3af;
-  font-weight: 400;
 }
 
 .count-badge {
@@ -979,188 +910,45 @@ onMounted(() => {
   padding: 0 0.375rem;
   font-size: 0.75rem;
   font-weight: 600;
-  color: white;
-  background-color: #2563eb;
+  color: var(--look-on-ink);
+  background-color: var(--look-ink);
   border-radius: 9999px;
 }
-
-.section-content {
-  padding: 0.25rem 0 0.5rem;
-}
-
-.radio-option,
-.checkbox-option {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  font-size: 0.8125rem;
-  color: #374151;
-  border-radius: 0.25rem;
-  transition: background-color 0.15s;
-  text-align: left;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.radio-option:hover,
-.checkbox-option:hover {
-  background-color: #f3f4f6;
-}
-
-.radio-option.active,
-.checkbox-option.active {
-  background-color: #eff6ff;
-  color: #1d4ed8;
-}
-
-.radio-dot {
-  width: 0.875rem;
-  height: 0.875rem;
-  border-radius: 9999px;
-  border: 2px solid #d1d5db;
-  flex-shrink: 0;
-}
-
-.radio-dot.checked {
-  border-color: #2563eb;
-  background-color: #2563eb;
-  box-shadow: inset 0 0 0 2px white;
-}
-
-.checkbox {
-  width: 0.875rem;
-  height: 0.875rem;
-  border-radius: 0.1875rem;
-  border: 2px solid #d1d5db;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.checkbox.small {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-
-.checkbox.checked {
-  border-color: #2563eb;
-  background-color: #2563eb;
-}
-
-.checkbox.checked::after {
-  content: '';
-  width: 0.375rem;
-  height: 0.25rem;
-  border-left: 1.5px solid white;
-  border-bottom: 1.5px solid white;
-  transform: rotate(-45deg);
-  margin-top: -1px;
-}
-
-.checkbox.small.checked::after {
-  width: 0.3rem;
-  height: 0.2rem;
-}
-
-.checkbox-option.small {
-  font-size: 0.75rem;
-  padding: 0.25rem 0.5rem;
-}
-
-.sub-options {
-  padding-left: 1rem;
-  margin-left: 0.375rem;
-  border-left: 2px solid #e5e7eb;
-}
-
-.calendar-wrapper {
-  margin-top: 0.5rem;
-  padding: 0.5rem;
-  background: #f9fafb;
-  border-radius: 0.375rem;
-}
-
-.option-label {
-  flex: 1;
-  text-align: left;
-}
-
-.option-count {
-  font-size: 0.6875rem;
-  color: #9ca3af;
-  margin-left: auto;
-}
-
-
-
-.checkbox-option.active .option-count {
-  color: #60a5fa;
-}
-
-.show-more-btn {
-  width: 100%;
-  padding: 0.375rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #2563eb;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-.show-more-btn:hover {
-  color: #1d4ed8;
-  text-decoration: underline;
-}
-
-
-
 
 .reset-section {
   padding-top: 0.75rem;
   margin-top: 0.25rem;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--look-line);
 }
 
 .reset-all-btn {
-  width: 100%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 0.5rem;
-  padding: 0.5rem;
-  font-size: 0.8125rem;
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
   font-weight: 500;
-  color: #6b7280;
-  background: #f3f4f6;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
+  color: var(--look-ink);
+  background: none;
+  border: none;
   cursor: pointer;
-  transition: all 0.15s;
 }
 
 .reset-all-btn:hover {
-  background: #e5e7eb;
-  color: #374151;
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-underline-offset: 4px;
 }
 
 .reset-all-btn .count-badge {
-  background-color: #6b7280;
+  background-color: var(--look-mute);
 }
-
-
-
 
 /* Map Modal */
 .map-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--look-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1169,14 +957,14 @@ onMounted(() => {
 }
 
 .map-modal {
-  background: white;
+  background: var(--look-paper);
   border-radius: 0.75rem;
   width: 100%;
   max-width: 800px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 1px var(--look-line), 0 25px 50px -12px var(--look-scrim);
 }
 
 .map-modal-header {
@@ -1184,19 +972,19 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--look-line);
 }
 
 .map-modal-close {
   padding: 0.25rem;
-  color: #6b7280;
+  color: var(--look-mute);
   border-radius: 0.375rem;
   transition: all 0.15s;
 }
 
 .map-modal-close:hover {
-  background: #f3f4f6;
-  color: #374151;
+  background: var(--look-soft);
+  color: var(--look-ink);
 }
 
 .map-modal-body {
@@ -1211,8 +999,8 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 1.25rem;
-  border-top: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-top: 1px solid var(--look-line);
+  background: var(--look-soft);
   border-radius: 0 0 0.75rem 0.75rem;
 }
 
@@ -1242,25 +1030,6 @@ onMounted(() => {
   transition: transform 0.2s ease;
 }
 
-/* Smooth count updates */
-.option-count {
-  transition: all 0.2s ease;
-}
-
-/* Checkbox animation */
-.checkbox {
-  transition: all 0.15s ease;
-}
-
-.checkbox.checked {
-  transform: scale(1.05);
-}
-
-/* Section expand/collapse */
-.section-content {
-  animation: slideDown 0.2s ease;
-}
-
 @keyframes slideDown {
   from {
     opacity: 0;
@@ -1270,12 +1039,6 @@ onMounted(() => {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* Active state pulse */
-.checkbox-option.active,
-.radio-option.active {
-  transition: background-color 0.15s ease;
 }
 
 /* Map modal animation */
@@ -1307,353 +1070,6 @@ onMounted(() => {
   }
 }
 
-/* Venue search/autocomplete */
-.venue-search-wrapper {
-  position: relative;
-  margin-bottom: 0.5rem;
-}
-
-.venue-search-input-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.venue-search-icon {
-  position: absolute;
-  left: 0.5rem;
-  width: 1rem;
-  height: 1rem;
-  color: #9ca3af;
-  pointer-events: none;
-}
-
-.venue-search-input {
-  width: 100%;
-  padding: 0.375rem 0.5rem 0.375rem 1.75rem;
-  font-size: 0.8125rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  background: white;
-  outline: none;
-  transition: all 0.15s;
-}
-
-.venue-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
-}
-
-.venue-search-input::placeholder {
-  color: #9ca3af;
-}
-
-.venue-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin-top: 0.25rem;
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  z-index: 20;
-  max-height: 200px;
-  overflow-y: auto;
-}
-
-.venue-dropdown-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
-  color: #374151;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-.venue-dropdown-item:hover {
-  background: #f3f4f6;
-}
-
-.venue-dropdown-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.venue-dropdown-empty {
-  padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
-  color: #9ca3af;
-  text-align: center;
-}
-
-/* Venue chips */
-.venue-chips {
-  margin-bottom: 0.5rem;
-}
-
-.venue-chips-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.venue-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.375rem 0.25rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border-radius: 9999px;
-  border: 1px solid #bfdbfe;
-}
-
-.venue-chip-remove {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.125rem;
-  color: #60a5fa;
-  background: none;
-  border: none;
-  border-radius: 9999px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.venue-chip-remove:hover {
-  color: #1d4ed8;
-  background: #dbeafe;
-}
-
-/* Browse all venues button */
-.browse-venues-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #6b7280;
-  background: none;
-  border: 1px dashed #d1d5db;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.browse-venues-btn:hover {
-  color: #2563eb;
-  border-color: #2563eb;
-  background: #f8fafc;
-}
-
-.venue-browse-list {
-  margin-top: 0.5rem;
-  max-height: 200px;
-  overflow-y: auto;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  padding: 0.25rem;
-}
-
-/* Region grouping */
-.region-group {
-  margin-bottom: 0.75rem;
-}
-
-.region-group:last-child {
-  margin-bottom: 0;
-}
-
-.region-header {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #6b7280;
-  padding: 0.25rem 0.5rem;
-  margin-bottom: 0.25rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: color 0.15s;
-}
-
-.region-header:hover {
-  color: #374151;
-}
-
-/* Hierarchical Location (Region → City → Venues) */
-.location-hierarchy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* Region grouping */
-.region-group {
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: #ffffff;
-}
-
-.region-header-row {
-  display: flex;
-  align-items: stretch;
-  background: #f3f4f6;
-  border-bottom: 1px solid #d1d5db;
-  transition: background 0.15s;
-}
-
-.region-header-row:hover {
-  background: #e5e7eb;
-}
-
-.region-header {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.625rem;
-  padding: 0.625rem 0.875rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #374151;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-.region-name {
-  flex: 1;
-  text-transform: capitalize;
-}
-
-.region-checkbox-btn {
-  display: flex;
-  align-items: center;
-  padding: 0 0.625rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.region-checkbox-btn .checkbox.partial {
-  background: #93c5fd;
-  border-color: #3b82f6;
-}
-
-.region-checkbox-btn .checkbox.partial::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 8px;
-  height: 2px;
-  background: #1e40af;
-}
-
-.region-cities {
-  padding: 0.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* City grouping (nested within regions or standalone) */
-.city-group {
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  overflow: hidden;
-}
-
-.city-header-row {
-  display: flex;
-  align-items: stretch;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-  transition: background 0.15s;
-}
-
-.city-header-row:hover {
-  background: #f3f4f6;
-}
-
-.city-header {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #374151;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-.city-name {
-  flex: 1;
-}
-
-.city-checkbox-btn {
-  display: flex;
-  align-items: center;
-  padding: 0 0.5rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.city-checkbox-btn .checkbox.partial {
-  background: #93c5fd;
-  border-color: #3b82f6;
-}
-
-.city-checkbox-btn .checkbox.partial::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 8px;
-  height: 2px;
-  background: #1e40af;
-}
-
-.venue-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.venue-option {
-  padding-left: 2rem;
-  border-top: 1px solid #f3f4f6;
-}
-
 /* The map switch and the map in place above the tree */
 .map-switch {
   padding: 0.125rem 0;
@@ -1665,7 +1081,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
-  background: #eff6ff;
+  background: var(--look-soft);
   border-radius: 0.375rem;
 }
 
@@ -1673,7 +1089,7 @@ onMounted(() => {
   padding: 0.125rem 0.375rem;
   font-size: 0.75rem;
   font-weight: 500;
-  color: #1d4ed8;
+  color: var(--look-ink);
   background: none;
   border: none;
   border-radius: 0.25rem;
@@ -1691,7 +1107,7 @@ onMounted(() => {
 }
 
 .inline-map-panel {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--look-line);
   border-radius: 0.5rem;
 }
 
@@ -1730,8 +1146,8 @@ onMounted(() => {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
-  border-top: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-top: 1px solid var(--look-line);
+  background: var(--look-soft);
   border-radius: 0 0 0.5rem 0.5rem;
 }
 
@@ -1741,24 +1157,24 @@ onMounted(() => {
   gap: 0.25rem;
   flex-shrink: 0;
   padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  color: #374151;
-  background: white;
-  border: 1px solid #d1d5db;
+  color: var(--look-ink);
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
   cursor: pointer;
 }
 
 .bigger-btn:hover {
-  background: #f3f4f6;
+  background: var(--look-soft);
 }
 
 .other-areas-btn {
   padding: 0.25rem 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  color: #2563eb;
+  color: var(--look-ink);
   background: none;
   border: none;
   cursor: pointer;
@@ -1775,15 +1191,6 @@ onMounted(() => {
 .genres-in-what {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
-  border-top: 1px solid #e5e7eb;
-}
-
-.bigger-btn:focus-visible,
-.map-narrowing-clear:focus-visible,
-.other-areas-btn:focus-visible,
-.map-modal-close:focus-visible,
-.reset-all-btn:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
+  border-top: 1px solid var(--look-line);
 }
 </style>

@@ -60,13 +60,8 @@ const customRangeLabel = computed(() => {
         v-for="preset in datePresets"
         :key="preset.value"
         type="button"
-        class="px-3 py-1.5 text-xs font-medium rounded-full transition-colors"
+        class="look-choice"
         :aria-pressed="modelValue === preset.value"
-        :class="[
-          modelValue === preset.value
-            ? 'bg-primary-100 text-primary-700 ring-1 ring-primary-500'
-            : 'bg-gray-100 text-gray-700 hover:bg-gray-200',
-        ]"
         @click="selectPreset(preset.value)"
       >
         {{ preset.value === 'custom' && customRangeLabel ? customRangeLabel : preset.label }}
@@ -76,13 +71,13 @@ const customRangeLabel = computed(() => {
     <!-- Custom Date Range Picker -->
     <div
       v-if="showCustomCalendar"
-      class="mt-3 p-3 bg-gray-50 rounded-lg"
+      class="mt-3"
     >
       <UCalendar
         range
         :model-value="customRange"
         :min-value="today(getLocalTimeZone())"
-        class="rounded-lg border bg-white"
+        class="rounded-lg border border-line bg-paper"
         @update:model-value="handleCustomRangeSelect"
       />
     </div>

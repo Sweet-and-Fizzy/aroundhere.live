@@ -146,9 +146,9 @@ function updateRadiusCircle() {
   // Miles to meters conversion
   radiusCircle.value = leaflet.circle([radiusAt.lat, radiusAt.lng], {
     radius: searchRadius.value * 1609.34,
-    color: '#3b82f6',
-    fillColor: '#3b82f6',
-    fillOpacity: 0.1,
+    // Coloured by .look-radius, so it follows light and dark
+    className: 'look-radius',
+    fillOpacity: 0.08,
     weight: 2,
     // The map under it stays draggable and its markers clickable
     interactive: false,
@@ -371,16 +371,22 @@ function placeMarkers() {
       venueMarkers.value.set(venue.id, marker)
       continue
     }
-    const marker = L.marker([venue.latitude, venue.longitude], { keyboard: props.markerTabStops })
+    const marker = L.marker([venue.latitude, venue.longitude], {
+      keyboard: props.markerTabStops,
+      icon: L.divIcon({ className: 'look-pin', iconSize: [16, 16], popupAnchor: [0, -8] }),
+    })
       .addTo(map.value as LeafletMap)
       // Built from text: a venue's name and address are never read as markup
       .bindPopup(() => popupElement(venue))
       .bindTooltip(textElement(venue.name), {
         permanent: false,
         direction: 'top',
-        offset: [0, -10],
+        offset: [0, -8],
         className: 'venue-label',
       })
+    // Named for screen readers; a title would add the browser's hover tooltip
+    // on top of the name label above
+    marker.getElement()?.setAttribute('aria-label', venue.name)
     venueMarkers.value.set(venue.id, marker)
   }
 }
@@ -397,14 +403,6 @@ onMounted(async () => {
   const L = await import('leaflet')
   leaflet = L
   await import('leaflet/dist/leaflet.css')
-
-  // Fix default marker icon issue with bundlers
-  delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  })
 
   if (!mapContainer.value || unmounted) return
 
@@ -664,7 +662,7 @@ onUnmounted(() => {
 .venue-map-container {
   border-radius: 0.5rem;
   overflow: visible;
-  border: 1px solid var(--border-color, #e5e5e5);
+  border: 1px solid var(--look-line);
   margin-bottom: 1.5rem;
   position: relative;
 }
@@ -681,8 +679,8 @@ onUnmounted(() => {
   display: flex;
   gap: 0.5rem;
   padding: 0.5rem;
-  background: rgba(255, 255, 255, 0.95);
-  border-bottom: 1px solid var(--border-color, #e5e5e5);
+  background: var(--look-paper);
+  border-bottom: 1px solid var(--look-line);
   align-items: center;
   position: relative;
   z-index: 1000;
@@ -697,8 +695,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  background: white;
-  border: 1px solid #d1d5db;
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
   padding-left: 0.5rem;
   flex-shrink: 0;
@@ -707,7 +705,7 @@ onUnmounted(() => {
 .radius-label {
   font-size: 0.75rem;
   font-weight: 500;
-  color: #6b7280;
+  color: var(--look-mute);
   white-space: nowrap;
 }
 
@@ -716,7 +714,7 @@ onUnmounted(() => {
   border: none;
   font-size: 0.875rem;
   background: transparent;
-  color: #374151;
+  color: var(--look-ink);
   cursor: pointer;
 }
 
@@ -725,15 +723,16 @@ onUnmounted(() => {
 }
 
 .radius-wrapper:focus-within {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  border-color: var(--look-ink);
+  outline: 3px solid var(--look-focus);
+  outline-offset: 2px;
 }
 
 .no-map {
   padding: 2rem;
   text-align: center;
-  color: var(--text-muted, #666);
-  background: var(--bg-muted, #f5f5f5);
+  color: var(--look-mute);
+  background: var(--look-soft);
   border-radius: 0.5rem;
   margin-bottom: 1.5rem;
 }
@@ -756,25 +755,41 @@ onUnmounted(() => {
   margin: 0.75rem;
 }
 
-:deep(.leaflet-popup-content a) {
-  color: var(--primary-color, #3b82f6);
-  text-decoration: none;
+/* Leaflet draws popups and their tips white; these follow light and dark */
+:deep(.leaflet-popup-content-wrapper),
+:deep(.leaflet-popup-tip) {
+  background: var(--look-paper);
+  color: var(--look-ink);
 }
 
-:deep(.leaflet-popup-content a:hover) {
+:deep(.leaflet-popup-close-button) {
+  color: var(--look-mute);
+}
+
+:deep(.leaflet-popup-content a) {
+  color: var(--look-ink);
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+:deep(.leaflet-tooltip.venue-label::before) {
+  border-top-color: var(--look-line);
 }
 
 /* Venue label styling - hidden by default, shown when zoomed in */
 :deep(.venue-label) {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid #ccc;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  border: 1px solid var(--look-line);
   border-radius: 4px;
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--look-ink) 12%, transparent);
   opacity: 0;
   pointer-events: none;
 }

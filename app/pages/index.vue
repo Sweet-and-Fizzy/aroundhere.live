@@ -61,7 +61,6 @@ async function openFilter(section: HeadlineSection) {
     else phoneBar.value?.openSheet(section === 'myEvents' ? 'forYou' : section)
     return
   }
-  sidebarCollapsed.value = false
   sidebarRef.value?.showFilters()
   if (section !== 'search') openSidebarSection(section)
   await nextTick()
@@ -109,7 +108,6 @@ function onSidebarFocusOut(e: FocusEvent) {
 const peekPoster = computed(() => peekFailed.value ? null : peekShown.value?.imageUrl ?? null)
 const peekOn = computed(() => canPeek.value
   && viewMode.value === 'compact'
-  && !sidebarCollapsed.value
   && sidebarTab.value === 'filters'
   && !sidebarFocused.value
   && !!peekEvent.value)
@@ -133,18 +131,6 @@ const sidebarTab = ref<'filters' | 'chat'>('filters')
 function handleTabChange(tab: 'filters' | 'chat') {
   sidebarTab.value = tab
 }
-
-// Sidebar collapse state - persist in localStorage
-const sidebarCollapsed = ref(false)
-onMounted(() => {
-  const saved = localStorage.getItem('sidebarCollapsed')
-  if (saved === 'true') {
-    sidebarCollapsed.value = true
-  }
-})
-watch(sidebarCollapsed, (newValue) => {
-  localStorage.setItem('sidebarCollapsed', String(newValue))
-})
 
 // Playlist banner dismiss state (resets after 7 days)
 const playlistBannerDismissed = ref(false)
@@ -256,14 +242,13 @@ useHead({
       <aside
         ref="sidebarEl"
         class="hidden lg:block flex-shrink-0 transition-all duration-300 ease-in-out relative"
-        :class="sidebarCollapsed ? 'lg:w-0' : (sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72')"
+        :class="sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72'"
         @focusin="sidebarFocused = true"
         @focusout="onSidebarFocusOut"
       >
         <div class="sticky top-4 flex flex-col relative">
           <div
-            v-show="!sidebarCollapsed"
-            class="border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden flex flex-col"
+            class="flex flex-col"
             :class="sidebarTab === 'chat' ? 'h-[calc(100vh-6rem)]' : ''"
           >
             <SidebarTabs
@@ -319,34 +304,6 @@ useHead({
               {{ peekWhen }}
             </p>
           </div>
-
-          <!-- Collapse Button - sticks out from left edge -->
-          <button
-            v-show="!sidebarCollapsed"
-            class="absolute left-0 top-32 -translate-x-full bg-white border border-gray-200 border-r-0 rounded-l-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            aria-label="Collapse sidebar"
-            @click="sidebarCollapsed = !sidebarCollapsed"
-          >
-            <UIcon
-              name="i-heroicons-chevron-left"
-              class="w-3.5 h-3.5 text-gray-600"
-              aria-hidden="true"
-            />
-          </button>
-
-          <!-- Expand Button - shows as a vertical tab when collapsed -->
-          <button
-            v-show="sidebarCollapsed"
-            class="absolute -left-6 top-32 z-30 bg-white border border-gray-200 border-l-0 rounded-r-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            aria-label="Expand sidebar"
-            @click="sidebarCollapsed = !sidebarCollapsed"
-          >
-            <UIcon
-              name="i-heroicons-chevron-right"
-              class="w-3.5 h-3.5 text-gray-600"
-              aria-hidden="true"
-            />
-          </button>
         </div>
       </aside>
 

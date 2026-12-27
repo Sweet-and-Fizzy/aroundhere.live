@@ -19,6 +19,8 @@
   --look-focus: #069a0f;
   --look-danger: #b3260a;
   --look-header: #15171c;
+  /* Dims the page behind a dialog: a colour with its opacity */
+  --look-scrim: #15171c80;
 }
 
 .dark {
@@ -31,6 +33,7 @@
   --look-focus: #09ff16;
   --look-danger: #ff8a6e;
   --look-header: #111317;
+  --look-scrim: #000000b3;
 }
 
 /* The yellow marker-pen stroke behind a link or a part of the headline, slightly
@@ -771,4 +774,89 @@ html:has(.look-rows-wrap) {
   text-decoration: underline;
   text-decoration-color: var(--look-link);
   text-underline-offset: 2px;
+}
+
+/* Filter controls, shared by the home sidebar, its phone sheets and the venues page.
+   A tick row: box, label, then a count at the right. */
+.look-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  color: var(--look-ink);
+  cursor: pointer;
+}
+
+.look-check input[type="checkbox"],
+.look-check input[type="radio"] {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--look-ink);
+}
+
+.look-check-count {
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--look-mute);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The name over a group of rows, such as an area or "Music" */
+.look-group-name {
+  margin: 0 0 0.25rem;
+  color: var(--look-mute);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* A choice among a few, such as the date presets: the chosen one is solid */
+.look-choice {
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  box-shadow: inset 0 0 0 1px var(--look-line);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.look-choice:hover {
+  background: var(--look-marker);
+  color: var(--look-on-marker);
+}
+
+.look-choice[aria-pressed="true"] {
+  background: var(--look-ink);
+  color: var(--look-on-ink);
+  box-shadow: none;
+}
+
+/* The map's search radius: Leaflet draws it as SVG, and CSS outranks its colour attributes */
+.look-radius {
+  stroke: var(--look-ink);
+  fill: var(--look-ink);
+}
+
+/* Map pins on every map: black dots with a white ring, reversed in dark. Yellow
+   is the one pointed at or selected on the venues page. */
+.look-pin {
+  border-radius: 50%;
+  background: var(--look-ink);
+  border: 2.5px solid var(--look-paper);
+  box-shadow: 0 0 0 1px var(--look-ink);
+  transition: transform 0.12s, background-color 0.12s;
+}
+
+.look-pin.is-pointed,
+.look-pin.is-selected {
+  background: var(--look-marker);
+  border-color: var(--look-on-marker);
+  box-shadow: none;
+  transform: scale(1.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-pin { transition: none; }
 }

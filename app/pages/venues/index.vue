@@ -691,28 +691,6 @@ useHead({
 </style>
 
 <style>
-/* Pins: black dots with a white ring, reversed in dark. Yellow is the one
-   pointed at or selected. */
-.look-pin {
-  border-radius: 50%;
-  background: var(--look-ink);
-  border: 2.5px solid var(--look-paper);
-  box-shadow: 0 0 0 1px var(--look-ink);
-  transition: transform 0.12s, background-color 0.12s;
-}
-
-.look-pin.is-pointed,
-.look-pin.is-selected {
-  background: var(--look-marker);
-  border-color: var(--look-on-marker);
-  box-shadow: none;
-  transform: scale(1.5);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .look-pin { transition: none; }
-}
-
 .leaflet-tooltip.look-pin-label {
   padding: 0.75rem 0.875rem;
   background: var(--look-paper);

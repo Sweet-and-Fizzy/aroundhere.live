@@ -172,7 +172,7 @@ defineExpose({
 
 .tab-headers {
   display: flex;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--look-line);
   flex-shrink: 0;
 }
 
@@ -184,9 +184,9 @@ defineExpose({
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   font-size: 0.875rem;
-  font-weight: 500;
-  color: #6b7280;
-  background: white;
+  font-weight: 600;
+  color: var(--look-mute);
+  background: none;
   border: none;
   border-bottom: 2px solid transparent;
   cursor: pointer;
@@ -194,22 +194,24 @@ defineExpose({
 }
 
 .tab-header:hover {
-  color: #374151;
-  background: #f9fafb;
+  color: var(--look-ink);
+  background: none;
 }
 
 .tab-header.active {
-  color: #2563eb;
-  border-bottom-color: #2563eb;
-  background: white;
+  color: var(--look-ink);
+  border-bottom-color: var(--look-ink);
+  background: none;
 }
 
 .tab-content {
   min-height: 0;
   overflow: hidden;
+  margin: 0 -0.5rem;
 }
 
 .chat-active .tab-content {
+  margin: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -224,8 +226,10 @@ defineExpose({
   flex-direction: column;
 }
 
+/* Room on each side for the focus ring, which this scrolling panel would
+   otherwise cut off; .tab-content overhangs by the same amount */
 .tab-panel:not(.chat-panel) {
-  padding: 0 1rem 1rem 1rem;
+  padding: 0 0.5rem 1rem;
   overflow-y: auto;
   max-height: calc(100vh - 8rem);
 }
@@ -244,15 +248,15 @@ defineExpose({
 }
 
 .tab-panel:not(.chat-panel)::-webkit-scrollbar-track {
-  background: #f9fafb;
+  background: transparent;
 }
 
 .tab-panel:not(.chat-panel)::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--look-line);
   border-radius: 0.1875rem;
 }
 
 .tab-panel:not(.chat-panel)::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: var(--look-mute);
 }
 </style>
