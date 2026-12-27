@@ -725,7 +725,7 @@ export async function sendRecommendationEmail(
           <span style="display: inline-block; width: 24px; height: 24px; background-color: #7c3aed; border-radius: 50%; margin-right: 10px; text-align: center; line-height: 24px; color: white; font-size: 12px; flex-shrink: 0;">&#9733;</span>
           Weekend Picks
         </h3>
-        <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">Shows we think you'll enjoy based on your taste.</p>
+        <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">Events we think you'll enjoy based on what you like.</p>
         ${renderEventGrid(weekendPicks, baseUrl, false)}
       </div>
     `
@@ -786,11 +786,11 @@ export async function sendRecommendationEmail(
   const hasAttendance = totalAttendance > 0
   let introText: string
   if (hasPersonalized && hasAttendance) {
-    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'show' : 'shows'} we think you'll love and the full week's listings.`
+    introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}, plus ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love and the week's full music listings.`
   } else if (hasAttendance) {
     introText = `You have ${totalAttendance} upcoming ${totalAttendance === 1 ? 'event' : 'events'}. Here's what else is happening this week.`
   } else if (hasPersonalized) {
-    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'show' : 'shows'} we think you'll love, plus the full week's listings for your area.`
+    introText = `Here are ${totalRecommendations} ${totalRecommendations === 1 ? 'event' : 'events'} we think you'll love, plus the week's full music listings for your area.`
   } else {
     introText = `Here's what's happening this week in your area.`
   }
@@ -1088,9 +1088,9 @@ function renderWeekendListings(
     <div style="margin-bottom: 32px;">
       <h3 style="color: #111827; font-size: 16px; font-weight: 600; margin: 0 0 8px 0; display: flex; align-items: center;">
         <span style="display: inline-block; width: 24px; height: 24px; background-color: #059669; border-radius: 50%; margin-right: 10px; text-align: center; line-height: 24px; color: white; font-size: 12px; flex-shrink: 0;">&#9776;</span>
-        This Week's Full Listings
+        This Week's Full Music Listings
       </h3>
-      <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">Everything happening in your area this week.</p>
+      <p style="color: #6b7280; font-size: 14px; margin: 0 0 16px 0;">All the music in your area this week.</p>
       ${daysHtml}
     </div>
   `
@@ -1180,12 +1180,12 @@ function generateRecommendationPlainText(
         .join('\n')
       return `${day.dayLabel.toUpperCase()}\n${eventsText}`
     }).join('\n\n')
-    sections.push(`THIS WEEK'S FULL LISTINGS\n\n${daysText}`)
+    sections.push(`THIS WEEK'S FULL MUSIC LISTINGS\n\n${daysText}`)
   }
 
   const hasPersonalized = favoriteArtistEvents.length > 0 || weekendPicks.length > 0 || comingUpPicks.length > 0
   const intro = hasPersonalized
-    ? 'Here are shows we think you\'ll love, plus the full week\'s listings for your area.'
+    ? 'Here are events we think you\'ll love, plus the week\'s full music listings for your area.'
     : 'Here\'s what\'s happening this week in your area.'
 
   const welcome = data.isFirstEmail

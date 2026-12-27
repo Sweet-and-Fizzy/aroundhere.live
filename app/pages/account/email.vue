@@ -69,7 +69,7 @@ async function changeArea(regionId: string) {
       <AccountSection
         heading="The Wednesday email"
         heading-id="weekly-email"
-        about="Picks for you and everything coming up around your area, every Wednesday."
+        about="Picks for you and the week's music in your area, every Wednesday."
         :state="saver.states.enableRecommendations"
         beside
       >

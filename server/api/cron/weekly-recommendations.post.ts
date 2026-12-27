@@ -42,6 +42,7 @@ import {
   rankRecommendations,
   findFavoriteArtistEvents,
 } from '../../services/recommendations'
+import { repeatKey } from '../../services/recommendations/repeats'
 import { curateMultipleSections, type CuratedEvent } from '../../services/recommendations/ai-curator'
 import { listableEventWhere } from '../../services/recommendations/listing-region'
 import { AREA_SELECT, usableArea } from '../../utils/account-area'
@@ -110,8 +111,7 @@ export default defineEventHandler(async (event) => {
     const { weekendStart, weekendEnd } = getNextWeekend(now)
 
     // Section 3: Coming up - Monday after weekend through 2 weeks out
-    const comingUpStart = new Date(weekendEnd)
-    comingUpStart.setDate(comingUpStart.getDate() + 1) // Monday after weekend
+    const comingUpStart = new Date(weekendEnd.getTime() + 1) // the moment the weekend ends
     const comingUpEnd = new Date(todayStart)
     comingUpEnd.setDate(comingUpEnd.getDate() + 14)
 
@@ -250,7 +250,8 @@ export default defineEventHandler(async (event) => {
             weekendEnd,
             Array.from(usedEventIds),
             50,
-            [area.id]
+            [area.id],
+            userProfile.favoriteEventTypes
           )
 
           const scoredWeekend = await scoreEventsForUser(weekendCandidates, userProfile)
@@ -267,10 +268,13 @@ export default defineEventHandler(async (event) => {
             comingUpEnd,
             comingUpExclude,
             50,
-            [area.id]
+            [area.id],
+            userProfile.favoriteEventTypes
           )
 
-          const scoredComingUp = await scoreEventsForUser(comingUpCandidates, userProfile)
+          // Nor another date of something already in the weekend list
+          const weekendRepeats = new Set(rankedWeekend.map(e => repeatKey(e.event)))
+          const scoredComingUp = await scoreEventsForUser(comingUpCandidates.filter(e => !weekendRepeats.has(repeatKey(e))), userProfile)
           const rankedComingUp = rankRecommendations(scoredComingUp)
           rankedCount = rankedWeekend.length + rankedComingUp.length
 

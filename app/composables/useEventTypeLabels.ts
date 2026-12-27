@@ -3,6 +3,8 @@
  * Maps event type slugs to friendly display names and badge colors
  */
 
+import { EVENT_TYPE_LABELS } from '~~/shared/utils/eventTypeLabels'
+
 // Event types a user can favorite. Must match the EventType enum (minus PRIVATE
 // and OTHER); EVENT_TYPE_LABELS also holds filter groups and unused labels that
 // the favorites API rejects.
@@ -10,34 +12,6 @@ export const SELECTABLE_EVENT_TYPES = [
   'MUSIC', 'DJ', 'OPEN_MIC', 'COMEDY', 'THEATER', 'GAMES', 'KARAOKE',
   'FILM', 'SPOKEN_WORD', 'DANCE', 'MARKET', 'WORKSHOP', 'PARTY', 'FITNESS', 'DRAG',
 ] as const
-
-// Human-readable labels for event types
-const EVENT_TYPE_LABELS: Record<string, string> = {
-  'ALL_EVENTS': 'All Events',
-  'ALL_MUSIC': 'All Music',
-  'OTHER_EVENTS': 'All Other Events',
-  'MUSIC': 'Live Music',
-  'DJ': 'DJ',
-  'OPEN_MIC': 'Open Mic',
-  'KARAOKE': 'Karaoke',
-  'COMEDY': 'Comedy',
-  'THEATER': 'Theater',
-  'TRIVIA': 'Trivia',
-  'GAMES': 'Games',
-  'DANCE': 'Dance',
-  'MARKET': 'Market',
-  'WORKSHOP': 'Workshop',
-  'PARTY': 'Party',
-  'FITNESS': 'Fitness',
-  'DRAG': 'Drag',
-  'PRIVATE': 'Private Event',
-  'FILM': 'Film',
-  'SPOKEN_WORD': 'Spoken Word',
-  'COMMUNITY': 'Community',
-  'FOOD': 'Food',
-  'SPORTS': 'Sports',
-  'OTHER': 'Other',
-}
 
 // Color mapping for event types - uses BOLD, SATURATED colors to stand out from soft genre badges
 // Strategy: Event types use darker/bolder shades while genres use lighter/softer tones

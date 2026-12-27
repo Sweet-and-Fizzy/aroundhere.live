@@ -77,7 +77,8 @@ export default defineEventHandler(async (event) => {
     endDate,
     [], // no exclusions
     limit * 3, // fetch more candidates than needed for scoring
-    [userProfile.regionId]
+    [userProfile.regionId],
+    userProfile.favoriteEventTypes
   )
 
   if (candidates.length === 0) {

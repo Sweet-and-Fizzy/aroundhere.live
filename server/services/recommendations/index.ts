@@ -25,7 +25,8 @@
  *   separate from the embedding similarity.
  *
  * - **Event Type Match (12%)**: Events matching favorite event types (Music, DJ,
- *   Comedy, Open Mic, etc.) get a boost.
+ *   Comedy, Open Mic, etc.) get a boost. Events that are not music have no
+ *   embedding or genres, so those weights are left out of their average.
  *
  * - **Venue Match (10%)**: Events at user's favorite venues score higher.
  *
@@ -48,8 +49,8 @@
  *
  * ## Scoring Process
  *
- * 1. **Candidate Selection**: All events in the date range with embeddings are
- *    fetched (no early limiting to avoid missing good matches later in the range).
+ * 1. **Candidate Selection**: All music in the date range with embeddings, and all
+ *    events of the kinds the user chose, are fetched (no early limiting to avoid missing good matches later in the range).
  *
  * 2. **Scoring**: Each event is scored against the user profile. The final score
  *    is a weighted average of all signal scores.
@@ -66,7 +67,10 @@
  * appears first (e.g., "funk music · At Stone Church, a favorite venue").
  */
 
+import { withMusicShare } from './music-share'
+import { repeatKey } from './repeats'
 import type { Prisma } from '@prisma/client'
+import { EVENT_TYPE_LABELS } from '../../../shared/utils/eventTypeLabels'
 import { prisma } from '../../utils/prisma'
 import { accountArea } from '../../utils/account-area'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
@@ -98,6 +102,7 @@ export interface ScoredEvent {
     coverCharge: string | null
     canonicalGenres: string[]
     eventType: string | null
+    isMusic?: boolean | null
     imageUrl: string | null
     locationName?: string | null
     locationCity?: string | null
@@ -261,19 +266,23 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
  *
  * Candidates come only from the areas given: the area on the page, or the
  * account's own. With no area there are no candidates, never every area's.
+ *
+ * They are music, plus anything of the kinds of event the person chose.
  */
 export async function findCandidateEvents(
   startDate: Date,
   endDate: Date,
   excludeEventIds: string[],
   _limit: number, // Not used - we fetch all candidates and let scoring filter
-  areaIds: string[]
+  areaIds: string[],
+  kinds: string[]
 ): Promise<ScoredEvent['event'][]> {
   if (areaIds.length === 0) {
     return []
   }
 
-  // First, get event IDs that have embeddings (vector type can't be filtered in Prisma)
+  // Music needs an embedding; other events have none, so a chosen kind does not
+  // (vector type can't be filtered in Prisma)
   // Use separate queries based on filters to keep SQL simple
   // We don't limit here - get all events in range and let scoring determine best matches
   let eventsWithEmbeddings: Array<{ id: string }>
@@ -285,9 +294,9 @@ export async function findCandidateEvents(
         AND "startsAt" <= ${endDate}
         AND "regionId" = ANY(${areaIds})
         AND "isCancelled" = false
-        AND "isMusic" = true
+        AND (("isMusic" = true AND embedding IS NOT NULL) OR ("isMusic" = false AND "eventType"::text = ANY(${kinds})))
+        AND "eventType" IS DISTINCT FROM 'PRIVATE'
         AND "reviewStatus" = 'APPROVED'
-        AND embedding IS NOT NULL
         AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
         AND id != ALL(${excludeEventIds})
       ORDER BY "startsAt" ASC
@@ -299,9 +308,9 @@ export async function findCandidateEvents(
         AND "startsAt" <= ${endDate}
         AND "regionId" = ANY(${areaIds})
         AND "isCancelled" = false
-        AND "isMusic" = true
+        AND (("isMusic" = true AND embedding IS NOT NULL) OR ("isMusic" = false AND "eventType"::text = ANY(${kinds})))
+        AND "eventType" IS DISTINCT FROM 'PRIVATE'
         AND "reviewStatus" = 'APPROVED'
-        AND embedding IS NOT NULL
         AND "regionId" IN (SELECT id FROM regions WHERE "isPublic")
       ORDER BY "startsAt" ASC
     `
@@ -327,6 +336,7 @@ export async function findCandidateEvents(
       coverCharge: true,
       canonicalGenres: true,
       eventType: true,
+      isMusic: true,
       summary: true,
       imageUrl: true,
       locationName: true,
@@ -361,6 +371,7 @@ export async function findCandidateEvents(
     coverCharge: e.coverCharge,
     canonicalGenres: e.canonicalGenres,
     eventType: e.eventType,
+    isMusic: e.isMusic,
     summary: e.summary,
     imageUrl: e.imageUrl,
     venue: e.venue,
@@ -426,6 +437,9 @@ function scoreEvent(
   const reasonsWithWeight: Array<{ reason: string; weight: number }> = []
   let totalScore = 0
   let totalWeight = 0
+  // An event that is not music has no genres to match, so it is not marked
+  // down for matching none
+  const hasGenres = event.isMusic !== false || event.canonicalGenres.length > 0
 
   // Favorite artist match (strongest signal)
   const matchedArtists = event.artists.filter((a) =>
@@ -476,7 +490,7 @@ function scoreEvent(
     totalScore += genreScore * WEIGHTS.genreOverlap
     totalWeight += WEIGHTS.genreOverlap
     reasonsWithWeight.push({ reason: `${overlappingGenres.join(', ')} music`, weight: WEIGHTS.genreOverlap })
-  } else {
+  } else if (hasGenres) {
     totalWeight += WEIGHTS.genreOverlap
   }
 
@@ -485,18 +499,7 @@ function scoreEvent(
   if (eventTypeMatch && event.eventType) {
     totalScore += 1.0 * WEIGHTS.eventTypeMatch
     totalWeight += WEIGHTS.eventTypeMatch
-    // Human-readable event type names
-    const eventTypeLabels: Record<string, string> = {
-      'MUSIC': 'Live Music',
-      'DJ': 'DJ',
-      'OPEN_MIC': 'Open Mic',
-      'COMEDY': 'Comedy',
-      'THEATER': 'Theater',
-      'DANCE': 'Dance',
-      'KARAOKE': 'Karaoke',
-      'TRIVIA': 'Trivia',
-    }
-    const label = eventTypeLabels[event.eventType] || event.eventType
+    const label = EVENT_TYPE_LABELS[event.eventType] || event.eventType
     reasonsWithWeight.push({ reason: `${label} event`, weight: WEIGHTS.eventTypeMatch })
   } else {
     totalWeight += WEIGHTS.eventTypeMatch
@@ -527,7 +530,7 @@ function scoreEvent(
     if (overlappingGenres.length === 0 && attendanceGenreOverlap.length > 0) {
       reasonsWithWeight.push({ reason: 'Similar to events you\'re attending', weight: WEIGHTS.attendanceGenreOverlap })
     }
-  } else {
+  } else if (hasGenres) {
     totalWeight += WEIGHTS.attendanceGenreOverlap
   }
 
@@ -620,17 +623,7 @@ function scoreEventWithoutEmbedding(
   // Event type match (0.15)
   if (event.eventType && userProfile.favoriteEventTypes.includes(event.eventType)) {
     score += 0.15
-    const eventTypeLabels: Record<string, string> = {
-      'MUSIC': 'Live Music',
-      'DJ': 'DJ',
-      'OPEN_MIC': 'Open Mic',
-      'COMEDY': 'Comedy',
-      'THEATER': 'Theater',
-      'DANCE': 'Dance',
-      'KARAOKE': 'Karaoke',
-      'TRIVIA': 'Trivia',
-    }
-    const label = eventTypeLabels[event.eventType] || event.eventType
+    const label = EVENT_TYPE_LABELS[event.eventType] || event.eventType
     reasonsWithScore.push({ reason: `${label} event`, scoreContrib: 0.15 })
     signalCount++
   }
@@ -678,17 +671,39 @@ function scoreEventWithoutEmbedding(
 }
 
 /**
- * Rank and filter recommendations by score
+ * Rank and filter recommendations by score, without letting events that are
+ * not music (a weekly trivia night, say) crowd the music out
  */
 export function rankRecommendations(
   scoredEvents: ScoredEvent[],
   minScore = 0.15,
   maxResults = 10
 ): ScoredEvent[] {
-  return scoredEvents
+  const seen = new Set<string>()
+  const best = scoredEvents
     .filter((e) => e.score >= minScore)
     .sort((a, b) => b.score - a.score)
-    .slice(0, maxResults)
+    // A run of the same event takes one place
+    .filter(({ event }) => {
+      const key = repeatKey(event)
+      return !seen.has(key) && !!seen.add(key)
+    })
+
+  // Events matched on their kind alone all score the same. Those kinds take
+  // turns, or the earliest in the week would have every place.
+  const counts = new Map<string, number>()
+  const inTurn = best
+    .map((pick) => {
+      if (pick.event.isMusic !== false) return { pick, turn: 0 }
+      const key = `${pick.event.eventType}|${pick.score}`
+      const turn = counts.get(key) ?? 0
+      counts.set(key, turn + 1)
+      return { pick, turn }
+    })
+    .sort((a, b) => b.pick.score - a.pick.score || a.turn - b.turn)
+    .map(({ pick }) => pick)
+
+  return withMusicShare(inTurn, maxResults)
 }
 
 /**
@@ -731,6 +746,9 @@ export async function findFavoriteArtistEvents(
       gte: startDate,
       lte: endDate,
     },
+    reviewStatus: 'APPROVED',
+    // An event with no kind yet is not private
+    OR: [{ eventType: null }, { eventType: { not: 'PRIVATE' } }],
     isCancelled: false,
     isMusic: true,
     ...PUBLIC_ONLY.event,
