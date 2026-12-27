@@ -19,9 +19,13 @@ const props = defineProps<{
     accessibilityInfo?: string | null
   }
   canClaim: boolean
+  /** What adding the venue does by email: shown until it is in my venues */
+  showNote?: boolean
+  adding?: boolean
+  areaId?: string | null
 }>()
 
-const emit = defineEmits<{ claim: [], report: [] }>()
+const emit = defineEmits<{ claim: [], report: [], add: [] }>()
 
 const address = computed(() => addressLine(props.venue))
 const hasMap = computed(() => props.venue.latitude != null && props.venue.longitude != null)
@@ -87,6 +91,15 @@ const hasMap = computed(() => props.venue.latitude != null && props.venue.longit
       </p>
     </div>
 
+
+    <FollowEmailNote
+      v-if="showNote"
+      kind="venue"
+      follow-label="Add to my venues"
+      :venue-area-id="areaId"
+      :loading="adding"
+      @follow="emit('add')"
+    />
 
     <p
       v-if="canClaim"

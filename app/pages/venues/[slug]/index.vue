@@ -367,6 +367,10 @@ useHead({
         class="venue-details"
         :venue="venue"
         :can-claim="canClaim"
+        :show-note="!inMyVenues"
+        :area-id="venue.region?.id"
+        :adding="togglingFavorite"
+        @add="handleToggleFavorite"
         @claim="claimModalOpen = true"
         @report="reportOpen = true"
       />
@@ -426,6 +430,10 @@ useHead({
         class="venue-details"
         :venue="venue"
         :can-claim="canClaim"
+        :show-note="!inMyVenues"
+        :area-id="venue.region?.id"
+        :adding="togglingFavorite"
+        @add="handleToggleFavorite"
         @claim="claimModalOpen = true"
         @report="reportOpen = true"
       />
