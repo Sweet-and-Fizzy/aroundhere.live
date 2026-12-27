@@ -77,3 +77,26 @@ describe('artist details shown to the public', () => {
     expect(mixed.musicbrainzDescription).toBeNull()
   })
 })
+
+describe('the Spotify photo', () => {
+  const base = { spotifyMatchStatus: 'AUTO_MATCHED', musicbrainzMatchStatus: 'NO_MATCH', spotifyId: 'x', spotifyPhotoUrl: 'u', spotifyPhotoFor: 'x' }
+
+  it('shows the photo of the current approved match', () => {
+    expect(publicArtist(base).spotifyPhotoUrl).toBe('u')
+    expect(publicArtist({ ...base, spotifyMatchStatus: 'VERIFIED' }).spotifyPhotoUrl).toBe('u')
+  })
+
+  it('hides a photo fetched for an earlier match', () => {
+    expect(publicArtist({ ...base, spotifyPhotoFor: 'old' }).spotifyPhotoUrl).toBeNull()
+    expect(publicArtist({ ...base, spotifyPhotoFor: null }).spotifyPhotoUrl).toBeNull()
+  })
+
+  it('hides the photo of a match that is not approved', () => {
+    expect(publicArtist({ ...base, spotifyMatchStatus: 'NEEDS_REVIEW' }).spotifyPhotoUrl).toBeNull()
+  })
+  it('never shows which Spotify artist the photo belongs to, or when it was looked up', () => {
+    const shown = publicArtist({ ...base, spotifyMatchStatus: 'NEEDS_REVIEW', spotifyPhotoFetchedAt: new Date() })
+    expect(shown).not.toHaveProperty('spotifyPhotoFor')
+    expect(shown).not.toHaveProperty('spotifyPhotoFetchedAt')
+  })
+})

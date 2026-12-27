@@ -145,6 +145,9 @@ model Artist {
   spotifyMatchFlagged    Boolean              @default(false) // A re-check was unsure: the match stands but needs a look
   spotifyGenres          String[]             // Spotify's genre taxonomy
   spotifyFetchedAt       DateTime?            // When Spotify data was last fetched
+  spotifyPhotoUrl        String?              // The artist's photo on Spotify's image servers
+  spotifyPhotoFor        String?              // The Spotify artist id the photo belongs to; shown only while it equals spotifyId
+  spotifyPhotoFetchedAt  DateTime?            // When the photo was last looked up; null = look it up next
 
   // MusicBrainz integration (similar pattern to Spotify)
   musicbrainzMatchStatus     MusicBrainzMatchStatus @default(PENDING)
@@ -170,6 +173,7 @@ model Artist {
   @@index([name])
   @@index([spotifyMatchStatus])
   @@index([musicbrainzMatchStatus])
+  @@index([spotifyPhotoFetchedAt])
   @@map("artists")
 }
 
