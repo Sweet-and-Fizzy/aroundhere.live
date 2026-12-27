@@ -19,25 +19,17 @@ export default defineEventHandler(async (event) => {
 
   const userId = session.user.id as string
 
-  try {
-    const result = await buildUserTasteProfile(userId)
-
-    if (!result.success) {
-      return {
-        success: false,
-        error: result.error || 'Failed to build taste profile',
-      }
-    }
-
-    return {
-      success: true,
-      message: 'Taste profile updated successfully',
-    }
-  } catch (err) {
-    console.error('Error building taste profile:', err)
+  // The reason is logged where it happened
+  const result = await buildUserTasteProfile(userId)
+  if (!result.success) {
     throw createError({
-      statusCode: 500,
+      statusCode: 502,
       message: 'Failed to build taste profile',
     })
+  }
+
+  return {
+    success: true,
+    message: 'Taste profile updated successfully',
   }
 })

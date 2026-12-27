@@ -50,6 +50,9 @@ export function useFavorites() {
   // True once this account's favorites have been fetched
   const loaded = useState('user-favorites-loaded', () => false)
 
+  // Counts finished changes, so a list asked for before one is not taken after it
+  const changes = useState('user-favorites-changes', () => 0)
+
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -64,7 +67,12 @@ export function useFavorites() {
     error.value = null
 
     try {
-      const data = await $fetch<Favorites>('/api/favorites')
+      let data: Favorites
+      let asOf: number
+      do {
+        asOf = changes.value
+        data = await $fetch<Favorites>('/api/favorites')
+      } while (asOf !== changes.value)
       favorites.value = data
       loaded.value = true
     } catch (e: unknown) {
@@ -107,8 +115,9 @@ export function useFavorites() {
           method: 'POST',
           body: { artistId: artist.id },
         })
-        favorites.value.artists = [...favorites.value.artists, artist]
+        favorites.value.artists = [...favorites.value.artists.filter(a => a.id !== artist.id), artist]
       }
+      changes.value++
       return true
     } catch (e) {
       console.error('Error toggling artist favorite:', e)
@@ -130,8 +139,9 @@ export function useFavorites() {
           method: 'POST',
           body: { venueId: venue.id },
         })
-        favorites.value.venues = [...favorites.value.venues, venue]
+        favorites.value.venues = [...favorites.value.venues.filter(v => v.id !== venue.id), venue]
       }
+      changes.value++
       return true
     } catch (e) {
       console.error('Error toggling venue favorite:', e)
@@ -153,8 +163,9 @@ export function useFavorites() {
           method: 'POST',
           body: { genre },
         })
-        favorites.value.genres = [...favorites.value.genres, genre]
+        favorites.value.genres = [...favorites.value.genres.filter(g => g !== genre), genre]
       }
+      changes.value++
       return true
     } catch (e) {
       console.error('Error toggling genre favorite:', e)
@@ -176,8 +187,9 @@ export function useFavorites() {
           method: 'POST',
           body: { eventType },
         })
-        favorites.value.eventTypes = [...favorites.value.eventTypes, eventType]
+        favorites.value.eventTypes = [...favorites.value.eventTypes.filter(t => t !== eventType), eventType]
       }
+      changes.value++
       return true
     } catch (e) {
       console.error('Error toggling event type favorite:', e)

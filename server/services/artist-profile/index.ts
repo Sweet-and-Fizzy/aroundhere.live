@@ -176,8 +176,17 @@ export async function generateArtistProfileEmbeddings(limit = 50): Promise<{
   return { processed, generated, errors }
 }
 
-// Track pending taste profile builds to debounce rapid changes
-const pendingBuilds = new Map<string, NodeJS.Timeout>()
+interface TasteProfileResult {
+  success: boolean
+  artistCount?: number
+  error?: string
+}
+
+// Track pending taste profile builds to debounce rapid changes, with everyone
+// waiting on each
+const pendingBuilds = new Map<string, { timeout: NodeJS.Timeout; waiting: Array<(result: TasteProfileResult) => void> }>()
+// Builds under way, so two for one user never overlap and save out of order
+const runningBuilds = new Map<string, Promise<TasteProfileResult>>()
 const DEBOUNCE_MS = 2000 // Wait 2 seconds after last change before building
 
 /**
@@ -192,40 +201,38 @@ const DEBOUNCE_MS = 2000 // Wait 2 seconds after last change before building
  * semantic similarity matching against events.
  *
  * This function is debounced - if called multiple times rapidly for the
- * same user, only the last call will actually build the profile.
+ * same user, one build runs after the last call and every caller gets its result.
  */
-export function buildUserTasteProfile(userId: string): Promise<{
-  success: boolean
-  artistCount?: number
-  error?: string
-}> {
+export function buildUserTasteProfile(userId: string): Promise<TasteProfileResult> {
   return new Promise((resolve) => {
-    // Clear any pending build for this user
     const existing = pendingBuilds.get(userId)
-    if (existing) {
-      clearTimeout(existing)
-    }
+    if (existing) clearTimeout(existing.timeout)
+    const waiting = [...(existing?.waiting ?? []), resolve]
 
-    // Schedule a new build after debounce period
     const timeout = setTimeout(async () => {
       pendingBuilds.delete(userId)
       const result = await buildUserTasteProfileImmediate(userId)
-      resolve(result)
+      for (const done of waiting) done(result)
     }, DEBOUNCE_MS)
 
-    pendingBuilds.set(userId, timeout)
+    pendingBuilds.set(userId, { timeout, waiting })
   })
 }
 
 /**
- * Build taste profile immediately (no debounce)
- * Used by cron jobs and when immediate rebuild is needed
+ * Build taste profile immediately (no debounce), after any already running for
+ * this user. Used by cron jobs and when immediate rebuild is needed
  */
-export async function buildUserTasteProfileImmediate(userId: string): Promise<{
-  success: boolean
-  artistCount?: number
-  error?: string
-}> {
+export async function buildUserTasteProfileImmediate(userId: string): Promise<TasteProfileResult> {
+  const build = (runningBuilds.get(userId) ?? Promise.resolve()).then(() => computeTasteProfile(userId))
+  runningBuilds.set(userId, build)
+  const result = await build
+  if (runningBuilds.get(userId) === build) runningBuilds.delete(userId)
+  return result
+}
+
+/** Never rejects: a failure is in the result */
+async function computeTasteProfile(userId: string): Promise<TasteProfileResult> {
   try {
     // Get user with all favorites and interest description
     const user = await prisma.user.findUnique({
@@ -263,11 +270,6 @@ export async function buildUserTasteProfileImmediate(userId: string): Promise<{
     const hasPreferences = genres.length > 0 || eventTypes.length > 0
     const hasInterest = !!user.interestDescription
 
-    if (!hasArtists && !hasPreferences && !hasInterest) {
-      // Nothing to build a profile from
-      return { success: true, artistCount: 0 }
-    }
-
     // Get artist embeddings
     let artistEmbeddings: number[][] = []
     if (hasArtists) {
@@ -301,16 +303,6 @@ export async function buildUserTasteProfileImmediate(userId: string): Promise<{
     let interestEmbedding: number[] | null = null
     if (hasInterest) {
       interestEmbedding = await generateEmbedding(user.interestDescription!)
-
-      // Save interest embedding
-      const interestEmbeddingStr = `[${interestEmbedding.join(',')}]`
-      await prisma.$executeRawUnsafe(
-        `UPDATE users
-         SET "interestEmbedding" = $1::vector
-         WHERE id = $2`,
-        interestEmbeddingStr,
-        userId
-      )
     }
 
     // Compute taste profile by blending available embeddings
@@ -320,20 +312,25 @@ export async function buildUserTasteProfileImmediate(userId: string): Promise<{
       interestEmbedding
     )
 
-    if (tasteProfile) {
-      const tasteProfileStr = `[${tasteProfile.join(',')}]`
-      await prisma.$executeRawUnsafe(
-        `UPDATE users
-         SET "tasteProfileEmbedding" = $1::vector,
-             "tasteProfileUpdatedAt" = NOW()
-         WHERE id = $2`,
-        tasteProfileStr,
-        userId
-      )
-    }
+    // Saved together, and as nothing when nothing is left to go on, so picks
+    // stop following what the person has taken away
+    const vector = (embedding: number[] | null) => embedding ? `[${embedding.join(',')}]` : null
+    await prisma.$executeRawUnsafe(
+      `UPDATE users
+       SET "interestEmbedding" = $1::vector,
+           "tasteProfileEmbedding" = $2::vector,
+           "tasteProfileUpdatedAt" = CASE WHEN $2::vector IS NULL THEN NULL ELSE NOW() END
+       WHERE id = $3`,
+      vector(interestEmbedding),
+      vector(tasteProfile),
+      userId
+    )
 
     return { success: true, artistCount: artistEmbeddings.length }
   } catch (err) {
+    // The old profile stays, marked as due so the nightly job tries again
+    await prisma.$executeRawUnsafe('UPDATE users SET "tasteProfileUpdatedAt" = NULL WHERE id = $1', userId)
+      .catch(() => {})
     console.error(`Error building taste profile for user ${userId}:`, err)
     return {
       success: false,
