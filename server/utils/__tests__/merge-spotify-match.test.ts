@@ -15,6 +15,10 @@ describe('carrying a Spotify match from one artist to another in a merge', () =>
     })
   })
 
+  it('leaves the survivor no photo of its old match; the nightly step fetches the carried one', () => {
+    expect(spotifyMatchToCarry(source)).toMatchObject({ spotifyPhotoUrl: null, spotifyPhotoFor: null, spotifyPhotoFetchedAt: null })
+  })
+
   it('leaves the target’s songs alone when the source has none stored', () => {
     expect(spotifyMatchToCarry({ ...source, spotifyPopularTracks: null }).spotifyPopularTracks).toBeUndefined()
   })

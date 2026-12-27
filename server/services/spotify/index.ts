@@ -14,7 +14,7 @@ import { prisma } from '../../utils/prisma'
 import { nameConfidence } from '../artist-match/name-confidence'
 import type { CatalogueHit } from '../artist-match/evidence'
 import type { Release } from '../artist-match/judge'
-import { SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
+import { SpotifyEndpointUnavailableError, SpotifyRateLimitError, SpotifyReleasesUnavailableError } from './types'
 import type {
   SpotifyArtist,
   SpotifyTrack,
@@ -41,7 +41,9 @@ const OAUTH_SCOPES = [
 ].join(' ')
 
 async function requestError(response: Response, what: string): Promise<Error> {
-  const message = `${what}: ${await response.text()}`
+  // How long Spotify asks us to wait tells a short burst limit from a used-up daily quota
+  const wait = response.headers.get('Retry-After')
+  const message = `${what}${wait ? ` (Retry-After ${wait}s)` : ''}: ${await response.text()}`
   return response.status === 429 ? new SpotifyRateLimitError(message) : new Error(message)
 }
 
@@ -61,6 +63,7 @@ class SpotifyService {
   private clientCredentialsToken: string | null = null
   private clientCredentialsExpiry: Date | null = null
   private calls = 0
+  private photoCalls = 0
   private releasesRefusedUntil = 0
 
   constructor() {
@@ -73,10 +76,16 @@ class SpotifyService {
     return this.calls
   }
 
-  /** A catalogue read using the app's own token, counted against the budget */
-  private async catalogue(path: string): Promise<Response> {
+  /** The photo step's requests, kept apart so they never use up the matcher's budget */
+  get photoCallCount(): number {
+    return this.photoCalls
+  }
+
+  /** A catalogue read using the app's own token, counted against the budget it is for */
+  private async catalogue(path: string, meter: 'main' | 'photos' = 'main'): Promise<Response> {
     const token = await this.getClientCredentialsToken()
-    this.calls++
+    if (meter === 'photos') this.photoCalls++
+    else this.calls++
     return fetch(`${SPOTIFY_API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } })
   }
 
@@ -316,15 +325,14 @@ class SpotifyService {
   /**
    * Get an artist by their Spotify ID
    */
-  async getArtistById(artistId: string): Promise<SpotifyArtist | null> {
-    const response = await this.catalogue(`/artists/${artistId}`)
+  async getArtistById(artistId: string, meter: 'main' | 'photos' = 'main'): Promise<SpotifyArtist | null> {
+    const response = await this.catalogue(`/artists/${artistId}`, meter)
 
     if (!response.ok) {
       if (response.status === 404) {
         return null
       }
-      const error = await response.text()
-      throw new Error(`Get artist failed: ${error}`)
+      throw await requestError(response, 'Get artist failed')
     }
 
     const artist = await response.json()
@@ -336,6 +344,30 @@ class SpotifyService {
       external_urls: artist.external_urls,
       uri: artist.uri,
     }
+  }
+
+  /**
+   * Up to 50 artists in one call, each in the order asked, or null where
+   * Spotify does not know the id. Spotify took this lookup away from
+   * development-mode apps in February 2026 and later listed it as back for
+   * the Personal tier, so a refusal is reported for the caller to fall back.
+   */
+  async getSeveralArtists(ids: string[]): Promise<(SpotifyArtist | null)[]> {
+    if (ids.length === 0) return []
+    if (ids.length > 50) throw new Error('Spotify looks up at most 50 artists at once')
+    // Only the photo step asks for several at once
+    const response = await this.catalogue(`/artists?ids=${ids.map(encodeURIComponent).join(',')}`, 'photos')
+    if (response.status === 403 || response.status === 404) {
+      throw new SpotifyEndpointUnavailableError(`Several-artists lookup refused (${response.status})`)
+    }
+    if (!response.ok) throw await requestError(response, 'Get several artists failed')
+    const data = await response.json() as { artists?: (SpotifyArtist | null)[] }
+    return ids.map((_, i) => {
+      const artist = data.artists?.[i]
+      return artist
+        ? { id: artist.id, name: artist.name, genres: artist.genres, images: artist.images ?? [], external_urls: artist.external_urls, uri: artist.uri }
+        : null
+    })
   }
 
   /**

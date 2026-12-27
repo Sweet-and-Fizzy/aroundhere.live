@@ -1,4 +1,5 @@
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
+import { PHOTO_FIELDS_CLEARED } from '../services/spotify/artist-photo'
 
 interface SpotifyMatchFields {
   spotifyId: string | null
@@ -19,6 +20,7 @@ interface SpotifyMatchFields {
  * other's Spotify match. The decision travels with the match: who made it,
  * why, whether it has been re-checked and whether it is flagged. Otherwise
  * the survivor would show its own old note against someone else's match.
+ * The photo is not carried: the nightly step fetches the carried match's photo.
  */
 export function spotifyMatchToCarry(source: SpotifyMatchFields) {
   return {
@@ -33,5 +35,6 @@ export function spotifyMatchToCarry(source: SpotifyMatchFields) {
     spotifyMatchNote: source.spotifyMatchNote,
     spotifyMatchCheckedAt: source.spotifyMatchCheckedAt,
     spotifyMatchFlagged: source.spotifyMatchFlagged,
+    ...PHOTO_FIELDS_CLEARED,
   }
 }

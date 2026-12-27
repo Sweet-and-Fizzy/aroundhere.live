@@ -13,6 +13,7 @@ import type { Decision } from '../artist-match/decide'
 import { SpotifyRateLimitError, SpotifyReleasesUnavailableError, type PopularTrack } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
+import { pickArtistPhoto, PHOTO_FIELDS_CLEARED } from './artist-photo'
 
 // Rate limiting
 const DELAY_BETWEEN_ARTISTS_MS = 500  // Avoid hitting Spotify rate limits
@@ -511,6 +512,7 @@ async function saveDecision(
         ...looked,
         spotifyId: null,
         spotifyName: null,
+        ...PHOTO_FIELDS_CLEARED,
         spotifyMatchStatus: 'NO_MATCH',
         spotifyMatchConfidence: decision.candidate?.confidence ?? 0,
         spotifyPopularTracks: [],
@@ -547,6 +549,8 @@ async function saveDecision(
       ...looked,
       spotifyId: candidate.id,
       spotifyName: candidate.name,
+      // The candidates carry no images: the nightly photo step, run after matching, fetches it
+      ...PHOTO_FIELDS_CLEARED,
       spotifyMatchConfidence: candidate.confidence,
       spotifyMatchStatus: status,
       // Without the full set of songs for this match, clear any left from an earlier one and
@@ -614,6 +618,9 @@ export async function manuallyMatchArtist(
       data: {
         spotifyId,
         spotifyName: spotifyArtist.name,
+        spotifyPhotoUrl: pickArtistPhoto(spotifyArtist.images),
+        spotifyPhotoFor: spotifyId,
+        spotifyPhotoFetchedAt: new Date(),
         spotifyMatchConfidence: 1.0,  // Manual = 100% confidence
         spotifyMatchStatus: 'VERIFIED',
         ...DECIDED_BY_A_PERSON(),
@@ -652,6 +659,7 @@ export async function markArtistNoMatch(artistId: string): Promise<void> {
       spotifyMatchStatus: 'NO_MATCH',
       spotifyPopularTracks: undefined,
       spotifyTracksUpdatedAt: null,
+      ...PHOTO_FIELDS_CLEARED,
       ...DECIDED_BY_A_PERSON(),
     },
   })
@@ -670,6 +678,7 @@ export async function resetArtistMatch(artistId: string): Promise<void> {
       spotifyMatchStatus: 'PENDING',
       spotifyPopularTracks: undefined,
       spotifyTracksUpdatedAt: null,
+      ...PHOTO_FIELDS_CLEARED,
       // Nothing of the old decision is left, so the artist is matched afresh
       spotifyMatchSource: null,
       spotifyMatchNote: null,
