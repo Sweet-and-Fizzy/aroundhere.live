@@ -27,6 +27,7 @@ const choices = (await import('../area-choices.get')).default as unknown as (eve
   suggestedId: string | null
   weeklyEmail: boolean
   emailVerified: boolean
+  confirmLinkSent: boolean
 }>
 
 const pv = { id: 'pv', name: 'Pioneer Valley', slug: 'pioneer-valley' }
@@ -111,5 +112,17 @@ describe('the areas offered on "Choose your area"', () => {
     expect((await choices({})).emailVerified).toBe(false)
     userFindUnique.mockResolvedValue({ region: null, enableRecommendations: true, emailVerified: true })
     expect((await choices({})).emailVerified).toBe(true)
+  })
+
+  it('says a link was sent at sign-up only while that link can still work', async () => {
+    const unconfirmed = { region: null, enableRecommendations: true, emailVerified: false, authMethods: ['password'] }
+    const sentTo = async (account: object) => {
+      userFindUnique.mockResolvedValue(account)
+      return (await choices({})).confirmLinkSent
+    }
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000)
+    expect(await sentTo({ ...unconfirmed, createdAt: hoursAgo(1) })).toBe(true)
+    expect(await sentTo({ ...unconfirmed, createdAt: hoursAgo(25) })).toBe(false)
+    expect(await sentTo({ ...unconfirmed, createdAt: hoursAgo(1), authMethods: [] })).toBe(false)
   })
 })

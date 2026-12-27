@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt'
 import { prisma } from '../../utils/prisma'
+import { END_EARLIER_ACCESS } from '../../utils/proven-address'
 import { needsAreaStep } from '../../utils/account-area'
 
 const BCRYPT_ROUNDS = 12
@@ -62,6 +63,11 @@ export default defineEventHandler(async (event) => {
       data: {
         passwordHash,
         authMethods,
+        // The link was emailed to this address, so opening it proves it
+        ...(resetToken.email.toLowerCase() === resetToken.user.email.toLowerCase() && !resetToken.user.emailVerified && {
+          emailVerified: true,
+          ...END_EARLIER_ACCESS,
+        }),
       },
     })
 

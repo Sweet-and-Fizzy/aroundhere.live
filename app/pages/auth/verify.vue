@@ -3,7 +3,7 @@
     <div class="max-w-md w-full">
       <div class="text-center mb-8">
         <h1 class="text-2xl font-bold text-gray-900">
-          {{ loading ? 'Verifying...' : (success ? 'Welcome!' : 'Verification') }}
+          {{ loading ? 'Verifying...' : (success ? 'Welcome!' : (removesPassword ? 'Sign in' : 'Verification')) }}
         </h1>
       </div>
 
@@ -36,6 +36,33 @@
           <p class="mt-4 text-gray-500">
             Verifying your magic link...
           </p>
+        </div>
+
+        <!-- A password set before the address was confirmed -->
+        <div
+          v-else-if="removesPassword"
+          class="text-center py-8"
+        >
+          <h2 class="text-xl font-semibold text-gray-900">
+            Signing in will remove your password
+          </h2>
+          <p class="mt-2 text-gray-600">
+            A password was set for this account before anyone confirmed the email address, so it might not be yours. A calendar app subscribed to your events will need subscribing again too.
+          </p>
+          <p class="mt-2 text-gray-600">
+            Want to use a password?
+            <NuxtLink
+              to="/forgot-password"
+              class="underline"
+            >Set a new one</NuxtLink>
+            instead, which confirms your address as well.
+          </p>
+          <UButton
+            class="mt-6"
+            @click="signIn('yes')"
+          >
+            Sign in and remove the password
+          </UButton>
         </div>
 
         <!-- Success State -->
@@ -114,21 +141,21 @@ const { fetch: refreshSession } = useUserSession()
 const loading = ref(true)
 const success = ref(false)
 const error = ref('')
+// Signing in would remove a password, so it waits for the person to agree
+const removesPassword = ref(false)
 
-onMounted(async () => {
-  const token = route.query.token as string
-
-  if (!token) {
-    error.value = 'No verification token provided.'
-    loading.value = false
-    return
-  }
-
+async function signIn(removePassword?: 'yes') {
+  loading.value = true
+  removesPassword.value = false
   try {
-    const { needsArea } = await $fetch('/api/auth/verify', {
+    const result = await $fetch('/api/auth/verify', {
       method: 'GET',
-      query: { token },
+      query: { token: route.query.token as string, removePassword },
     })
+    if (result.removesPassword) {
+      removesPassword.value = true
+      return
+    }
 
     // Refresh the client-side session state so admin menu appears
     await refreshSession()
@@ -137,7 +164,7 @@ onMounted(async () => {
 
     // Redirect after 2 seconds (to specified redirect URL or homepage), by way
     // of "Choose your area" if the account has none
-    const redirectTo = afterSignInPath(route.query.redirect, needsArea)
+    const redirectTo = afterSignInPath(route.query.redirect, result.needsArea)
     setTimeout(() => {
       router.push(redirectTo)
     }, 2000)
@@ -146,5 +173,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+}
+
+onMounted(() => {
+  if (route.query.token) return signIn()
+  error.value = 'No verification token provided.'
+  loading.value = false
 })
 </script>
