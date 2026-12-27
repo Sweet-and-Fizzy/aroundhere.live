@@ -69,8 +69,8 @@ test('a button that cannot be used keeps its colours when pointed at', async ({ 
   await expect(button).not.toHaveCSS('background-color', 'rgb(255, 252, 68)')
 })
 
-// The About page is where the logo's bars animate.
-const logoBars = 'main svg rect'
+// The logo in the header, whose bars animate on every page.
+const logoBars = 'header .vu-bar'
 const dimmedBars = (page: import('@playwright/test').Page) =>
   page.locator(logoBars).evaluateAll(bars => bars.filter(bar => bar.getAttribute('opacity') !== '1').length)
 

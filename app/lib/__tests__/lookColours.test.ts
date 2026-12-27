@@ -69,6 +69,10 @@ const NEW_LOOK = [
   'app/components/chat/ChatInput.vue',
   'app/components/chat/ChatMessage.vue',
   'app/components/chat/ChatTypingIndicator.vue',
+  'app/pages/how-it-works.vue',
+  'app/components/AboutWeeklyEmail.vue',
+  'app/components/AreaEmailSample.vue',
+  'app/pages/choose-area.vue',
 ]
 
 describe('files in the new look', () => {

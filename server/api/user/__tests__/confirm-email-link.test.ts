@@ -32,6 +32,7 @@ let email = ''
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sendMagicLinkEmail.mockResolvedValue({ success: true })
   n += 1
   ip = `203.0.113.${n}`
   email = `person${n}@example.com`
