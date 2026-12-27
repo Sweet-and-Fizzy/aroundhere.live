@@ -4,12 +4,12 @@ import { coveredAreas } from '~/lib/aboutPage'
 
 const config = useRuntimeConfig()
 const canonicalUrl = `${config.public.siteUrl}/how-it-works`
-const description = 'aroundhere gathers the calendars of local venues every day, so you can see what\'s on around you in one place.'
+const description = 'AroundHere.live lists what\'s on at local venues, so you don\'t have to check their calendars one by one.'
 
 useSeoMeta({
-  title: 'About - AroundHere',
+  title: 'About - AroundHere.live',
   description,
-  ogTitle: 'About - AroundHere',
+  ogTitle: 'About - AroundHere.live',
   ogDescription: description,
   ogUrl: canonicalUrl,
   ogType: 'website',
@@ -30,10 +30,10 @@ const { open: chatOpen } = useChatPanel()
 <template>
   <div class="mx-auto max-w-2xl py-4 text-ink sm:py-8">
     <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
-      Every show around here, in one place
+      About AroundHere.live
     </h1>
     <p class="mt-4 text-lg">
-      aroundhere gathers the calendars of local venues every day, so you don't have to check them one by one.
+      AroundHere.live lists what's on at local venues, so you don't have to check their calendars one by one.
       <template v-if="areas.length">
         It covers <template
           v-for="area in areas"
@@ -58,7 +58,7 @@ const { open: chatOpen } = useChatPanel()
         The Wednesday email
       </h2>
       <p class="mb-5 mt-2">
-        Every Wednesday morning: picks chosen from what you've told us you like, the events you've saved, and the week's music around your area.
+        Every Wednesday morning: picks chosen from what you've told us you like, the events you've saved, and what's on around your area that week.
       </p>
       <AboutWeeklyEmail />
     </section>
@@ -114,7 +114,7 @@ const { open: chatOpen } = useChatPanel()
         Who's behind it
       </h2>
       <p class="mt-2">
-        aroundhere started in Western Massachusetts, made by people who love live music and wanted one place to see what's on. We built it so the small rooms get noticed alongside the big ones.
+        AroundHere.live started in Western Massachusetts, made by people who love live music and wanted one place to see what's on. We built it so the small rooms get noticed alongside the big ones.
       </p>
     </section>
 

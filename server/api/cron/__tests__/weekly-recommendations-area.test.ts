@@ -90,6 +90,7 @@ vi.mock('../../../services/recommendations', () => ({
 vi.mock('../../../services/recommendations/ai-curator', () => ({ curateMultipleSections }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))
 vi.stubGlobal('getQuery', () => getQuery())
 
 const run = (await import('../weekly-recommendations.post')).default as unknown as (event: unknown) => Promise<{
@@ -100,7 +101,7 @@ const run = (await import('../weekly-recommendations.post')).default as unknown 
 
 const pv = { id: 'pv', name: 'Pioneer Valley', slug: 'pioneer-valley', timezone: 'America/New_York', isActive: true, isPublic: true }
 const account = { id: 'u1', email: 'someone@example.com', interestDescription: null, enableRecommendations: true, isActive: true, emailVerified: true, lastRecommendationSent: new Date('2026-12-01T00:00:00Z'), areaPromptSentAt: null as Date | null }
-const profile = { id: 'u1', regionId: null, tasteProfileEmbedding: [0.1], attendingEventIds: [] }
+const profile = { id: 'u1', regionId: null, tasteProfileEmbedding: [0.1], attendingEventIds: [], favoriteEventTypes: [] as string[] }
 const show = (id: string) => ({ id, title: `Show ${id}`, slug: id, startsAt: new Date(Date.now() + 86_400_000), startTimeUnknown: false, locationName: null, venue: { name: 'Iron Horse' } })
 const savedEvent = { eventId: 'saved', status: 'GOING', event: { ...show('saved'), imageUrl: null, locationCity: null } }
 
@@ -222,16 +223,15 @@ describe('asking an account with no area to choose one', () => {
   it('forgets that it asked when the email could not be sent, so it is tried again', async () => {
     sendAreaPromptEmail.mockResolvedValue({ success: false })
     const [row] = seed({ ...account, region: null })
-    const result = await run({})
+    await expect(run({})).rejects.toMatchObject({ statusCode: 500, message: '1 of 1 accounts did not get their email. 0 sent.' })
 
     expect(row!.areaPromptSentAt).toBeNull()
-    expect(result.results).toMatchObject({ emailsSent: 0, emailsFailed: 1 })
   })
 
   it('forgets that it asked when the email could not be put together, so it is tried again', async () => {
     attendanceFindMany.mockRejectedValue(new Error('database gone'))
     const [row] = seed({ ...account, region: null })
-    await run({})
+    await expect(run({})).rejects.toMatchObject({ statusCode: 500, message: '1 of 1 accounts did not get their email. 0 sent.' })
 
     expect(sendAreaPromptEmail).not.toHaveBeenCalled()
     expect(row!.areaPromptSentAt).toBeNull()
@@ -240,7 +240,7 @@ describe('asking an account with no area to choose one', () => {
   it('forgets that it asked when sending throws, so it is tried again', async () => {
     sendAreaPromptEmail.mockRejectedValue(new Error('mail gone'))
     const [row] = seed({ ...account, region: null })
-    await run({})
+    await expect(run({})).rejects.toMatchObject({ statusCode: 500, message: '1 of 1 accounts did not get their email. 0 sent.' })
 
     expect(row!.areaPromptSentAt).toBeNull()
   })
@@ -428,7 +428,7 @@ describe('a test send to one named account (?userId=)', () => {
   it('puts the earlier date back when that repeat request could not be sent', async () => {
     sendAreaPromptEmail.mockResolvedValue({ success: false })
     const [row] = seed({ ...account, region: null, areaPromptSentAt: lastWeek })
-    await run({})
+    await expect(run({})).rejects.toMatchObject({ statusCode: 500, message: '1 of 1 accounts did not get their email. 0 sent.' })
     expect(row!.areaPromptSentAt).toEqual(lastWeek)
   })
 
@@ -495,4 +495,103 @@ describe('the two lists of picks', () => {
     const [weekend, comingUp] = findCandidateEvents.mock.calls as Array<[Date, Date]>
     expect(comingUp![0].getTime() - weekend![1].getTime()).toBe(1)
   })
+})
+
+describe('the kinds of event listed', () => {
+  const week = [
+    { ...show('band'), eventType: 'MUSIC', isMusic: true },
+    { ...show('comic'), eventType: 'COMEDY', isMusic: false },
+    { ...show('quiz'), eventType: 'GAMES', isMusic: false },
+  ]
+  const slugs = () => sentData().fullWeekendListings.flatMap((d: { events: { slug: string }[] }) => d.events.map(e => e.slug))
+
+  beforeEach(() => {
+    seed({ ...account, region: pv })
+    eventFindMany.mockResolvedValue(week)
+  })
+
+  it('is every kind but private for someone who has chosen none', async () => {
+    await run({})
+    expect(slugs()).toEqual(['band', 'comic', 'quiz'])
+    expect(sentData().otherKinds).toBeNull()
+    const { where } = eventFindMany.mock.lastCall![0]
+    expect(where.OR).toEqual([{ eventType: null }, { eventType: { not: 'PRIVATE' } }])
+    expect(where).toMatchObject({ isCancelled: false, reviewStatus: 'APPROVED', region: { isPublic: true } })
+  })
+
+  it('follows the kinds someone chose, and mentions the rest', async () => {
+    getUserProfile.mockResolvedValue({ ...profile, favoriteEventTypes: ['COMEDY'] })
+    await run({})
+    expect(slugs()).toEqual(['band', 'comic'])
+    expect(sentData().otherKinds).toEqual({
+      text: 'Also this week: Games (1).',
+      path: '/?regions=pioneer-valley&types=GAMES&dateStart=2026-12-23&dateEnd=2026-12-30',
+    })
+  })
+
+  it('sends nothing when only kinds they did not choose are on', async () => {
+    getUserProfile.mockResolvedValue({ ...profile, favoriteEventTypes: ['FILM'] })
+    eventFindMany.mockResolvedValue(week.slice(1))
+    await run({})
+    expect(sendRecommendationEmail).not.toHaveBeenCalled()
+  })
+})
+
+describe('how many people a run reaches', () => {
+  it('is everyone due, past a hundred', async () => {
+    seed(...Array.from({ length: 130 }, (_, i) => ({ ...account, email: `person${i}@example.com`, region: pv })))
+    const { results } = await run({})
+    expect(results.emailsSent).toBe(130)
+  })
+
+  it('is fewer only when asked', async () => {
+    seed(...Array.from({ length: 5 }, () => ({ ...account, region: pv })))
+    getQuery = () => ({ limit: '2' })
+    expect((await run({})).results.emailsSent).toBe(2)
+  })
+
+  it('fails out loud when the run breaks, so the monitor reports it', async () => {
+    userFindMany.mockRejectedValueOnce(new Error('database down'))
+    await expect(run({})).rejects.toMatchObject({ statusCode: 500 })
+  })
+})
+
+describe('a run that goes wrong partway', () => {
+  it('reaches everyone it can, then fails out loud, naming nobody', async () => {
+    seed({ ...account, region: pv }, { ...account, email: 'second@example.com', region: pv }, { ...account, region: pv })
+    getUserProfile.mockResolvedValueOnce(profile).mockRejectedValueOnce(new Error('database away'))
+    const error = await run({}).then(() => null, (e: Error & { statusCode: number }) => e)
+    expect(error).toMatchObject({ statusCode: 500, message: '1 of 3 accounts did not get their email. 2 sent.' })
+    expect(sendRecommendationEmail).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves an account due when its email was not sent', async () => {
+    const [row] = seed({ ...account, areaPromptSentAt: null, region: pv })
+    for (const outcome of [() => Promise.resolve({ success: false }), () => Promise.reject(new Error('mail down'))]) {
+      sendRecommendationEmail.mockImplementationOnce(outcome)
+      await expect(run({})).rejects.toMatchObject({ statusCode: 500 })
+      expect(row!.lastRecommendationSent).toEqual(account.lastRecommendationSent)
+    }
+  })
+
+  it('does not write twice to someone whose email went but could not be logged', async () => {
+    const [row] = seed({ ...account, region: pv })
+    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['A Band'] }])
+    logCreateMany.mockRejectedValueOnce(new Error('database away'))
+    // It did get its email, so it is not reported as missed
+    expect((await run({})).results).toMatchObject({ emailsSent: 1, emailsFailed: 0 })
+    expect(row!.lastRecommendationSent).toEqual(new Date('2026-12-23T13:00:00Z'))
+  })
+
+  it('sends one email when two runs overlap', async () => {
+    seed({ ...account, region: pv }, { ...account, region: pv })
+    await Promise.all([run({}), run({})])
+    expect(sendRecommendationEmail).toHaveBeenCalledTimes(2)
+  })
+})
+
+it("lists events to the end of the last day in the area's own time", async () => {
+  seed({ ...account, region: pv })
+  await run({})
+  expect(eventFindMany.mock.lastCall![0].where.startsAt.lte).toEqual(new Date('2026-12-31T04:59:59.999Z'))
 })

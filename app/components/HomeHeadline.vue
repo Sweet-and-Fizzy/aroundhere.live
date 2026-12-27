@@ -2,7 +2,7 @@
 import { nextTick } from 'vue'
 import type { FacetsData } from '~/composables/useEventFacets'
 import { areaNameInSentence } from '~/lib/area'
-import { buildHeadline, type HeadlinePart, type HeadlineSection } from '~/lib/headline'
+import { buildHeadline, type HeadlinePart, type HeadlineSection, countLine } from '~/lib/headline'
 import { anythingToClear, withHeadlineCleared } from '~/lib/headlineActions'
 import { defaultAreaShown, GROUP_NAMES } from '~/lib/sidebar'
 
@@ -86,21 +86,12 @@ function clearAll() {
   focusPart(0)
 }
 
+// The venues are counted only when nothing narrows the list, so the figure is
+// for the whole area
 const countText = computed(() => {
   if (props.loading) return 'Loading'
-  const noun = headline.value.mode === 'search'
-    ? (props.total === 1 ? 'result' : 'results')
-    : (props.total === 1 ? 'event' : 'events')
-  return `${props.total.toLocaleString('en-US')} ${noun}`
-})
-
-// For visitors who are not signed in: how much is on, when nothing narrows the
-// list, so the figures are for the whole area
-const areaFigures = computed(() => {
-  if (canClear.value || props.loading || !props.facets) return null
-  const venueCount = Object.values(props.facets.venueCounts).filter(n => n > 0).length
-  if (!props.total || !venueCount) return null
-  return `${props.total.toLocaleString('en-US')} events at ${venueCount.toLocaleString('en-US')} venues.`
+  const venues = canClear.value || !props.facets ? null : Object.values(props.facets.venueCounts).filter(n => n > 0).length
+  return countLine({ total: props.total, search: headline.value.mode === 'search', venues })
 })
 </script>
 
@@ -182,13 +173,10 @@ const areaFigures = computed(() => {
       v-if="sessionReady && !loggedIn"
       class="mt-3 text-[15px] text-mute"
     >
-      <template v-if="areaFigures">
-        {{ areaFigures }}
-      </template>
-      Hear the bands before you go, and <NuxtLink
-        to="/login"
+      <NuxtLink
+        to="/how-it-works#about-email"
         class="look-link"
-      >get this list by email on Wednesdays</NuxtLink>.
+      >Get the week's events by email</NuxtLink> every Wednesday.
     </p>
   </div>
 </template>

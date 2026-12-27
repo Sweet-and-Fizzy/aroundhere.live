@@ -85,7 +85,7 @@ const shown = computed(() => props.anyLikes ? picks.value ?? [] : [])
       />
       <p v-else-if="picks && !updating && !failed">
         Nothing this week matches yet.<template v-if="getsEmail">
-          Your Wednesday email still lists the week's music.
+          Your Wednesday email still lists what's on that week.
         </template>
       </p>
       <div

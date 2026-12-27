@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CalendarDate } from '@internationalized/date'
 import { defaultFilterState, type EventFilterState } from '../eventFilters'
-import { buildHeadline, type HeadlineNames, type HeadlinePart } from '../headline'
+import { buildHeadline, type HeadlineNames, type HeadlinePart, countLine } from '../headline'
 
 const names: HeadlineNames = {
   region: slug => ({ 'pioneer-valley': 'the Pioneer Valley', berkshires: 'the Berkshires', hartford: 'the Hartford area' })[slug],
@@ -187,5 +187,18 @@ describe('wording the adversarial review caught', () => {
   it('cuts a very long search short, so the sentence stays on the page', () => {
     const long = 'a'.repeat(80)
     expect(text({ searchQuery: long })).toBe(`Results for “${'a'.repeat(40)}…” around the Pioneer Valley`)
+  })
+})
+
+describe('countLine', () => {
+  it('counts the events, and the venues when nothing narrows the list', () => {
+    expect(countLine({ total: 1118, search: false, venues: 17 })).toBe('1,118 events at 17 venues')
+    expect(countLine({ total: 1, search: false, venues: 1 })).toBe('1 event at 1 venue')
+  })
+
+  it('counts only what was found otherwise', () => {
+    expect(countLine({ total: 12, search: false, venues: null })).toBe('12 events')
+    expect(countLine({ total: 0, search: false, venues: 0 })).toBe('0 events')
+    expect(countLine({ total: 1, search: true, venues: 9 })).toBe('1 result')
   })
 })
