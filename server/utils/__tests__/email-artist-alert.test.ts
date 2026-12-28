@@ -31,7 +31,9 @@ async function alert(events = [show()], moreCount = 0): Promise<Sent> {
   const outcome = await sendFavoriteNotificationEmail('someone@example.com', { userId: 'u1', events, moreCount })
   expect(outcome).toEqual({ success: true })
   expect(send).toHaveBeenCalledOnce()
-  return send.mock.lastCall![0]
+  const message = send.mock.lastCall![0]
+  // Times carry unseen characters so mail programs don't turn them into links
+  return { ...message, html: message.html.replaceAll('\u200B', '') }
 }
 
 beforeEach(() => {
@@ -134,14 +136,13 @@ describe('what an artist alert shows', () => {
 
   it('heads each day the way the weekly email does', async () => {
     const { html, text } = await alert()
-    expect(html).toMatch(/<div style="font-weight: 600; color: #374151; font-size: 13px; text-transform: uppercase; letter-spacing: 0\.5px;[^"]*">\s*Saturday, Jan 2\s*<\/div>/)
-    expect(html).not.toContain('<h3')
+    expect(html).toMatch(/<h3 [^>]*>Saturday, Jan 2<\/h3>/)
     expect(text).toContain('SATURDAY, JAN 2\n')
   })
 
   it('ends with a plain link to all events, not a button', async () => {
     const { html, text } = await alert()
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/" style="color: #374151; text-decoration: underline;">See all events<\/a>/)
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/"[^>]*><span[^>]*>See all events<\/span><\/a>/)
     expect(html).not.toContain('Browse All Events')
     expect(text).toContain('See all events: https://x.test/')
     expect(text).not.toMatch(/browse all events/i)
@@ -178,7 +179,7 @@ describe('what an artist alert shows', () => {
     expect(html).not.toContain('<img src="/uploads')
     expect(html).not.toContain('data:image')
     expect(html).not.toContain('javascript:')
-    expect(html).not.toContain('width: 80px; height: 80px')
+    expect(html.match(/<img /g)).toHaveLength(1) // the logo
   })
 
   it('shows an image from a plain http address as well', async () => {

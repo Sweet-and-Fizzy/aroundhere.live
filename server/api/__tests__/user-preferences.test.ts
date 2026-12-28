@@ -102,7 +102,7 @@ describe('Email Change API', () => {
         'utf-8'
       )
 
-      expect(changeEmail).toContain('Resend')
+      expect(changeEmail).toContain('sendEmailChangeEmail')
       expect(changeEmail).toContain('verify-email-change')
     })
   })
