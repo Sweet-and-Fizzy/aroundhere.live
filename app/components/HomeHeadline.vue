@@ -17,6 +17,8 @@ const props = defineProps<{
   loading: boolean
   // Phones: the filter bar shortened something, so the filters are written out
   spellOut?: boolean
+  // The filter section open beside the sentence
+  openSection?: HeadlineSection | null
 }>()
 
 const emit = defineEmits<{
@@ -131,8 +133,14 @@ const countText = computed(() => {
           type="button"
           class="look-part"
           :aria-label="segment.label"
+          :aria-expanded="segment.opens === 'search' ? undefined : segment.opens === openSection"
           @click="emit('open', segment.opens)"
-        >{{ segment.text }}</button><button
+        >{{ segment.text }}<UIcon
+          v-if="segment.opens !== 'search'"
+          name="i-heroicons-chevron-down-20-solid"
+          class="look-part-arrow"
+          aria-hidden="true"
+        /></button><button
           v-if="segment.clearable"
           type="button"
           class="look-part-clear"

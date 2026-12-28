@@ -26,12 +26,6 @@ const emit = defineEmits<{
 const view = ref<'filters' | 'chat'>('filters')
 watch(view, v => emit('viewChange', v))
 
-// The one-time move from the old stored sidebar state, which also drops a stored chat tab
-const { restore: restoreSections } = useSidebarSections()
-// The server can't see what was open, so while hydrating wait until mounted
-if (import.meta.client && !useNuxtApp().isHydrating) restoreSections()
-else onMounted(restoreSections)
-
 const chatRef = ref<{ scrollToBottom: () => void, focusInput?: () => void } | null>(null)
 const askLink = ref<HTMLElement | null>(null)
 const backLink = ref<HTMLButtonElement | null>(null)
@@ -65,6 +59,7 @@ defineExpose({ showFilters })
     <div
       v-show="view === 'filters'"
       class="filters-panel"
+      data-filters-scroll
     >
       <EventFiltersSidebar
         :venues="venues"

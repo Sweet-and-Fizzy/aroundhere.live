@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import { showSection, stillPreferred } from '~/lib/scrollToShow'
+
 const props = defineProps<{
   title: string
   sectionKey: string
@@ -25,6 +27,23 @@ const emit = defineEmits<{
 function handleToggle() {
   emit('toggle', props.sectionKey)
 }
+
+// Opening one section closes another, so both slide: the headings can be
+// followed as they move
+const sectionEl = ref<HTMLElement | null>(null)
+
+function slide(el: HTMLElement, opening: boolean, done: () => void) {
+  if (stillPreferred()) return done()
+  const height = `${el.offsetHeight}px`
+  const frames = [{ height: '0px', overflow: 'hidden' }, { height, overflow: 'hidden' }]
+  const animation = el.animate(opening ? frames : frames.reverse(), { duration: 180, easing: 'ease-out' })
+  animation.onfinish = done
+  animation.oncancel = done
+}
+
+function onOpened() {
+  if (sectionEl.value) showSection(sectionEl.value)
+}
 </script>
 
 <template>
@@ -43,6 +62,7 @@ function handleToggle() {
   </div>
   <div
     v-else
+    ref="sectionEl"
     class="border-b border-line py-3"
   >
     <button
@@ -75,12 +95,19 @@ function handleToggle() {
         {{ summary }}
       </span>
     </button>
-    <div
-      v-show="isExpanded"
-      :id="`${uid}-${sectionKey}`"
-      class="mt-3"
+    <Transition
+      :css="false"
+      @enter="(el, done) => slide(el as HTMLElement, true, done)"
+      @leave="(el, done) => slide(el as HTMLElement, false, done)"
+      @after-enter="onOpened"
     >
-      <slot />
-    </div>
+      <div
+        v-show="isExpanded"
+        :id="`${uid}-${sectionKey}`"
+        class="pt-3"
+      >
+        <slot />
+      </div>
+    </Transition>
   </div>
 </template>

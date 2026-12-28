@@ -105,9 +105,8 @@ function filterField<K extends keyof EventFilterState>(key: K) {
   })
 }
 
-// Any number of sections can be open; each is remembered on the device.
-// Restored after mount so hydration matches the server render.
-const { isOpen: isSectionExpanded, toggle: toggleSidebarSection, restore: restoreSections } = useSidebarSections()
+// One section is open at a time
+const { isOpen: isSectionExpanded, toggle: toggleSidebarSection } = useSidebarSections()
 
 function toggleSection(section: string) {
   toggleSidebarSection(section as SidebarSection)
@@ -216,6 +215,16 @@ const mapLine = computed(() => mapCountNote(narrowedTo.value, mapLineStale.value
 const biggerMapLine = computed(() => mapNarrowed.value && narrowedTo.value !== null
   ? mapCountNote(narrowedTo.value, true).split('.')[0]
   : `${venuesWithCoords.value.length} venues`)
+
+// Listing what the map shows without having to nudge it. The button goes once
+// pressed, so the focus moves to the one that undoes it.
+const venueMap = ref<{ listShown: () => void } | null>(null)
+const clearMapButton = ref<HTMLButtonElement | null>(null)
+async function listShown() {
+  venueMap.value?.listShown()
+  await nextTick()
+  clearMapButton.value?.focus()
+}
 
 function openMapModal() {
   showMapModal.value = true
@@ -506,11 +515,6 @@ watch(customDateRange, (newRange) => {
     showCustomCalendar.value = false
   }
 }, { deep: true })
-
-// Which sections were open is browser-only state, so restore it after hydration
-onMounted(() => {
-  restoreSections()
-})
 </script>
 
 <template>
@@ -519,6 +523,7 @@ onMounted(() => {
     <div
       v-if="!only"
       class="search-section"
+      data-filters-search
     >
       <UInput
         v-model="searchQuery"
@@ -603,6 +608,7 @@ onMounted(() => {
           >
             <span class="text-sm text-ink">{{ mapNotice }}</span>
             <button
+              ref="clearMapButton"
               type="button"
               class="map-narrowing-clear"
               aria-label="Clear the map area"
@@ -621,6 +627,14 @@ onMounted(() => {
               label="Show map"
               @update:model-value="setShowMap"
             />
+            <button
+              v-if="showMap && !mapNarrowed"
+              type="button"
+              class="look-link mt-2 block text-sm"
+              @click="listShown"
+            >
+              List only what's on the map
+            </button>
           </div>
 
           <!-- One map: in place above the tree, or moved into the full-size panel -->
@@ -667,6 +681,7 @@ onMounted(() => {
                 <div :class="showMapModal ? 'map-modal-body' : 'inline-map-body'">
                   <ClientOnly>
                     <VenueMap
+                      ref="venueMap"
                       :key="`${mapKey}-${mapResets}`"
                       :venues="venuesWithCoords"
                       :persist-key="MAP_BOUNDS_KEY"

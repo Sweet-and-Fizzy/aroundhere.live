@@ -42,7 +42,7 @@ onMounted(startEventList)
 onUnmounted(stopEventList)
 
 // A part of the headline was pressed: show the filter that sets it
-const { open: openSidebarSection } = useSidebarSections()
+const { open: openSidebarSection, toggle: toggleSidebarSection, openSection } = useSidebarSections()
 const sidebarEl = ref<HTMLElement | null>(null)
 const sidebarRef = ref<{ showFilters: () => void } | null>(null)
 const phoneBar = ref<{ openSheet: (key: 'when' | 'where' | 'what' | 'forYou') => void, openSearch: () => void } | null>(null)
@@ -54,6 +54,11 @@ async function openFilter(section: HeadlineSection) {
   if (!window.matchMedia('(min-width: 64rem)').matches) {
     if (section === 'search') phoneBar.value?.openSearch()
     else phoneBar.value?.openSheet(section)
+    return
+  }
+  // Pressing the part whose section is open closes it
+  if (section !== 'search' && section === openBeside.value) {
+    toggleSidebarSection(section)
     return
   }
   sidebarRef.value?.showFilters()
@@ -122,6 +127,8 @@ const peekWhen = computed(() => {
 
 // The sidebar widens while it shows the chat
 const sidebarTab = ref<'filters' | 'chat'>('filters')
+// The section open beside the sentence; none while the chat is in the filters' place
+const openBeside = computed(() => sidebarTab.value === 'filters' ? openSection.value : null)
 
 function handleTabChange(tab: 'filters' | 'chat') {
   sidebarTab.value = tab
@@ -311,6 +318,7 @@ useHead({
           :total="isSearching ? events.length : pagination.total"
           :loading="loading || waitingForArea"
           :spell-out="barShortened"
+          :open-section="openBeside"
           @open="openFilter"
         />
 
