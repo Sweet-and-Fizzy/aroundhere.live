@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { labelSide, pinLabelElement } from '../venuePins'
+import { labelSide, pathToOpen, pinLabelElement } from '../venuePins'
 
 describe('pinLabelElement', () => {
   it('shows the name, a line and the links', () => {
@@ -18,6 +18,33 @@ describe('pinLabelElement', () => {
     const el = pinLabelElement({ name: '<img src=x onerror=alert(1)>', line: '', links: [] })
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain('<img')
+  })
+})
+
+describe('pathToOpen', () => {
+  const press = (html: string, init: ConstructorParameters<typeof globalThis.MouseEvent>[1] = {}) => {
+    const box = document.createElement('div')
+    box.innerHTML = html
+    let path: string | null = null
+    box.addEventListener('click', (event) => { path = pathToOpen(event); event.preventDefault() })
+    box.querySelector('i')!.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+    return path
+  }
+
+  it('is the page a link on the map leads to here, so it opens without loading the site again', () => {
+    expect(press('<a href="/venues/iron-horse"><i>Venue page</i></a>')).toBe('/venues/iron-horse')
+    expect(press('<a href="/?venues=iron-horse#list"><i>40 events</i></a>')).toBe('/?venues=iron-horse#list')
+  })
+
+  it.each([
+    ['another site', '<a href="https://www.openstreetmap.org/copyright"><i>OSM</i></a>', {}],
+    ['a link for a new tab', '<a href="/venues/a" target="_blank"><i>A</i></a>', {}],
+    ['a press for a new tab', '<a href="/venues/a"><i>A</i></a>', { metaKey: true }],
+    ['a press for a new tab with Control', '<a href="/venues/a"><i>A</i></a>', { ctrlKey: true }],
+    ['a map button', '<a href="#" role="button"><i>+</i></a>', {}],
+    ['no link', '<b><i>Name</i></b>', {}],
+  ])('leaves %s to the browser', (_, html, init) => {
+    expect(press(html, init)).toBeNull()
   })
 })
 

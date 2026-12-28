@@ -27,6 +27,19 @@ export function pinLabelElement(label: PinLabel): HTMLElement {
   return box
 }
 
+/**
+ * The page here that a press on the map leads to. Null when there is none, or
+ * when it is the browser's to open: another site, or a new tab.
+ */
+export function pathToOpen(event: globalThis.MouseEvent): string | null {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null
+  const link = event.target instanceof globalThis.Element ? event.target.closest('a') : null
+  const href = link?.getAttribute('href')
+  if (!link || !href || href.startsWith('#') || (link.target && link.target !== '_self')) return null
+  const url = new URL(href, window.location.href)
+  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
 export type LabelSide = 'top' | 'bottom' | 'left' | 'right'
 interface Point { x: number, y: number }
 

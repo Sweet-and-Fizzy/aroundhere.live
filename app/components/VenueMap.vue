@@ -4,7 +4,7 @@ import { shallowRef } from 'vue'
 import { areaMode, areaReported, hasSize, isMapUse, moveTracker, radiusCentre, type MapArea } from '~/lib/mapUse'
 import { areaView, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import type { Map as LeafletMap, Circle as LeafletCircle, Marker as LeafletMarker, TileLayer, Tooltip } from 'leaflet'
-import { labelSide, pinLabelElement, type LabelSide, type PinLabel } from '~/lib/venuePins'
+import { labelSide, pathToOpen, pinLabelElement, type LabelSide, type PinLabel } from '~/lib/venuePins'
 
 interface Venue {
   id: string
@@ -294,6 +294,15 @@ function popupElement(venue: Venue): HTMLElement {
   link.textContent = 'View venue'
   box.append(document.createElement('br'), link)
   return box
+}
+
+// The links in labels and popups are not the router's own. Opened by it, the page
+// being left is remembered: where its map was, and its filters.
+function openLink(event: globalThis.MouseEvent) {
+  const path = pathToOpen(event)
+  if (!path) return
+  event.preventDefault()
+  void navigateTo(path)
 }
 
 // Dots mode: the pointed-at and selected dots are yellow and larger, and the
@@ -590,6 +599,7 @@ onUnmounted(() => {
     v-if="dots || mappableVenues.length > 0"
     class="venue-map-container"
     :class="{ 'is-dots': dots }"
+    @click.capture="openLink"
   >
     <!-- Map Controls -->
     <div
