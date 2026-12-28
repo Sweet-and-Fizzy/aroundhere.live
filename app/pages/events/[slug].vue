@@ -515,7 +515,7 @@ useSeoMeta({
   // Open Graph
   ogTitle: () => event.value?.title,
   ogDescription: () => seoDescription.value,
-  ogImage: () => event.value?.imageUrl || `${config.public.siteUrl}/og-image.png`,
+  ogImage: () => event.value?.imageUrl || `${config.public.siteUrl}/og-image.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   ogUrl: () => canonicalUrl.value,
@@ -524,7 +524,7 @@ useSeoMeta({
   twitterCard: 'summary_large_image',
   twitterTitle: () => event.value?.title,
   twitterDescription: () => seoDescription.value,
-  twitterImage: () => event.value?.imageUrl || `${config.public.siteUrl}/og-image.png`,
+  twitterImage: () => event.value?.imageUrl || `${config.public.siteUrl}/og-image.png?v=2`,
 })
 
 // Add canonical link

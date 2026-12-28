@@ -10,14 +10,14 @@ useSeoMeta({
   ogDescription: 'Suggest a venue, report a mistake, or change how your venue is listed on AroundHere.live.',
   ogUrl: canonicalUrl,
   ogType: 'website',
-  ogImage: `${config.public.siteUrl}/og-image.png`,
+  ogImage: `${config.public.siteUrl}/og-image.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
   twitterTitle: 'Contact - AroundHere.live',
   twitterDescription: 'Suggest a venue, report a mistake, or change how your venue is listed on AroundHere.live.',
-  twitterImage: `${config.public.siteUrl}/og-image.png`,
+  twitterImage: `${config.public.siteUrl}/og-image.png?v=2`,
 })
 
 useHead({

@@ -205,14 +205,14 @@ useSeoMeta({
   ogDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
   ogUrl: siteUrl,
   ogType: 'website',
-  ogImage: `${siteUrl}/og-image.png`,
+  ogImage: `${siteUrl}/og-image.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
   twitterTitle: 'AroundHere.live - Local music and events',
   twitterDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
-  twitterImage: `${siteUrl}/og-image.png`,
+  twitterImage: `${siteUrl}/og-image.png?v=2`,
 })
 
 useHead({

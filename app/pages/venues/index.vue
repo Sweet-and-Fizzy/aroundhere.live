@@ -225,13 +225,13 @@ useSeoMeta({
   ogDescription: 'Bars, clubs, theaters and concert halls near you, and what\'s coming up at each.',
   ogUrl: canonicalUrl,
   ogType: 'website',
-  ogImage: `${config.public.siteUrl}/og-image-venues.png`,
+  ogImage: `${config.public.siteUrl}/og-image-venues.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   twitterCard: 'summary_large_image',
   twitterTitle: 'Local venues - AroundHere.live',
   twitterDescription: 'Bars, clubs, theaters and concert halls near you, and what\'s coming up at each.',
-  twitterImage: `${config.public.siteUrl}/og-image-venues.png`,
+  twitterImage: `${config.public.siteUrl}/og-image-venues.png?v=2`,
 })
 
 useHead({

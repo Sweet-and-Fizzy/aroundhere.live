@@ -11,3 +11,5 @@ Disallow: /
 # Personal calendar feeds are for calendar apps, not for search.
 User-Agent: *
 Disallow: /feeds/
+
+Sitemap: https://aroundhere.live/sitemap.xml
