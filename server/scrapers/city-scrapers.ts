@@ -45,6 +45,18 @@ import { BerkleePerformanceCenterScraper } from './venues/berklee-performance-ce
 import { ThePlatformScraper } from './venues/the-platform'
 import { InfinityHartfordScraper } from './venues/infinity-hartford'
 import { InfinityNorfolkScraper } from './venues/infinity-norfolk'
+import { ToadsPlaceScraper } from './venues/toads-place'
+import { CollegeStreetMusicHallScraper } from './venues/college-street-music-hall'
+import { BestVideoScraper } from './venues/best-video'
+import { YaleSchoolOfMusicScraper } from './venues/yale-school-of-music'
+import { MilfordArtsCouncilScraper } from './venues/milford-arts-council'
+import { TheWebsterScraper } from './venues/the-webster'
+import { BlackEyedSallysScraper } from './venues/black-eyed-sallys'
+import { ArchStreetTavernScraper } from './venues/arch-street-tavern'
+import { NewParkBrewingScraper } from './venues/new-park-brewing'
+import { SeaTeaComedyTheaterScraper } from './venues/sea-tea-comedy-theater'
+import { HungryTigerScraper } from './venues/hungry-tiger'
+import { ElicitManchesterScraper } from './venues/elicit-manchester'
 
 /**
  * Venues in Boston, New York and Connecticut. One list for the nightly run, the runner
@@ -100,6 +112,19 @@ export const cityScrapers: BaseScraper[] = [
   // Connecticut
   new InfinityHartfordScraper(),
   new InfinityNorfolkScraper(),
+  // New Haven and Hartford
+  new ToadsPlaceScraper(),
+  new CollegeStreetMusicHallScraper(),
+  new BestVideoScraper(),
+  new YaleSchoolOfMusicScraper(),
+  new MilfordArtsCouncilScraper(),
+  new TheWebsterScraper(),
+  new BlackEyedSallysScraper(),
+  new ArchStreetTavernScraper(),
+  new NewParkBrewingScraper(),
+  new SeaTeaComedyTheaterScraper(),
+  new HungryTigerScraper(),
+  new ElicitManchesterScraper(),
 ]
 
 /** Ids of the ones not on yet. A run by hand gives one a record, but no nightly run follows. */
