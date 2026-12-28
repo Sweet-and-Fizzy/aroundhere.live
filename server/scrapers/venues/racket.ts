@@ -10,8 +10,7 @@ export const racketConfig: AegScraperConfig = {
   name: 'Racket',
   venueSlug: 'racket',
   url: 'https://racketnyc.com/calendar/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

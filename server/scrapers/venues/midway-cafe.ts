@@ -10,8 +10,7 @@ export const midwayCafeConfig: TockifyScraperConfig = {
   name: 'Midway Cafe',
   venueSlug: 'midway-cafe',
   url: 'https://www.midwaycafe.com',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

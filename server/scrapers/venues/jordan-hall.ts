@@ -16,8 +16,7 @@ export const jordanHallConfig: ScraperConfig = {
   name: 'Jordan Hall',
   venueSlug: 'jordan-hall',
   url: 'https://nec.trumba.com/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

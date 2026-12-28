@@ -5,13 +5,13 @@ import { scraperSource } from '../scraper-source'
 describe('the city scrapers', () => {
   const configs = cityScrapers.map(scraper => scraper.config)
 
-  it('are switched off in Boston and New York until each has been tried by hand', () => {
-    const connecticut = ['infinity-hartford', 'infinity-norfolk', 'toads-place', 'college-street-music-hall', 'best-video', 'yale-school-of-music', 'milford-arts-council', 'the-webster', 'black-eyed-sallys', 'arch-street-tavern', 'new-park-brewing', 'sea-tea-comedy-theater', 'hungry-tiger', 'elicit-manchester']
-    expect(configs.filter(config => config.enabled).map(config => config.id)).toEqual(connecticut)
+  it('are all on but the one that could not be read', () => {
+    expect(configs.filter(config => !config.enabled).map(config => config.id)).toEqual(['lizard-lounge'])
   })
 
   it('are known as switched off, so the health check does not call them stale', () => {
-    expect(switchedOffScrapers().has('royale')).toBe(true)
+    expect(switchedOffScrapers().has('lizard-lounge')).toBe(true)
+    expect(switchedOffScrapers().has('royale')).toBe(false)
     expect(switchedOffScrapers().has('iron-horse')).toBe(false)
   })
 

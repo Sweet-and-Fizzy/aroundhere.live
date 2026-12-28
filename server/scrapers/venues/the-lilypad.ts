@@ -9,8 +9,7 @@ export const theLilypadConfig: SquarespaceListConfig = {
   name: 'The Lilypad',
   venueSlug: 'the-lilypad',
   url: 'https://www.lilypadinman.com/home',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

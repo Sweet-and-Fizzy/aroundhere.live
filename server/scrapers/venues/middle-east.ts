@@ -10,8 +10,7 @@ export const middleEastConfig: TicketWebListConfig = {
   name: 'Middle East',
   venueSlug: 'middle-east',
   url: 'https://mideastclub.com/calendar/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

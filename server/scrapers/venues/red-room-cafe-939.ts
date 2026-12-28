@@ -10,8 +10,7 @@ export const redRoomCafe939Config: BerkleeScraperConfig = {
   name: 'Red Room at Cafe 939',
   venueSlug: 'red-room-cafe-939',
   url: 'https://www.berklee.edu/events/performance-venues/red-room',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

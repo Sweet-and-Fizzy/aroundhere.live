@@ -10,8 +10,7 @@ export const berkleePerformanceCenterConfig: BerkleeScraperConfig = {
   name: 'Berklee Performance Center',
   venueSlug: 'berklee-performance-center',
   url: 'https://www.berklee.edu/events/performance-venues/berklee-performance-center',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

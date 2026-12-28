@@ -17,8 +17,7 @@ export const sallyObriensConfig: ScraperConfig = {
   name: 'Sally O\'Brien\'s',
   venueSlug: 'sally-obriens',
   url: 'https://www.sallyobriensbar.com/music/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

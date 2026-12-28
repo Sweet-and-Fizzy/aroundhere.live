@@ -10,8 +10,7 @@ export const websterHallConfig: AegScraperConfig = {
   name: 'Webster Hall',
   venueSlug: 'webster-hall',
   url: 'https://www.websterhall.com/shows',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',
