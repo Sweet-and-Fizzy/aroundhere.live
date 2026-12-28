@@ -889,9 +889,6 @@ useHead({
               <EventAttendanceButtons
                 :event-id="event.id"
                 :event-name="event.title"
-                outlined
-                :interested-count="interestedCount"
-                :going-count="goingCount"
                 @update="onAttendanceUpdate"
               />
               <UDropdownMenu

@@ -60,15 +60,6 @@ export function areaNameFor(slug: string, names: Record<string, string>, choices
   return name ? areaLabel(name) : null
 }
 
-/**
- * What the venues page lists: the venues of one area, found by the area's slug
- * on each venue. With no area to show yet it lists nothing and says it is loading.
- */
-export function venuesPageView<V extends { region?: { slug: string } | null }>(venues: V[], areaSlug: string | null): { loading: boolean, venues: V[] } {
-  if (!areaSlug) return { loading: true, venues: [] }
-  return { loading: false, venues: venues.filter(v => v.region?.slug === areaSlug) }
-}
-
 export interface FooterArea {
   name: string
   /** There is another area to change to. */

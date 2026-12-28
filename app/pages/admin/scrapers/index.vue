@@ -217,25 +217,10 @@ async function onExistingVenueSelected() {
   }
 }
 
-// Attempts review
-const showAttemptsModal = ref(false)
-const attemptsData = ref<any>(null)
-
 // Feedback for retry
 const showFeedbackInput = ref(false)
 const feedbackText = ref('')
 const lastSubmittedFeedback = ref('')
-
-// Load attempts when modal opens
-watch(showAttemptsModal, async (show) => {
-  if (show && sessionId.value) {
-    try {
-      attemptsData.value = await $fetch(`/api/agent/attempts/${sessionId.value}`)
-    } catch (error) {
-      console.error('Failed to load attempts:', error)
-    }
-  }
-})
 
 // Available models
 const { data: modelsData } = await useFetch('/api/agent/models')
@@ -433,40 +418,6 @@ async function retryWithFeedback() {
   } catch (error: any) {
     status.value = 'failed'
     errorMessage.value = error.message || 'Failed to start retry'
-  }
-}
-
-// Clean text for preview - strip HTML and decode entities
-function cleanText(text: unknown): string | undefined {
-  if (!text || typeof text !== 'string') return undefined
-  return stripHtmlAndClean(text)
-}
-
-// Adapt scraped event data to match EventCard's expected format
-function adaptScrapedEvent(event: any, index: number) {
-  return {
-    id: `preview-${index}`,
-    title: cleanText(event.title) || 'Untitled',
-    slug: `preview-${index}`,
-    description: cleanText(event.description),
-    imageUrl: event.imageUrl,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    doorsAt: event.doorsAt,
-    coverCharge: event.coverCharge,
-    ageRestriction: event.ageRestriction || 'ALL_AGES',
-    ticketUrl: event.ticketUrl,
-    sourceUrl: event.sourceUrl,
-    genres: event.genres || [],
-    eventArtists: (event.artists || []).map((a: any, i: number) => ({
-      artist: {
-        id: `artist-${i}`,
-        name: cleanText(typeof a === 'string' ? a : a.name) || 'Unknown Artist',
-        slug: `artist-${i}`,
-        genres: [],
-      },
-      order: i,
-    })),
   }
 }
 
@@ -793,7 +744,7 @@ async function approveVenue() {
     }) as any
 
     // Show success message
-    alert(`Venue "${response.venue?.name}" created successfully! Now let's set up the event scraper.`)
+    alert(`Venue "${response.venue?.name}" created. Now let's set up the event scraper.`)
 
     // Set up for event scraper phase - keep venue data, set venue ID
     existingVenueId.value = response.venue?.id
@@ -841,7 +792,7 @@ async function createVenueFromForm() {
     showManualForm.value = false
     status.value = 'idle'
 
-    alert(`Venue "${response.venue?.name}" created successfully! Now set up the event scraper.`)
+    alert(`Venue "${response.venue?.name}" created. Now set up the event scraper.`)
   } catch (error: any) {
     alert(`Failed to create venue: ${error.message}`)
   }
@@ -911,24 +862,24 @@ useSeoMeta({
 <template>
   <div class="px-4 py-8 max-w-7xl mx-auto">
     <h1 class="text-3xl font-bold mb-6">
-      Venue Scraper Manager
+      Venue scraper manager
     </h1>
 
     <!-- Paused Scrapers Alert -->
     <div
       v-if="pausedScrapers.length > 0"
-      class="bg-red-50 border border-red-200 rounded-lg p-6 mb-6"
+      class="bg-soft border border-danger rounded-lg p-6 mb-6 look-on-soft"
     >
       <div class="flex items-start gap-3 mb-4">
         <UIcon
           name="i-heroicons-exclamation-triangle"
-          class="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5"
+          class="w-6 h-6 text-danger flex-shrink-0 mt-0.5"
         />
         <div>
-          <h2 class="text-xl font-semibold text-red-900">
-            Notifications Paused
+          <h2 class="text-xl font-semibold text-danger">
+            Notifications paused
           </h2>
-          <p class="text-sm text-red-700 mt-1">
+          <p class="text-sm text-danger mt-1">
             These scrapers have notifications paused due to detected duplicate events.
             Review and fix the scraper before unpausing.
           </p>
@@ -938,22 +889,22 @@ useSeoMeta({
         <div
           v-for="scraper in pausedScrapers"
           :key="scraper.id"
-          class="bg-white border border-red-200 rounded-lg p-4"
+          class="bg-paper border border-danger rounded-lg p-4"
         >
           <div class="flex items-start justify-between gap-4">
             <div class="flex-1 min-w-0">
-              <h3 class="font-medium text-gray-900">
+              <h3 class="font-medium text-ink">
                 {{ scraper.name }}
               </h3>
-              <p class="text-sm text-gray-600 truncate">
+              <p class="text-sm text-mute truncate">
                 {{ scraper.website }}
               </p>
-              <p class="text-sm text-red-600 mt-1">
+              <p class="text-sm text-danger mt-1">
                 {{ scraper.notificationsPausedReason }}
               </p>
               <p
                 v-if="scraper.notificationsPausedAt"
-                class="text-xs text-gray-500 mt-1"
+                class="text-xs text-mute mt-1"
               >
                 Paused: {{ new Date(scraper.notificationsPausedAt).toLocaleString() }}
               </p>
@@ -973,7 +924,7 @@ useSeoMeta({
               </NuxtLink>
               <UButton
                 size="sm"
-                color="success"
+                color="primary"
                 @click="unpauseNotifications(scraper.id)"
               >
                 Unpause
@@ -987,16 +938,16 @@ useSeoMeta({
     <!-- Existing Scrapers List -->
     <div
       v-if="existingScrapers.length > 0"
-      class="bg-white rounded-lg shadow p-6 mb-6"
+      class="border border-line rounded-lg p-6 mb-6"
     >
       <h2 class="text-xl font-semibold mb-4">
-        Existing Scrapers
+        Existing scrapers
       </h2>
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div
           v-for="scraper in existingScrapers"
           :key="scraper.id"
-          class="border rounded-lg p-4"
+          class="border border-line rounded-lg p-4"
         >
           <div class="flex items-start justify-between mb-2">
             <h3 class="font-medium">
@@ -1010,12 +961,12 @@ useSeoMeta({
               v{{ scraper.activeVersion }}
             </UBadge>
           </div>
-          <p class="text-sm text-gray-600 mb-3">
+          <p class="text-sm text-mute mb-3">
             {{ scraper.website }}
           </p>
           <p
             v-if="!scraper.hasCode"
-            class="text-sm text-gray-500"
+            class="text-sm text-mute"
           >
             Built-in scraper, edited in the codebase
           </p>
@@ -1036,41 +987,39 @@ useSeoMeta({
     </div>
 
     <!-- Mode Toggle -->
-    <div class="bg-white rounded-lg shadow p-6 mb-6">
+    <div class="border border-line rounded-lg p-6 mb-6">
       <div class="flex gap-4 mb-4">
         <button
-          :class="mode === 'new'
-            ? 'bg-primary-600 text-white'
-            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
-          class="px-4 py-2 rounded-lg font-medium transition-colors"
+          type="button"
+          class="look-choice"
+          :aria-pressed="mode === 'new'"
           :disabled="status === 'running'"
           @click="mode = 'new'; resetForNewVenue()"
         >
-          Add New Venue
+          Add new venue
         </button>
         <button
-          :class="mode === 'update'
-            ? 'bg-primary-600 text-white'
-            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
-          class="px-4 py-2 rounded-lg font-medium transition-colors"
+          type="button"
+          class="look-choice"
+          :aria-pressed="mode === 'update'"
           :disabled="status === 'running'"
           @click="mode = 'update'; resetForNewVenue()"
         >
-          Update Existing Scraper
+          Update existing scraper
         </button>
       </div>
 
       <!-- Update Mode: Select Existing Venue -->
       <div
         v-if="mode === 'update'"
-        class="mb-4 p-4 bg-blue-50 rounded-lg"
+        class="mb-4 p-4 bg-soft rounded-lg look-on-soft"
       >
-        <label class="block text-sm font-medium text-gray-700 mb-2">
-          Select Venue to Update
+        <label class="block text-sm font-medium text-ink mb-2">
+          Select venue to update
         </label>
         <select
           v-model="selectedExistingVenue"
-          class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+          class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           :disabled="status === 'running'"
           @change="onExistingVenueSelected"
         >
@@ -1089,34 +1038,34 @@ useSeoMeta({
         <!-- Loading indicator -->
         <div
           v-if="loadingScraperData"
-          class="mt-3 text-sm text-gray-500 flex items-center gap-2"
+          class="mt-3 text-sm text-mute flex items-center gap-2"
         >
-          <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600" />
+          <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-ink" />
           Loading existing scraper...
         </div>
 
         <!-- Existing scraper info -->
         <div
           v-else-if="existingScraperData"
-          class="mt-3 p-3 bg-white rounded border border-blue-200"
+          class="mt-3 p-3 bg-paper rounded border border-line"
         >
           <div class="flex items-center gap-2 text-sm">
-            <span class="font-medium text-green-700">Existing scraper found</span>
+            <span class="font-medium text-ink">Existing scraper found</span>
             <span
               v-if="existingScraperData.lastRunAt"
-              class="text-gray-500"
+              class="text-mute"
             >
               · Last run: {{ new Date(existingScraperData.lastRunAt).toLocaleDateString() }}
             </span>
             <span
               v-if="existingScraperData.lastRunStatus"
               class="px-1.5 py-0.5 text-xs rounded"
-              :class="existingScraperData.lastRunStatus === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
+              :class="existingScraperData.lastRunStatus === 'SUCCESS' ? 'bg-soft text-ink' : 'bg-paper ring-1 ring-inset ring-danger text-danger'"
             >
               {{ existingScraperData.lastRunStatus }}
             </span>
           </div>
-          <p class="text-xs text-gray-500 mt-1">
+          <p class="text-xs text-mute mt-1">
             The existing code will be provided to the AI as a starting point.
           </p>
         </div>
@@ -1124,9 +1073,9 @@ useSeoMeta({
         <!-- No scraper found -->
         <div
           v-else-if="selectedExistingVenue && !loadingScraperData"
-          class="mt-3 p-3 bg-yellow-50 rounded border border-yellow-200"
+          class="mt-3 p-3 bg-soft rounded border border-line look-on-soft"
         >
-          <p class="text-sm text-yellow-700">
+          <p class="text-sm text-ink">
             No existing scraper found for this venue. A new one will be created.
           </p>
         </div>
@@ -1135,18 +1084,18 @@ useSeoMeta({
       <!-- Feedback input (shown by default in update mode when scraper exists) -->
       <div
         v-if="mode === 'update' && existingScraperData && status === 'idle'"
-        class="mb-4 p-4 bg-amber-50 rounded-lg border border-amber-200"
+        class="mb-4 p-4 bg-soft rounded-lg border border-line look-on-soft"
       >
-        <label class="block text-sm font-medium text-amber-900 mb-2">
+        <label class="block text-sm font-medium text-ink mb-2">
           What should the scraper do differently? (optional)
         </label>
         <textarea
           v-model="feedbackText"
           placeholder="e.g., The scraper is missing event descriptions. Click the 'More Info' button on each event to get the full details."
           rows="3"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
         />
-        <p class="text-xs text-gray-500 mt-1">
+        <p class="text-xs text-mute mt-1">
           Leave blank to regenerate with the same approach, or provide feedback to guide improvements.
         </p>
       </div>
@@ -1154,97 +1103,97 @@ useSeoMeta({
       <!-- New Venue Mode: Manual Form -->
       <div
         v-if="mode === 'new' && showManualForm && !showEventScraper"
-        class="mb-6 p-4 bg-gray-50 rounded-lg border"
+        class="mb-6 p-4 bg-soft rounded-lg border border-line"
       >
-        <h3 class="font-semibold text-gray-900 mb-4">
-          Venue Information
+        <h3 class="font-semibold text-ink mb-4">
+          Venue information
         </h3>
 
         <div class="space-y-4">
           <!-- Required Fields -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">
-                Name <span class="text-red-500">*</span>
+              <label class="block text-sm font-medium text-ink mb-1">
+                Name <span class="text-danger">*</span>
               </label>
               <input
                 v-model="manualVenueData.name"
                 type="text"
                 placeholder="Venue name"
                 class="w-full px-3 py-2 border rounded-lg"
-                :class="manualVenueData.name ? 'border-gray-300' : 'border-red-300'"
+                :class="manualVenueData.name ? 'border-ink' : 'border-danger'"
               >
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">
-                Website <span class="text-red-500">*</span>
+              <label class="block text-sm font-medium text-ink mb-1">
+                Website <span class="text-danger">*</span>
               </label>
               <input
                 v-model="manualVenueData.website"
                 type="url"
                 placeholder="https://..."
                 class="w-full px-3 py-2 border rounded-lg"
-                :class="manualVenueData.website ? 'border-gray-300' : 'border-red-300'"
+                :class="manualVenueData.website ? 'border-ink' : 'border-danger'"
               >
             </div>
           </div>
 
           <!-- Address -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
+            <label class="block text-sm font-medium text-ink mb-1">Address</label>
             <input
               v-model="manualVenueData.address"
               type="text"
               placeholder="Street address"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             >
           </div>
 
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">City</label>
+              <label class="block text-sm font-medium text-ink mb-1">City</label>
               <input
                 v-model="manualVenueData.city"
                 type="text"
                 placeholder="City"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">State</label>
+              <label class="block text-sm font-medium text-ink mb-1">State</label>
               <input
                 v-model="manualVenueData.state"
                 type="text"
                 placeholder="State"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Zip</label>
+              <label class="block text-sm font-medium text-ink mb-1">Zip</label>
               <input
                 v-model="manualVenueData.postalCode"
                 type="text"
                 placeholder="Zip"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+              <label class="block text-sm font-medium text-ink mb-1">Phone</label>
               <input
                 v-model="manualVenueData.phone"
                 type="tel"
                 placeholder="Phone"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
             </div>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Venue Type</label>
+              <label class="block text-sm font-medium text-ink mb-1">Venue type</label>
               <select
                 v-model="manualVenueData.venueType"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
                 <option :value="undefined">
                   Select type...
@@ -1262,7 +1211,7 @@ useSeoMeta({
                   Theater
                 </option>
                 <option value="CONCERT_HALL">
-                  Concert Hall
+                  Concert hall
                 </option>
                 <option value="OUTDOOR">
                   Outdoor
@@ -1279,45 +1228,50 @@ useSeoMeta({
               </select>
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Capacity</label>
+              <label class="block text-sm font-medium text-ink mb-1">Capacity</label>
               <input
                 v-model.number="manualVenueData.capacity"
                 type="number"
                 placeholder="Capacity"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               >
             </div>
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+            <label class="block text-sm font-medium text-ink mb-1">Description</label>
             <textarea
               v-model="manualVenueData.description"
               placeholder="Description"
               rows="2"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             />
           </div>
         </div>
 
         <!-- Actions -->
         <div class="mt-6 flex flex-col sm:flex-row gap-3">
-          <button
+          <UButton
             :disabled="!isVenueFormValid"
-            class="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+            color="primary"
+            size="lg"
+            class="flex-1 justify-center"
             @click="createVenueFromForm"
           >
-            Create Venue & Continue to Scraper
-          </button>
-          <div class="text-center text-gray-500 text-sm py-2">
+            Create venue & continue to scraper
+          </UButton>
+          <div class="text-center text-mute text-sm py-2">
             or
           </div>
-          <button
-            class="flex-1 bg-gray-100 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-200 border border-gray-300"
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="lg"
+            class="flex-1 justify-center"
             @click="showManualForm = false"
           >
             Auto-fill from URL
-          </button>
+          </UButton>
         </div>
       </div>
 
@@ -1326,12 +1280,12 @@ useSeoMeta({
         <!-- URL Input -->
         <div class="mb-4">
           <div class="flex justify-between items-center mb-2">
-            <label class="block text-sm font-medium text-gray-700">
+            <label class="block text-sm font-medium text-ink">
               Venue URL to scrape
             </label>
             <button
               v-if="mode === 'new'"
-              class="text-sm text-primary-600 hover:underline"
+              class="text-sm look-link"
               @click="showManualForm = true"
             >
               Back to manual form
@@ -1341,7 +1295,7 @@ useSeoMeta({
             v-model="url"
             type="url"
             placeholder="https://example.com/events"
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             :disabled="status === 'running'"
           >
         </div>
@@ -1349,12 +1303,12 @@ useSeoMeta({
         <!-- Provider Selection -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              AI Provider
+            <label class="block text-sm font-medium text-ink mb-2">
+              AI provider
             </label>
             <select
               v-model="selectedProvider"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
               <option
@@ -1368,12 +1322,12 @@ useSeoMeta({
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
+            <label class="block text-sm font-medium text-ink mb-2">
               Model
             </label>
             <select
               v-model="selectedModel"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
               <option
@@ -1387,15 +1341,15 @@ useSeoMeta({
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Max Iterations
+            <label class="block text-sm font-medium text-ink mb-2">
+              Max iterations
             </label>
             <input
               v-model.number="maxIterations"
               type="number"
               min="1"
               max="10"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
           </div>
@@ -1404,37 +1358,41 @@ useSeoMeta({
         <!-- Start Button for URL scraping -->
         <div class="flex gap-3">
           <!-- New venue mode (URL scraping): start with venue info scraper -->
-          <button
+          <UButton
             v-if="mode === 'new' && !showEventScraper && status !== 'running'"
             :disabled="!url"
-            class="flex-1 bg-primary-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+            color="primary"
+            size="lg"
+            class="flex-1 justify-center"
             @click="startVenueInfoScraper"
           >
-            Scrape Venue Info from URL
-          </button>
+            Scrape venue info from URL
+          </UButton>
 
           <!-- Cancel button when running -->
-          <button
+          <UButton
             v-if="status === 'running'"
-            class="px-6 py-3 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+            color="error"
+            variant="outline"
+            size="lg"
             @click="cancelScraping"
           >
             Cancel
-          </button>
+          </UButton>
         </div>
       </div>
 
       <!-- Event Scraper Section (shown after venue created) -->
       <div v-if="showEventScraper && !showManualForm">
         <div class="mb-4">
-          <label class="block text-sm font-medium text-gray-700 mb-2">
-            Events Page URL
+          <label class="block text-sm font-medium text-ink mb-2">
+            Events page URL
           </label>
           <input
             v-model="url"
             type="url"
             placeholder="https://example.com/events"
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             :disabled="status === 'running'"
           >
         </div>
@@ -1442,10 +1400,10 @@ useSeoMeta({
         <!-- Provider Selection for Event Scraper -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">AI Provider</label>
+            <label class="block text-sm font-medium text-ink mb-2">AI provider</label>
             <select
               v-model="selectedProvider"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
               <option
@@ -1458,10 +1416,10 @@ useSeoMeta({
             </select>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">Model</label>
+            <label class="block text-sm font-medium text-ink mb-2">Model</label>
             <select
               v-model="selectedModel"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
               <option
@@ -1474,13 +1432,13 @@ useSeoMeta({
             </select>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">Max Iterations</label>
+            <label class="block text-sm font-medium text-ink mb-2">Max iterations</label>
             <input
               v-model.number="maxIterations"
               type="number"
               min="1"
               max="10"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              class="w-full px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
               :disabled="status === 'running'"
             >
           </div>
@@ -1488,31 +1446,37 @@ useSeoMeta({
 
         <!-- Start Event Scraper Button -->
         <div class="flex gap-3">
-          <button
+          <UButton
             v-if="status === 'idle'"
             :disabled="!url"
-            class="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+            color="primary"
+            size="lg"
+            class="flex-1 justify-center"
             @click="startEventScraper"
           >
             Start Event Scraper for {{ venueData?.name || 'Venue' }}
-          </button>
+          </UButton>
 
-          <button
+          <UButton
             v-else-if="status === 'success' && sessionType === 'VENUE_INFO'"
-            class="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700"
+            color="primary"
+            size="lg"
+            class="flex-1 justify-center"
             @click="startEventScraper"
           >
-            Continue to Event Scraper
-          </button>
+            Continue to event scraper
+          </UButton>
 
           <!-- Cancel button when running -->
-          <button
+          <UButton
             v-if="status === 'running'"
-            class="px-6 py-3 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+            color="error"
+            variant="outline"
+            size="lg"
             @click="cancelScraping"
           >
             Cancel
-          </button>
+          </UButton>
         </div>
       </div>
 
@@ -1522,34 +1486,38 @@ useSeoMeta({
         class="flex gap-3"
       >
         <!-- Update mode: prompt to select venue first -->
-        <button
+        <UButton
           v-if="!selectedExistingVenue && status !== 'running'"
           disabled
-          class="flex-1 bg-gray-400 text-white px-6 py-3 rounded-lg font-semibold cursor-not-allowed"
+          color="primary"
+          size="lg"
+          class="flex-1 justify-center"
         >
           Select a venue above to update its scraper
-        </button>
+        </UButton>
 
-        <button
+        <UButton
           v-else-if="showEventScraper && status === 'idle'"
           :disabled="!url"
-          class="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+          color="primary"
+          size="lg"
+          class="flex-1 justify-center"
           @click="startEventScraper"
         >
           {{ mode === 'update' ? 'Regenerate' : 'Start' }} Event Scraper for {{ venueData?.name || 'Existing Venue' }}
-        </button>
+        </UButton>
       </div>
     </div>
 
     <!-- Sticky Status Bar (when running or executing) -->
     <div
       v-if="status === 'running' || status === 'executing'"
-      class="sticky top-0 z-10 bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 shadow-sm"
+      class="sticky top-0 z-10 bg-soft border border-line rounded-lg p-4 mb-6 shadow-sm look-on-soft"
     >
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
-          <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600" />
-          <div class="font-medium text-blue-900">
+          <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-ink" />
+          <div class="font-medium text-ink">
             <template v-if="status === 'executing'">
               Running scraper...
             </template>
@@ -1560,7 +1528,7 @@ useSeoMeta({
         </div>
         <div
           v-if="completenessScore > 0 && status === 'running'"
-          class="text-sm text-blue-600 font-medium"
+          class="text-sm text-ink font-medium"
         >
           {{ Math.round(completenessScore * 100) }}% complete
         </div>
@@ -1569,7 +1537,7 @@ useSeoMeta({
 
     <!-- Preview Section -->
     <div v-if="status !== 'idle'">
-      <div class="bg-white rounded-lg shadow p-6">
+      <div class="border border-line rounded-lg p-6">
         <div class="flex justify-between items-center mb-4">
           <h2 class="text-xl font-semibold">
             {{ sessionType === 'VENUE_INFO' ? 'Venue Preview' : 'Events Preview' }}
@@ -1579,7 +1547,7 @@ useSeoMeta({
         <!-- Venue Card (only show for VENUE_INFO sessions) -->
         <div
           v-if="venueData && sessionType === 'VENUE_INFO'"
-          class="border rounded-lg p-4 mb-4"
+          class="border border-line rounded-lg p-4 mb-4"
         >
           <!-- Image Preview -->
           <div
@@ -1600,24 +1568,24 @@ useSeoMeta({
           <div class="space-y-3 text-sm">
             <!-- Required Fields -->
             <div>
-              <label class="block font-medium mb-1">Name: <span class="text-red-500">*</span></label>
+              <label class="block font-medium mb-1">Name: <span class="text-danger">*</span></label>
               <input
                 v-model="venueData.name"
                 type="text"
                 placeholder="Venue name"
                 class="w-full px-3 py-1.5 border rounded"
-                :class="venueData.name ? 'border-gray-300' : 'border-red-300 bg-red-50'"
+                :class="venueData.name ? 'border-ink' : 'border-danger bg-soft look-on-soft'"
               >
             </div>
 
             <div>
-              <label class="block font-medium mb-1">Website: <span class="text-red-500">*</span></label>
+              <label class="block font-medium mb-1">Website: <span class="text-danger">*</span></label>
               <input
                 v-model="venueData.website"
                 type="url"
                 placeholder="https://..."
                 class="w-full px-3 py-1.5 border rounded"
-                :class="venueData.website ? 'border-gray-300' : 'border-red-300 bg-red-50'"
+                :class="venueData.website ? 'border-ink' : 'border-danger bg-soft look-on-soft'"
               >
             </div>
 
@@ -1628,7 +1596,7 @@ useSeoMeta({
                 v-model="venueData.address"
                 type="text"
                 placeholder="Street address"
-                class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
               >
             </div>
 
@@ -1639,7 +1607,7 @@ useSeoMeta({
                   v-model="venueData.city"
                   type="text"
                   placeholder="City"
-                  class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                  class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
                 >
               </div>
               <div>
@@ -1648,7 +1616,7 @@ useSeoMeta({
                   v-model="venueData.state"
                   type="text"
                   placeholder="State"
-                  class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                  class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
                 >
               </div>
             </div>
@@ -1660,7 +1628,7 @@ useSeoMeta({
                   v-model="venueData.postalCode"
                   type="text"
                   placeholder="Zip"
-                  class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                  class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
                 >
               </div>
               <div>
@@ -1669,7 +1637,7 @@ useSeoMeta({
                   v-model="venueData.phone"
                   type="tel"
                   placeholder="Phone"
-                  class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                  class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
                 >
               </div>
             </div>
@@ -1678,7 +1646,7 @@ useSeoMeta({
               <label class="block font-medium mb-1">Venue Type:</label>
               <select
                 v-model="venueData.venueType"
-                class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
               >
                 <option :value="undefined">
                   Select type...
@@ -1693,7 +1661,7 @@ useSeoMeta({
                   Theater
                 </option>
                 <option value="CONCERT_HALL">
-                  Concert Hall
+                  Concert hall
                 </option>
                 <option value="OUTDOOR">
                   Outdoor
@@ -1705,7 +1673,7 @@ useSeoMeta({
                   Restaurant
                 </option>
                 <option value="HOUSE_SHOW">
-                  House Show
+                  House show
                 </option>
                 <option value="OTHER">
                   Other
@@ -1719,7 +1687,7 @@ useSeoMeta({
                 v-model.number="venueData.capacity"
                 type="number"
                 placeholder="Capacity"
-                class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
               >
             </div>
 
@@ -1729,7 +1697,7 @@ useSeoMeta({
                 v-model="venueData.imageUrl"
                 type="url"
                 placeholder="https://..."
-                class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
               >
             </div>
 
@@ -1739,7 +1707,7 @@ useSeoMeta({
                 v-model="venueData.description"
                 placeholder="Description"
                 rows="3"
-                class="w-full px-3 py-1.5 border border-gray-300 rounded"
+                class="w-full px-3 py-1.5 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded"
               />
             </div>
           </div>
@@ -1750,13 +1718,13 @@ useSeoMeta({
               <span>Completeness</span>
               <span>{{ Math.round(completenessScore * 100) }}%</span>
             </div>
-            <div class="w-full bg-gray-200 rounded-full h-2">
+            <div class="w-full bg-line rounded-full h-2">
               <div
                 class="h-2 rounded-full"
                 :class="{
-                  'bg-green-600': completenessScore >= 0.7,
-                  'bg-yellow-600': completenessScore >= 0.4 && completenessScore < 0.7,
-                  'bg-red-600': completenessScore < 0.4,
+                  'bg-ink': completenessScore >= 0.7,
+                  'bg-mute': completenessScore >= 0.4 && completenessScore < 0.7,
+                  'bg-danger': completenessScore < 0.4,
                 }"
                 :style="{ width: `${completenessScore * 100}%` }"
               />
@@ -1766,18 +1734,17 @@ useSeoMeta({
 
         <!-- Events List -->
         <div v-if="eventData && eventData.length > 0">
-          <div class="text-sm text-gray-600 mb-3">
+          <div class="text-sm text-mute mb-3">
             <TransitionGroup name="count">
               <span :key="eventData.length">{{ eventData.length }} events found</span>
             </TransitionGroup>
           </div>
           <div class="space-y-4 max-h-[600px] overflow-y-auto">
             <TransitionGroup name="event-list">
-              <EventCard
+              <ScrapedEventPreview
                 v-for="(event, index) in eventData"
                 :key="event.sourceUrl || index"
-                :event="adaptScrapedEvent(event, index)"
-                class="event-card-enter"
+                :event="event"
               />
             </TransitionGroup>
           </div>
@@ -1788,10 +1755,10 @@ useSeoMeta({
           v-else-if="status === 'failed'"
           class="text-center py-8"
         >
-          <p class="text-red-600 font-semibold mb-2">
+          <p class="text-danger font-semibold mb-2">
             Unable to scrape this website
           </p>
-          <p class="text-sm text-gray-600 mb-6">
+          <p class="text-sm text-mute mb-6">
             {{ errorMessage }}
           </p>
 
@@ -1801,46 +1768,55 @@ useSeoMeta({
               v-if="!showFeedbackInput"
               class="space-y-3"
             >
-              <button
-                class="w-full bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700"
+              <UButton
+                color="primary"
+                size="lg"
+                class="w-full justify-center"
                 @click="feedbackText = lastSubmittedFeedback; showFeedbackInput = true"
               >
-                Retry with Feedback
-              </button>
-              <button
-                class="w-full bg-gray-100 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-200 border border-gray-300"
+                Retry with feedback
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="lg"
+                class="w-full justify-center"
                 @click="sessionType === 'VENUE_INFO' ? startVenueInfoScraper() : startEventScraper()"
               >
-                Retry Without Changes
-              </button>
+                Retry without changes
+              </UButton>
             </div>
             <div
               v-else
-              class="border border-blue-200 bg-blue-50 rounded-lg p-4 text-left"
+              class="border border-line bg-soft rounded-lg p-4 text-left look-on-soft"
             >
-              <label class="block text-sm font-medium text-blue-900 mb-2">
+              <label class="block text-sm font-medium text-ink mb-2">
                 What should the scraper do differently?
               </label>
               <textarea
                 v-model="feedbackText"
                 placeholder="e.g., The events are loaded dynamically - try waiting for the calendar to load. Or: Click the 'See All Events' button first."
                 rows="3"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
               />
               <div class="flex gap-2 mt-3">
-                <button
+                <UButton
                   :disabled="!feedbackText.trim()"
-                  class="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400"
+                  color="primary"
+                  size="md"
+                  class="flex-1 justify-center"
                   @click="retryWithFeedback"
                 >
                   Retry
-                </button>
-                <button
-                  class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                </UButton>
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  size="md"
                   @click="showFeedbackInput = false; feedbackText = ''"
                 >
                   Cancel
-                </button>
+                </UButton>
               </div>
             </div>
           </div>
@@ -1850,7 +1826,7 @@ useSeoMeta({
           v-else-if="status === 'success' && !venueData && !eventData"
           class="text-center py-8"
         >
-          <p class="text-yellow-600 font-semibold">
+          <p class="text-ink font-semibold">
             No data extracted
           </p>
         </div>
@@ -1863,14 +1839,14 @@ useSeoMeta({
           <!-- Venue selector for event scrapers without a linked venue -->
           <div
             v-if="sessionType === 'EVENT_SCRAPER' && !existingVenueId && availableVenues.length > 0"
-            class="border border-yellow-200 bg-yellow-50 rounded-lg p-4"
+            class="border border-line bg-soft rounded-lg p-4 look-on-soft"
           >
-            <label class="block text-sm font-medium text-yellow-900 mb-2">
+            <label class="block text-sm font-medium text-ink mb-2">
               Link to Venue (required to save scraper)
             </label>
             <select
               v-model="existingVenueId"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             >
               <option :value="null">
                 Select a venue...
@@ -1886,67 +1862,78 @@ useSeoMeta({
           </div>
 
           <!-- Approve buttons -->
-          <button
+          <UButton
             v-if="sessionType === 'VENUE_INFO'"
-            class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700"
+            color="primary"
+            size="lg"
+            class="w-full justify-center"
             @click="approveVenue"
           >
-            Approve and Create Venue
-          </button>
-          <button
+            Approve and create venue
+          </UButton>
+          <UButton
             v-else-if="sessionType === 'EVENT_SCRAPER'"
             :disabled="!existingVenueId"
-            class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+            color="primary"
+            size="lg"
+            class="w-full justify-center"
             @click="approveScraper"
           >
             {{ existingVenueId ? 'Approve and Save Scraper' : 'Select a venue first' }}
-          </button>
+          </UButton>
 
           <!-- Retry with feedback -->
           <div v-if="!showFeedbackInput">
-            <button
-              class="w-full bg-gray-100 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-200 border border-gray-300"
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="lg"
+              class="w-full justify-center"
               @click="feedbackText = lastSubmittedFeedback; showFeedbackInput = true"
             >
-              Retry with Feedback
-            </button>
+              Retry with feedback
+            </UButton>
           </div>
           <div
             v-else
-            class="border border-blue-200 bg-blue-50 rounded-lg p-4"
+            class="border border-line bg-soft rounded-lg p-4 look-on-soft"
           >
-            <label class="block text-sm font-medium text-blue-900 mb-2">
+            <label class="block text-sm font-medium text-ink mb-2">
               What should the scraper do differently?
             </label>
             <textarea
               v-model="feedbackText"
               placeholder="e.g., Descriptions are behind the info button - click it to expand each event and get the full description"
               rows="3"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
             />
             <div class="flex gap-2 mt-3">
-              <button
+              <UButton
                 :disabled="!feedbackText.trim()"
-                class="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400"
+                color="primary"
+                size="md"
+                class="flex-1 justify-center"
                 @click="retryWithFeedback"
               >
                 Retry
-              </button>
-              <button
-                class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="md"
                 @click="showFeedbackInput = false; feedbackText = ''"
               >
                 Cancel
-              </button>
+              </UButton>
             </div>
           </div>
 
           <!-- Saved Success State -->
           <div
             v-if="savedVenueId"
-            class="border border-green-200 bg-green-50 rounded-lg p-4 mt-4"
+            class="border border-line bg-soft rounded-lg p-4 mt-4 look-on-soft"
           >
-            <div class="flex items-center gap-2 text-green-800 mb-3">
+            <div class="flex items-center gap-2 text-ink mb-3">
               <svg
                 class="w-5 h-5"
                 fill="currentColor"
@@ -1958,162 +1945,20 @@ useSeoMeta({
                   clip-rule="evenodd"
                 />
               </svg>
-              <span class="font-semibold">Scraper saved successfully!</span>
+              <span class="font-semibold">Scraper saved</span>
             </div>
-            <p class="text-green-700 text-sm mb-4">
+            <p class="text-ink text-sm mb-4">
               Found {{ savedEventCount }} events for {{ venueData?.name || 'this venue' }}.
             </p>
-            <button
-              class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700"
+            <UButton
+              color="primary"
+              size="lg"
+              class="w-full justify-center"
               @click="resetForNewVenue"
             >
-              Add Another Venue
-            </button>
+              Add another venue
+            </UButton>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Attempts Review Modal -->
-    <div
-      v-if="showAttemptsModal"
-      class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-      @click.self="showAttemptsModal = false"
-    >
-      <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-        <div class="sticky top-0 bg-white border-b px-6 py-4 flex justify-between items-center">
-          <h2 class="text-2xl font-bold">
-            All Scraper Attempts
-          </h2>
-          <button
-            class="text-gray-500 hover:text-gray-700 text-2xl"
-            @click="showAttemptsModal = false"
-          >
-            ×
-          </button>
-        </div>
-
-        <div
-          v-if="attemptsData"
-          class="p-6"
-        >
-          <!-- Conflicts Section -->
-          <div
-            v-if="attemptsData.mergeResult?.conflicts?.length > 0"
-            class="mb-6"
-          >
-            <h3 class="text-lg font-semibold text-yellow-600 mb-3">
-              ⚠️ Conflicts Found ({{ attemptsData.mergeResult.conflicts.length }})
-            </h3>
-            <p class="text-sm text-gray-600 mb-4">
-              Different attempts extracted different values for these fields. The latest attempt's value is used by default.
-            </p>
-
-            <div class="space-y-4">
-              <div
-                v-for="conflict in attemptsData.mergeResult.conflicts"
-                :key="conflict.field"
-                class="border border-yellow-300 rounded-lg p-4 bg-yellow-50"
-              >
-                <div class="font-semibold text-gray-800 mb-2">
-                  {{ conflict.field }}
-                </div>
-                <div class="space-y-2">
-                  <div
-                    v-for="item in conflict.values"
-                    :key="item.attemptNumber"
-                    class="flex items-start gap-3 p-2 bg-white rounded"
-                  >
-                    <span class="text-xs font-medium text-gray-500 min-w-[80px]">
-                      Attempt {{ item.attemptNumber }}:
-                    </span>
-                    <span class="flex-1 break-words">{{ item.value }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- All Attempts -->
-          <div>
-            <h3 class="text-lg font-semibold mb-3">
-              All Attempts ({{ attemptsData.attempts.length }})
-            </h3>
-            <div class="space-y-4">
-              <div
-                v-for="attempt in attemptsData.attempts"
-                :key="attempt.id"
-                class="border rounded-lg p-4"
-                :class="attempt.attemptNumber === attemptsData.session.currentIteration ? 'border-green-500 bg-green-50' : 'border-gray-300'"
-              >
-                <div class="flex justify-between items-start mb-2">
-                  <div>
-                    <span class="font-semibold">Attempt {{ attempt.attemptNumber }}</span>
-                    <span
-                      v-if="attempt.attemptNumber === attemptsData.session.currentIteration"
-                      class="ml-2 text-xs bg-green-600 text-white px-2 py-1 rounded"
-                    >
-                      Final
-                    </span>
-                  </div>
-                  <div class="text-right text-sm">
-                    <div>Score: {{ (attempt.completenessScore * 100).toFixed(0) }}%</div>
-                    <div class="text-xs text-gray-500">
-                      {{ attempt.executionTime }}ms
-                    </div>
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-4 mt-3 text-sm">
-                  <div>
-                    <div class="font-medium text-green-600">
-                      Found ({{ attempt.fieldsFound.length }})
-                    </div>
-                    <div class="text-xs text-gray-600">
-                      {{ attempt.fieldsFound.join(', ') }}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="font-medium text-red-600">
-                      Missing ({{ attempt.fieldsMissing.length }})
-                    </div>
-                    <div class="text-xs text-gray-600">
-                      {{ attempt.fieldsMissing.join(', ') }}
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Show extracted data -->
-                <details class="mt-3">
-                  <summary class="cursor-pointer text-sm text-blue-600 hover:text-blue-700">
-                    View extracted data
-                  </summary>
-                  <pre class="mt-2 text-xs bg-gray-100 p-3 rounded overflow-x-auto">{{ JSON.stringify(attempt.scrapedData, null, 2) }}</pre>
-                </details>
-              </div>
-            </div>
-          </div>
-
-          <!-- Merged Data Preview -->
-          <div
-            v-if="attemptsData.mergeResult"
-            class="mt-6 border-t pt-6"
-          >
-            <h3 class="text-lg font-semibold mb-3">
-              Merged Result
-            </h3>
-            <p class="text-sm text-gray-600 mb-3">
-              This is what will be used if you approve. Fields are taken from the best sources across all attempts.
-            </p>
-            <pre class="text-xs bg-gray-100 p-4 rounded overflow-x-auto">{{ JSON.stringify(attemptsData.mergeResult.mergedData, null, 2) }}</pre>
-          </div>
-        </div>
-
-        <div
-          v-else
-          class="p-6 text-center text-gray-500"
-        >
-          Loading attempts...
         </div>
       </div>
     </div>
@@ -2152,14 +1997,5 @@ useSeoMeta({
 .count-leave-to {
   opacity: 0;
   transform: scale(0.8);
-}
-
-/* Flash animation for updated fields */
-@keyframes flash-update {
-  0% { background-color: rgb(254 249 195); }
-  100% { background-color: transparent; }
-}
-.field-updated {
-  animation: flash-update 1s ease-out;
 }
 </style>

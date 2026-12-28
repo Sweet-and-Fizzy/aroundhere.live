@@ -19,7 +19,7 @@ describe('contrastRatio', () => {
 
 describe.each([['light', light], ['dark', dark]] as const)('look colours in %s mode', (_mode, t) => {
   it('defines every named colour', () => {
-    for (const name of ['paper', 'ink', 'soft', 'line', 'mute', 'marker', 'on-marker', 'link', 'on', 'focus', 'danger', 'on-ink', 'header']) {
+    for (const name of ['paper', 'ink', 'soft', 'line', 'mute', 'marker', 'on-marker', 'link', 'on', 'focus', 'danger', 'on-ink', 'header', 'on-header']) {
       expect(t[name], name).toMatch(/^#[0-9a-f]{6}$/)
     }
   })
@@ -45,6 +45,10 @@ describe.each([['light', light], ['dark', dark]] as const)('look colours in %s m
 
   it('keeps the solid button label readable', () => {
     expect(contrastRatio(t['on-ink']!, t.ink!)).toBeGreaterThanOrEqual(7)
+  })
+
+  it('keeps the header readable', () => {
+    expect(contrastRatio(t['on-header']!, t.header!)).toBeGreaterThanOrEqual(7)
   })
 
   it('keeps the focus ring and the link underline visible against the page', () => {

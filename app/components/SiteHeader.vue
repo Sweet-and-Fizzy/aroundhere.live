@@ -67,12 +67,12 @@ function askQuestion() {
 }
 
 // White on the dark header; yellow marks what you point at
-const iconButton = 'rounded-lg text-white hover:bg-marker hover:text-on-marker transition-colors'
-const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker hover:text-on-marker transition-colors flex items-center gap-2'
+const iconButton = 'rounded-lg text-on-header hover:bg-marker hover:text-on-marker transition-colors'
+const menuRow = 'px-3 py-2.5 rounded-lg text-on-header font-semibold hover:bg-marker hover:text-on-marker transition-colors flex items-center gap-2'
 </script>
 
 <template>
-  <header class="bg-header text-white">
+  <header class="bg-header text-on-header">
     <!-- Lined up with the page below: the whole window on a fullWidth page -->
     <div
       class="mx-auto px-4 sm:px-6 lg:px-8"
@@ -107,7 +107,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
           <!-- Loading state while session loads -->
           <div
             v-if="!sessionReady"
-            class="w-20 h-8 bg-white/15 rounded-lg animate-pulse"
+            class="w-20 h-8 bg-on-header/15 rounded-lg animate-pulse"
           />
 
           <UDropdownMenu
@@ -137,7 +137,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
           <NuxtLink
             v-else
             to="/login"
-            class="px-3.5 py-1.5 rounded-lg ring-[1.5px] ring-inset ring-white text-white font-semibold hover:bg-marker hover:text-on-marker hover:ring-marker transition-colors"
+            class="px-3.5 py-1.5 rounded-lg ring-[1.5px] ring-inset ring-on-header text-on-header font-semibold hover:bg-marker hover:text-on-marker hover:ring-marker transition-colors"
           >
             Sign in
           </NuxtLink>
@@ -150,7 +150,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
           side="right"
           title="Menu"
           description="Pages and your account."
-          :ui="{ content: 'bg-header text-white divide-y-0 sm:max-w-sm' }"
+          :ui="{ content: 'bg-header text-on-header divide-y-0 sm:max-w-sm' }"
         >
           <button
             type="button"
@@ -166,7 +166,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
           </button>
 
           <template #content>
-            <div class="flex justify-between items-center h-16 px-4 flex-shrink-0 border-b border-white/20">
+            <div class="flex justify-between items-center h-16 px-4 flex-shrink-0 border-b border-on-header/20">
               <span
                 class="font-display font-bold text-lg"
                 aria-hidden="true"
@@ -194,17 +194,17 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-white font-semibold hover:bg-marker
                 <nav
                   :aria-label="section.heading ?? (section.id === 'pages' ? 'Main' : 'Account')"
                   class="flex flex-col gap-1"
-                  :class="index > 0 ? 'border-t border-white/20 mt-3 pt-3' : ''"
+                  :class="index > 0 ? 'border-t border-on-header/20 mt-3 pt-3' : ''"
                 >
                   <h2
                     v-if="section.heading"
-                    class="px-3 py-1 text-sm font-semibold text-white/70"
+                    class="px-3 py-1 text-sm font-semibold text-on-header/70"
                   >
                     {{ section.heading }}
                   </h2>
                   <p
                     v-if="section.note"
-                    class="px-3 pb-1 text-sm text-white/70 truncate"
+                    class="px-3 pb-1 text-sm text-on-header/70 truncate"
                   >
                     {{ section.note }}
                   </p>

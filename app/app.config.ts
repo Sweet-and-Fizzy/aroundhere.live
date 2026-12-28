@@ -11,13 +11,12 @@ const warning = 'ring-[1.5px] ring-inset ring-danger text-danger bg-paper hover:
 export default defineAppConfig({
   ui: {
     colors: {
-      // Pages not yet restyled still use the blue scale by name (text-primary-600).
-      // Components take their main colour from --ui-primary in look.css, which is ink.
-      primary: 'blue',
+      // Components take their main colour from --ui-primary in look.css, which is ink
+      primary: 'zinc',
+      success: 'zinc',
+      info: 'zinc',
       neutral: 'zinc',
     },
-    // Enable all colors used for badges
-    safelistColors: ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose', 'gray'],
     button: {
       slots: {
         base: 'font-semibold rounded-lg transition-colors',
@@ -38,6 +37,16 @@ export default defineAppConfig({
         { color: 'neutral', variant: 'subtle', class: tinted },
         { color: 'primary', variant: 'subtle', class: tinted },
         { color: 'error', variant: 'outline', class: warning },
+      ],
+    },
+    // A label is grey unless it asks for attention: yellow to look at, red for wrong
+    badge: {
+      compoundVariants: [
+        ...(['solid', 'outline', 'soft', 'subtle'] as const).flatMap(variant => [
+          ...(['success', 'info', 'primary', 'neutral'] as const).map(color => ({ color, variant, class: 'bg-soft text-ink ring-0' })),
+          { color: 'warning' as const, variant, class: 'bg-marker text-on-marker ring-0' },
+          { color: 'error' as const, variant, class: 'bg-paper text-danger ring ring-inset ring-danger' },
+        ]),
       ],
     },
     input: {

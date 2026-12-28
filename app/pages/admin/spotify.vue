@@ -319,21 +319,18 @@ async function runMatcher(limit = 20) {
 }
 
 function confidenceColor(confidence: number | null): string {
-  if (!confidence) return 'text-gray-400'
-  if (confidence >= 0.9) return 'text-green-600'
-  if (confidence >= 0.7) return 'text-yellow-600'
-  return 'text-red-600'
+  if (!confidence) return 'text-mute'
+  if (confidence >= 0.7) return 'text-ink'
+  return 'text-danger'
+}
+
+function matchStatusLabel(status: string): string {
+  const label = status.replace('_', ' ').toLowerCase()
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 function statusBadgeClass(status: string): string {
-  switch (status) {
-    case 'VERIFIED': return 'bg-green-100 text-green-700'
-    case 'AUTO_MATCHED': return 'bg-blue-100 text-blue-700'
-    case 'NEEDS_REVIEW': return 'bg-yellow-100 text-yellow-700'
-    case 'NO_MATCH': return 'bg-gray-100 text-gray-700'
-    case 'PENDING': return 'bg-purple-100 text-purple-700'
-    default: return 'bg-gray-100 text-gray-700'
-  }
+  return status === 'NEEDS_REVIEW' ? 'bg-marker text-on-marker' : 'bg-soft text-ink'
 }
 
 useSeoMeta({
@@ -347,26 +344,27 @@ useSeoMeta({
     <div class="flex justify-between items-start mb-6">
       <div>
         <h1 class="text-3xl font-bold">
-          Spotify Integration
+          Spotify integration
         </h1>
-        <p class="text-gray-600 mt-1">
+        <p class="text-mute mt-1">
           Match artists to Spotify for playlist automation
         </p>
       </div>
 
       <div class="flex gap-2">
         <!-- Run Matcher Button -->
-        <button
+        <UButton
           :disabled="matching"
-          class="bg-primary-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-700 disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center gap-2"
+          color="primary"
+          size="md"
           @click="runMatcher(20)"
         >
           <span
             v-if="matching"
-            class="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"
+            class="animate-spin h-4 w-4 border-2 border-on-ink border-t-transparent rounded-full"
           />
-          {{ matching ? 'Matching...' : 'Run Matcher (20)' }}
-        </button>
+          {{ matching ? 'Matching...' : 'Run matcher (20)' }}
+        </UButton>
       </div>
     </div>
 
@@ -375,44 +373,44 @@ useSeoMeta({
       v-if="stats"
       class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6"
     >
-      <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-2xl font-bold text-purple-600">
+      <div class="border border-line rounded-lg p-4">
+        <div class="text-2xl font-bold text-ink">
           {{ stats.pending }}
         </div>
-        <div class="text-sm text-gray-600">
+        <div class="text-sm text-mute">
           Pending
         </div>
       </div>
-      <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-2xl font-bold text-yellow-600">
+      <div class="border border-line rounded-lg p-4">
+        <div class="text-2xl font-bold text-ink">
           {{ stats.needsReview }}
         </div>
-        <div class="text-sm text-gray-600">
-          Needs Review
+        <div class="text-sm text-mute">
+          Needs review
         </div>
       </div>
-      <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-2xl font-bold text-blue-600">
+      <div class="border border-line rounded-lg p-4">
+        <div class="text-2xl font-bold text-ink">
           {{ stats.autoMatched }}
         </div>
-        <div class="text-sm text-gray-600">
-          Auto-Matched
+        <div class="text-sm text-mute">
+          Auto-matched
         </div>
       </div>
-      <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-2xl font-bold text-green-600">
+      <div class="border border-line rounded-lg p-4">
+        <div class="text-2xl font-bold text-ink">
           {{ stats.verified }}
         </div>
-        <div class="text-sm text-gray-600">
+        <div class="text-sm text-mute">
           Verified
         </div>
       </div>
-      <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-2xl font-bold text-gray-600">
+      <div class="border border-line rounded-lg p-4">
+        <div class="text-2xl font-bold text-ink">
           {{ stats.noMatch }}
         </div>
-        <div class="text-sm text-gray-600">
-          No Match
+        <div class="text-sm text-mute">
+          No match
         </div>
       </div>
     </div>
@@ -420,14 +418,14 @@ useSeoMeta({
     <!-- Match Result -->
     <div
       v-if="matchResult"
-      class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6"
+      class="bg-soft border border-line rounded-lg p-4 mb-6 look-on-soft"
     >
       <div class="flex justify-between items-start">
         <div>
-          <div class="font-medium text-blue-900">
+          <div class="font-medium text-ink">
             Matcher completed
           </div>
-          <div class="text-sm text-blue-700 mt-1">
+          <div class="text-sm text-ink mt-1">
             Processed {{ matchResult.job.processed }} artists:
             {{ matchResult.job.autoMatched }} auto-matched,
             {{ matchResult.job.needsReview }} need review,
@@ -435,7 +433,7 @@ useSeoMeta({
           </div>
         </div>
         <button
-          class="text-blue-600 hover:text-blue-800"
+          class="look-link"
           @click="matchResult = null"
         >
           ×
@@ -444,51 +442,51 @@ useSeoMeta({
     </div>
 
     <!-- Playlists Section -->
-    <div class="bg-white rounded-lg shadow p-6 mb-6">
+    <div class="border border-line rounded-lg p-6 mb-6">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-lg font-semibold">
-          Playlist Sync
+          Playlist sync
         </h2>
         <button
-          class="text-sm text-primary-600 hover:text-primary-700"
+          class="text-sm look-link"
           @click="showAddPlaylist = !showAddPlaylist"
         >
-          {{ showAddPlaylist ? 'Cancel' : '+ Add Playlist' }}
+          {{ showAddPlaylist ? 'Cancel' : '+ Add playlist' }}
         </button>
       </div>
 
       <!-- Add Playlist Form -->
       <div
         v-if="showAddPlaylist"
-        class="mb-4 p-4 bg-gray-50 rounded-lg"
+        class="mb-4 p-4 bg-soft rounded-lg"
       >
-        <div class="grid grid-cols-3 gap-4 mb-3">
+        <div class="grid gap-4 mb-3 sm:grid-cols-3">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Spotify Playlist ID</label>
+            <label class="block text-sm font-medium text-ink mb-1">Spotify playlist ID</label>
             <input
               v-model="newPlaylistId"
               type="text"
               placeholder="e.g. 37i9dQZF1DXcBWIGoYBM5M"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
             >
-            <p class="text-xs text-gray-500 mt-1">
+            <p class="text-xs text-mute mt-1">
               Find in playlist URL after /playlist/
             </p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Display Name</label>
+            <label class="block text-sm font-medium text-ink mb-1">Display name</label>
             <input
               v-model="newPlaylistName"
               type="text"
               placeholder="e.g. Raleigh Live Music"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
             >
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Region</label>
+            <label class="block text-sm font-medium text-ink mb-1">Region</label>
             <select
               v-model="newPlaylistRegionId"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+              class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
             >
               <option :value="null">
                 All Regions (Global)
@@ -503,19 +501,20 @@ useSeoMeta({
             </select>
           </div>
         </div>
-        <button
+        <UButton
           :disabled="!newPlaylistId.trim() || !newPlaylistName.trim()"
-          class="bg-primary-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-primary-700 disabled:bg-gray-400"
+          color="primary"
+          size="md"
           @click="addPlaylist"
         >
-          Add Playlist
-        </button>
+          Add playlist
+        </UButton>
       </div>
 
       <!-- Playlists List -->
       <div
         v-if="playlists.length === 0 && !showAddPlaylist"
-        class="text-center text-gray-500 py-4"
+        class="text-center text-mute py-4"
       >
         No playlists configured yet. Add one to start syncing!
       </div>
@@ -527,8 +526,8 @@ useSeoMeta({
         <div
           v-for="playlist in playlists"
           :key="playlist.id"
-          class="flex items-center justify-between p-3 border rounded-lg"
-          :class="playlist.syncEnabled ? 'border-gray-200' : 'border-gray-200 bg-gray-50 opacity-60'"
+          class="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-lg"
+          :class="playlist.syncEnabled ? 'border-line' : 'border-line bg-soft opacity-60'"
         >
           <div class="flex-1">
             <div class="flex items-center gap-2">
@@ -536,7 +535,7 @@ useSeoMeta({
               <a
                 :href="`https://open.spotify.com/playlist/${playlist.playlistId}`"
                 target="_blank"
-                class="text-green-600 hover:text-green-700"
+                class="text-ink"
                 title="Open in Spotify"
               >
                 <UIcon
@@ -546,19 +545,19 @@ useSeoMeta({
               </a>
               <span
                 v-if="!playlist.syncEnabled"
-                class="text-xs text-gray-500 bg-gray-200 px-2 py-0.5 rounded"
+                class="text-xs text-mute bg-soft px-2 py-0.5 rounded"
               >
                 Paused
               </span>
             </div>
-            <div class="text-sm text-gray-500 flex items-center gap-2">
+            <div class="text-sm text-mute flex flex-wrap items-center gap-2">
               <select
                 :value="playlist.regionId || ''"
-                class="text-xs border border-gray-200 rounded px-1 py-0.5"
+                class="text-xs border-[1.5px] border-ink bg-paper placeholder:text-mute rounded px-1 py-0.5"
                 @change="updatePlaylistRegion(playlist, ($event.target as HTMLSelectElement).value || null)"
               >
                 <option value="">
-                  All Regions
+                  All regions
                 </option>
                 <option
                   v-for="region in regions"
@@ -575,7 +574,7 @@ useSeoMeta({
               </span>
               <span
                 v-if="playlist.lastSyncError"
-                class="text-red-500"
+                class="text-danger"
               >
                 · Error: {{ playlist.lastSyncError }}
               </span>
@@ -585,19 +584,19 @@ useSeoMeta({
           <div class="flex items-center gap-2">
             <button
               :disabled="syncing === playlist.playlistId"
-              class="text-sm text-primary-600 hover:text-primary-700 disabled:opacity-50 px-3 py-1"
+              class="text-sm look-link disabled:opacity-50 px-3 py-1"
               @click="syncPlaylist(playlist.playlistId)"
             >
-              {{ syncing === playlist.playlistId ? 'Syncing...' : 'Sync Now' }}
+              {{ syncing === playlist.playlistId ? 'Syncing...' : 'Sync now' }}
             </button>
             <button
-              class="text-sm text-gray-600 hover:text-gray-700 px-3 py-1"
+              class="text-sm text-mute hover:text-ink px-3 py-1"
               @click="togglePlaylistSync(playlist)"
             >
               {{ playlist.syncEnabled ? 'Pause' : 'Resume' }}
             </button>
             <button
-              class="text-sm text-red-600 hover:text-red-700 px-2 py-1"
+              class="text-sm look-link look-link-danger px-2 py-1"
               title="Remove from sync"
               @click="removePlaylist(playlist.playlistId)"
             >
@@ -616,70 +615,67 @@ useSeoMeta({
       <div class="relative flex-1 max-w-xs">
         <UIcon
           name="i-heroicons-magnifying-glass"
-          class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
+          class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-mute"
         />
         <input
           v-model="filterQuery"
           type="text"
           placeholder="Filter artists..."
-          class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+          class="w-full pl-9 pr-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
         >
       </div>
     </div>
 
     <!-- Tabs -->
-    <div class="border-b border-gray-200 mb-6">
-      <nav class="flex gap-4 flex-wrap">
+    <div class="mb-6">
+      <nav
+        aria-label="Artists by match status"
+        class="flex gap-2 flex-wrap"
+      >
         <button
-          :class="activeTab === 'review'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'review'"
           @click="activeTab = 'review'"
         >
-          Needs Review ({{ (stats?.needsReview || 0) + (stats?.flagged || 0) }})
+          Needs review ({{ (stats?.needsReview || 0) + (stats?.flagged || 0) }})
         </button>
         <button
-          :class="activeTab === 'verified'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'verified'"
           @click="activeTab = 'verified'"
         >
           Verified ({{ stats?.verified || 0 }})
         </button>
         <button
-          :class="activeTab === 'matched'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'matched'"
           @click="activeTab = 'matched'"
         >
-          Auto-Matched ({{ stats?.autoMatched || 0 }})
+          Auto-matched ({{ stats?.autoMatched || 0 }})
         </button>
         <button
-          :class="activeTab === 'pending'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'pending'"
           @click="activeTab = 'pending'"
         >
           Pending ({{ stats?.pending || 0 }})
         </button>
         <button
-          :class="activeTab === 'nomatch'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'nomatch'"
           @click="activeTab = 'nomatch'"
         >
-          No Match ({{ stats?.noMatch || 0 }})
+          No match ({{ stats?.noMatch || 0 }})
         </button>
         <button
-          :class="activeTab === 'all'
-            ? 'border-b-2 border-primary-600 text-primary-600'
-            : 'text-gray-500 hover:text-gray-700'"
-          class="pb-3 font-medium"
+          type="button"
+          class="look-choice"
+          :aria-pressed="activeTab === 'all'"
           @click="activeTab = 'all'"
         >
           All ({{ stats?.total || 0 }})
@@ -688,49 +684,48 @@ useSeoMeta({
     </div>
 
     <!-- Artists Table -->
-    <div class="bg-white rounded-lg shadow overflow-hidden max-h-[70vh] overflow-y-auto">
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
+    <div class="border border-line rounded-lg overflow-auto max-h-[70vh]">
+      <table class="min-w-full divide-y divide-line">
+        <thead class="bg-soft">
           <tr>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Artist
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Spotify Match
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
+              Spotify match
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Confidence
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Status
             </th>
-            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-right text-mute text-sm font-semibold">
               Actions
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
+        <tbody class="bg-paper divide-y divide-line">
           <tr
             v-for="artist in artists"
             :key="artist.id"
-            class="hover:bg-gray-50"
           >
             <td class="px-6 py-4">
-              <div class="font-medium text-gray-900">
+              <div class="font-medium text-ink">
                 {{ artist.name }}
               </div>
-              <div class="text-sm text-gray-500">
+              <div class="text-sm text-mute">
                 {{ artist.eventCount }} event{{ artist.eventCount === 1 ? '' : 's' }}
               </div>
               <div
                 v-if="artist.spotifyMatchFlagged"
-                class="mt-1 text-xs font-medium text-amber-700"
+                class="mt-1 text-xs font-medium text-ink"
               >
                 Unsure on re-check. Still in playlists.
               </div>
               <div
                 v-if="artist.spotifyMatchNote || artist.spotifyMatchSource"
-                class="mt-1 text-xs text-gray-500 max-w-md"
+                class="mt-1 text-xs text-mute max-w-md"
               >
                 <span v-if="artist.spotifyMatchSource">Decided by {{ matchSourceLabel(artist.spotifyMatchSource) }}.</span>
                 {{ artist.spotifyMatchNote }}
@@ -742,7 +737,7 @@ useSeoMeta({
                 <NuxtLink
                   :to="`/events/${artist.nextEvent.slug}`"
                   target="_blank"
-                  class="text-xs text-primary-600 hover:text-primary-700 hover:underline"
+                  class="text-xs look-link"
                 >
                   Next: {{ artist.nextEvent.title }}
                 </NuxtLink>
@@ -758,7 +753,7 @@ useSeoMeta({
                   v-if="artist.spotifyId"
                   :href="`https://open.spotify.com/artist/${artist.spotifyId}`"
                   target="_blank"
-                  class="text-green-600 hover:text-green-700"
+                  class="text-ink"
                   title="Open in Spotify"
                 >
                   <UIcon
@@ -769,7 +764,7 @@ useSeoMeta({
               </div>
               <span
                 v-else
-                class="text-gray-400"
+                class="text-mute"
               >—</span>
             </td>
             <td class="px-6 py-4">
@@ -782,7 +777,7 @@ useSeoMeta({
               </span>
               <span
                 v-else
-                class="text-gray-400"
+                class="text-mute"
               >—</span>
             </td>
             <td class="px-6 py-4">
@@ -790,7 +785,7 @@ useSeoMeta({
                 class="px-2 py-1 text-xs font-medium rounded"
                 :class="statusBadgeClass(artist.spotifyMatchStatus)"
               >
-                {{ artist.spotifyMatchStatus.replace('_', ' ') }}
+                {{ matchStatusLabel(artist.spotifyMatchStatus) }}
               </span>
             </td>
             <td class="px-6 py-4 text-right">
@@ -799,7 +794,7 @@ useSeoMeta({
                 <template v-if="artist.spotifyMatchStatus === 'NEEDS_REVIEW'">
                   <UButton
                     :disabled="saving === artist.id"
-                    color="success"
+                    color="primary"
                     variant="solid"
                     size="xs"
                     icon="i-heroicons-check-circle"
@@ -820,7 +815,7 @@ useSeoMeta({
                   <UButton
                     :disabled="saving === artist.id"
                     color="error"
-                    variant="solid"
+                    variant="outline"
                     size="xs"
                     icon="i-heroicons-x-circle"
                     square
@@ -833,7 +828,7 @@ useSeoMeta({
                 <template v-else-if="artist.spotifyMatchStatus === 'AUTO_MATCHED'">
                   <UButton
                     :disabled="saving === artist.id"
-                    color="success"
+                    color="primary"
                     variant="solid"
                     size="xs"
                     icon="i-heroicons-check-circle"
@@ -855,7 +850,7 @@ useSeoMeta({
                     v-if="artist.spotifyMatchFlagged"
                     :disabled="saving === artist.id"
                     color="error"
-                    variant="solid"
+                    variant="outline"
                     size="xs"
                     icon="i-heroicons-x-circle"
                     square
@@ -879,7 +874,7 @@ useSeoMeta({
                   <UButton
                     :disabled="saving === artist.id"
                     color="error"
-                    variant="solid"
+                    variant="outline"
                     size="xs"
                     icon="i-heroicons-trash"
                     square
@@ -918,7 +913,7 @@ useSeoMeta({
           <tr v-if="artists.length === 0">
             <td
               colspan="5"
-              class="px-6 py-8 text-center text-gray-500"
+              class="px-6 py-8 text-center text-mute"
             >
               No artists found.
             </td>
@@ -937,7 +932,7 @@ useSeoMeta({
           <h2 class="text-xl font-bold">
             Search Spotify
           </h2>
-          <p class="text-sm text-gray-600">
+          <p class="text-sm text-mute">
             Finding match for: {{ searchingArtist?.name }}
           </p>
         </div>
@@ -950,23 +945,24 @@ useSeoMeta({
             v-model="searchQuery"
             type="text"
             placeholder="Search Spotify..."
-            class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+            class="flex-1 px-4 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
             @keyup.enter="searchSpotify"
           >
-          <button
+          <UButton
             :disabled="searching"
-            class="bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 disabled:bg-gray-400"
+            color="primary"
+            size="md"
             @click="searchSpotify"
           >
             {{ searching ? 'Searching...' : 'Search' }}
-          </button>
+          </UButton>
         </div>
 
         <!-- Results (scrollable) -->
         <div class="max-h-96 overflow-y-auto">
           <div
             v-if="searchResults.length === 0 && !searching"
-            class="text-center text-gray-500 py-8"
+            class="text-center text-mute py-8"
           >
             No results. Try a different search.
           </div>
@@ -976,7 +972,7 @@ useSeoMeta({
               v-for="result in searchResults"
               :key="result.id"
               :disabled="saving === searchingArtist?.id"
-              class="w-full text-left p-4 border rounded-lg hover:bg-gray-50 disabled:opacity-50 flex items-center gap-4"
+              class="w-full text-left p-4 border border-line rounded-lg hover:bg-soft disabled:opacity-50 flex items-center gap-4"
               @click="selectSpotifyMatch(result.id)"
             >
               <img
@@ -987,20 +983,20 @@ useSeoMeta({
               >
               <div
                 v-else
-                class="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center"
+                class="w-12 h-12 rounded-full bg-soft flex items-center justify-center"
               >
                 <UIcon
                   name="i-heroicons-user"
-                  class="w-6 h-6 text-gray-400"
+                  class="w-6 h-6 text-mute"
                 />
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-medium text-gray-900">
+                <div class="font-medium text-ink">
                   {{ result.name }}
                 </div>
                 <div
                   v-if="result.genres?.length"
-                  class="text-sm text-gray-500 truncate"
+                  class="text-sm text-mute truncate"
                 >
                   {{ result.genres.slice(0, 3).join(', ') }}
                 </div>

@@ -41,7 +41,7 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
 <template>
   <div class="px-4 py-8 max-w-4xl mx-auto">
     <h1 class="text-3xl font-bold mb-6">
-      Venue Claims
+      Venue claims
     </h1>
 
     <!-- Status Filter -->
@@ -60,7 +60,7 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
 
     <div
       v-if="claims.length === 0"
-      class="text-center py-12 text-gray-500"
+      class="text-center py-12 text-mute"
     >
       No {{ statusFilter }} claims
     </div>
@@ -78,7 +78,7 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
             <div class="flex items-center gap-2 mb-1">
               <NuxtLink
                 :to="`/venues/${claim.venue.slug}`"
-                class="font-medium text-primary-600 hover:text-primary-700 truncate"
+                class="look-link truncate"
               >
                 {{ claim.venue.name }}
               </NuxtLink>
@@ -90,17 +90,17 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
                 {{ claim.role }}
               </UBadge>
             </div>
-            <div class="text-sm text-gray-600 mb-1">
+            <div class="text-sm text-mute mb-1">
               {{ claim.user?.email || 'Unknown' }}
               <span v-if="claim.user?.displayName"> ({{ claim.user.displayName }})</span>
             </div>
             <p
               v-if="claim.contactInfo"
-              class="text-sm text-gray-600 mt-1"
+              class="text-sm text-mute mt-1"
             >
               {{ claim.contactInfo }}
             </p>
-            <div class="text-xs text-gray-500 mt-1">
+            <div class="text-xs text-mute mt-1">
               Submitted: {{ formatDate(claim.createdAt) }}
             </div>
           </div>
@@ -110,8 +110,8 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
             class="flex items-center gap-2 flex-shrink-0"
           >
             <UButton
-              color="success"
-              variant="soft"
+              color="primary"
+              variant="solid"
               size="xs"
               :loading="actioningId === claim.id"
               @click="handleAction(claim.id, 'approve')"
@@ -120,7 +120,7 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
             </UButton>
             <UButton
               color="error"
-              variant="soft"
+              variant="outline"
               size="xs"
               :loading="actioningId === claim.id"
               @click="handleAction(claim.id, 'reject')"
@@ -136,7 +136,7 @@ useSeoMeta({ title: 'Admin - Venue Claims' })
       v-if="pagination && pagination.hasMore"
       class="mt-6 text-center"
     >
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-mute">
         Showing {{ claims.length }} of {{ pagination.total }}
       </p>
     </div>

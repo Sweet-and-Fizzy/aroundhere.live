@@ -557,15 +557,6 @@ export function filtersToQuery(state: EventFilterState, venues: { id: string, sl
   return query
 }
 
-// The query for a link to hand to someone else: only filters that mean the same for
-// anyone. For you and the "only from my" switches depend on the account.
-export function shareableQuery(state: EventFilterState, venues: { id: string, slug: string }[]): { query: Record<string, string>, leftOutPersonal: boolean } {
-  const query = filtersToQuery({ ...state, recommended: false }, venues)
-  const leftOutPersonal = state.recommended ||
-    state.filterByFavoriteArtists || state.filterByFavoriteVenues || state.filterByFavoriteGenres
-  return { query, leftOutPersonal }
-}
-
 // Replace the filter params in a search string, keeping anything else (utm_* and the like)
 export function mergeFilterQuery(search: string, filterQuery: Record<string, string>): string {
   const params = new URLSearchParams(search)
