@@ -16,7 +16,7 @@ import { saveScrapedEvents, detectSuspiciousDuplicates, handleSuspiciousDuplicat
 import { classifyPendingEvents } from '../../scrapers/classify-events'
 import { recordScraperSuccess, recordScraperFailure, shouldAlertScraperFailure } from '../../utils/scraper-run-status'
 import { detectEventCollapse } from '../../utils/scraper-health'
-import type { BaseScraper, ScrapedEvent } from '../../scrapers/types'
+import type { BaseScraper, ScrapedEvent, ScraperConfig } from '../../scrapers/types'
 
 // Import hardcoded scrapers
 import { scrapeFreakscene } from '../../scrapers/reviews/freakscene'
@@ -64,6 +64,8 @@ async function saveAndRecordRun(
   source: { id: string; name: string; priority: number; lastEventCount: number | null },
   venue: { id: string; regionId: string; name: string },
   scraperStart: number,
+  // For events that do not state an age
+  defaultAgeRestriction?: ScraperConfig['defaultAgeRestriction'],
   failedUrls: string[] = []
 ): Promise<ScraperResult> {
   const runStartTime = new Date()
@@ -72,7 +74,7 @@ async function saveAndRecordRun(
     events,
     { id: venue.id, regionId: venue.regionId },
     { id: source.id, priority: source.priority },
-    undefined,
+    defaultAgeRestriction,
     failedUrls
   )
 
@@ -176,7 +178,7 @@ export default defineEventHandler(async (event) => {
         })
 
         if (source && venue) {
-          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart, result.failedUrls))
+          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart, scraper.config.defaultAgeRestriction, result.failedUrls))
         }
       } else {
         // Update source status on failure
