@@ -29,20 +29,20 @@ onBeforeUnmount(() => clearTimeout(reset))
       :href="subscribe"
       external
       rel="nofollow"
-      color="primary"
+      color="neutral"
       icon="i-heroicons-calendar-days"
     >
       Open in calendar app
     </UButton>
 
     <div>
-      <label class="block text-xs text-gray-600 mb-1">
+      <label class="block text-xs text-mute mb-1">
         Or copy this address into your calendar app
         <span class="flex items-center gap-2 mt-1">
           <input
             :value="address"
             readonly
-            class="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            class="min-w-0 flex-1 rounded-md border border-line bg-paper px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-focus"
             @focus="($event.target as HTMLInputElement).select()"
           >
           <UButton

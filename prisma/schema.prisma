@@ -96,6 +96,7 @@ model Venue {
   events Event[]
   favoritedBy UserFavoriteVenue[]
   moderators  VenueModerator[]
+  reports     VenueReport[]
 
   @@index([regionId])
   @@index([latitude, longitude])
@@ -144,6 +145,9 @@ model Artist {
   spotifyMatchFlagged    Boolean              @default(false) // A re-check was unsure: the match stands but needs a look
   spotifyGenres          String[]             // Spotify's genre taxonomy
   spotifyFetchedAt       DateTime?            // When Spotify data was last fetched
+  spotifyPhotoUrl        String?              // The artist's photo on Spotify's image servers
+  spotifyPhotoFor        String?              // The Spotify artist id the photo belongs to; shown only while it equals spotifyId
+  spotifyPhotoFetchedAt  DateTime?            // When the photo was last looked up; null = look it up next
 
   // MusicBrainz integration (similar pattern to Spotify)
   musicbrainzMatchStatus     MusicBrainzMatchStatus @default(PENDING)
@@ -169,6 +173,7 @@ model Artist {
   @@index([name])
   @@index([spotifyMatchStatus])
   @@index([musicbrainzMatchStatus])
+  @@index([spotifyPhotoFetchedAt])
   @@map("artists")
 }
 
@@ -231,6 +236,7 @@ model Event {
   eventSources EventSource[] // All sources that found this event
   spotifyPlaylistTracks SpotifyPlaylistTrack[]
   recommendationLogs    RecommendationLog[]
+  artistAlerts          ArtistAlert[]
   userAttendance        UserEventAttendance[]
   reports       EventReport[]
 
@@ -435,8 +441,10 @@ model User {
   favoriteCities        UserFavoriteCity[]
   eventAttendance       UserEventAttendance[]
   recommendationLogs    RecommendationLog[]
+  artistAlerts          ArtistAlert[]
   submittedEvents       Event[]            @relation("submittedEvents")
   eventReports          EventReport[]
+  venueReports          VenueReport[]
   moderatedVenues       VenueModerator[]
 
   @@index([regionId])
@@ -816,6 +824,27 @@ model RecommendationLog {
   @@map("recommendation_logs")
 }
 
+// One row per account and show once an artist alert has covered it, so a show
+// is alerted once. The row is written before the email goes (a claim) and
+// sentAt is filled in when it has gone. A row with no sentAt and skipped false
+// is a claim whose send was never confirmed. skipped marks a show that was
+// deliberately left out of the first catch-up (the job's "since" option).
+model ArtistAlert {
+  id        String    @id @default(cuid())
+  userId    String
+  eventId   String
+  claimedAt DateTime  @default(now())
+  sentAt    DateTime?
+  skipped   Boolean   @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@map("artist_alerts")
+}
+
 // Chat logs for AI assistant interactions
 model ChatLog {
   id                 String   @id @default(cuid())
@@ -932,6 +961,38 @@ model EventReport {
   @@index([status])
   @@index([ipAddress, createdAt])
   @@map("event_reports")
+}
+
+enum VenueReportReason {
+  WRONG_ADDRESS
+  WRONG_CONTACT
+  EVENTS_WRONG
+  CLOSED
+  OTHER
+}
+
+// A visitor's report of a problem with a venue's page. It moves through the
+// same open, resolved and dismissed steps as an event report.
+model VenueReport {
+  id         String            @id @default(cuid())
+  venueId    String
+  userId     String?
+  reason     VenueReportReason
+  message    String?
+  status     EventReportStatus @default(OPEN)
+  resolvedBy String?
+  resolvedAt DateTime?
+  adminNote  String?
+  ipAddress  String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id])
+
+  @@index([venueId])
+  @@index([status])
+  @@map("venue_reports")
 }
 
 // Venue moderators (venue operators who can manage submissions)

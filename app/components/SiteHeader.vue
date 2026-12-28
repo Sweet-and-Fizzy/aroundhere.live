@@ -60,19 +60,29 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
 
 const menuSections = computed(() => phoneMenu(navUser.value))
 
-const focusRing = 'rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white'
-const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-white'
+const { open: chatOpen } = useChatPanel()
+function askQuestion() {
+  menuOpen.value = false
+  chatOpen.value = true
+}
+
+// White on the dark header; yellow marks what you point at
+const iconButton = 'rounded-lg text-on-header hover:bg-marker hover:text-on-marker transition-colors'
+const menuRow = 'px-3 py-2.5 rounded-lg text-on-header font-semibold hover:bg-marker hover:text-on-marker transition-colors flex items-center gap-2'
 </script>
 
 <template>
-  <header class="bg-gray-900 text-white">
-    <div class="max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  <header class="bg-header text-on-header">
+    <!-- Lined up with the page below: the whole window on a fullWidth page -->
+    <div
+      class="mx-auto px-4 sm:px-6 lg:px-8"
+      :class="route.meta.fullWidth ? 'max-w-none' : 'max-w-5xl lg:max-w-6xl xl:max-w-7xl'"
+    >
       <div class="flex justify-between items-center h-16 gap-4">
         <NuxtLink
           to="/"
-          class="hover:opacity-80 transition-opacity flex-shrink-0"
-          :class="focusRing"
-          aria-label="AroundHere home"
+          class="flex-shrink-0 rounded"
+          aria-label="AroundHere.live home"
         >
           <HeaderLogo
             :playing="logoPlaying"
@@ -90,16 +100,14 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
               v-for="link in MAIN_LINKS"
               :key="link.to"
               :link="link"
-              class="text-gray-300 hover:text-white transition-colors"
-              :class="focusRing"
-              active-class="text-white font-medium"
+              class="look-nav"
             />
           </nav>
 
           <!-- Loading state while session loads -->
           <div
             v-if="!sessionReady"
-            class="w-20 h-8 bg-gray-700 rounded-lg animate-pulse"
+            class="w-20 h-8 bg-on-header/15 rounded-lg animate-pulse"
           />
 
           <UDropdownMenu
@@ -109,8 +117,8 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
           >
             <button
               type="button"
-              class="flex items-center gap-1 text-gray-300 hover:text-white transition-colors"
-              :class="focusRing"
+              class="flex items-center gap-1 p-1.5"
+              :class="iconButton"
               aria-label="Your account"
             >
               <UIcon
@@ -129,13 +137,8 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
           <NuxtLink
             v-else
             to="/login"
-            class="flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-500 text-white rounded-lg transition-colors text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            class="px-3.5 py-1.5 rounded-lg ring-[1.5px] ring-inset ring-on-header text-on-header font-semibold hover:bg-marker hover:text-on-marker hover:ring-marker transition-colors"
           >
-            <UIcon
-              name="i-heroicons-user-circle"
-              class="w-4 h-4"
-              aria-hidden="true"
-            />
             Sign in
           </NuxtLink>
         </div>
@@ -147,12 +150,12 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
           side="right"
           title="Menu"
           description="Pages and your account."
-          :ui="{ content: 'bg-gray-900 text-white divide-y-0 sm:max-w-sm' }"
+          :ui="{ content: 'bg-header text-on-header divide-y-0 sm:max-w-sm' }"
         >
           <button
             type="button"
-            class="md:hidden p-2 -mr-2 text-gray-300 hover:text-white transition-colors"
-            :class="focusRing"
+            class="md:hidden p-2 -mr-2"
+            :class="iconButton"
             aria-label="Menu"
           >
             <UIcon
@@ -163,15 +166,15 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
           </button>
 
           <template #content>
-            <div class="flex justify-between items-center h-16 px-4 flex-shrink-0 border-b border-gray-700">
+            <div class="flex justify-between items-center h-16 px-4 flex-shrink-0 border-b border-on-header/20">
               <span
-                class="font-medium"
+                class="font-display font-bold text-lg"
                 aria-hidden="true"
               >Menu</span>
               <button
                 type="button"
-                class="p-2 -mr-2 text-gray-300 hover:text-white transition-colors"
-                :class="focusRing"
+                class="p-2 -mr-2"
+                :class="iconButton"
                 aria-label="Close menu"
                 @click="menuOpen = false"
               >
@@ -191,17 +194,17 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
                 <nav
                   :aria-label="section.heading ?? (section.id === 'pages' ? 'Main' : 'Account')"
                   class="flex flex-col gap-1"
-                  :class="index > 0 ? 'border-t border-gray-700 mt-3 pt-3' : ''"
+                  :class="index > 0 ? 'border-t border-on-header/20 mt-3 pt-3' : ''"
                 >
                   <h2
                     v-if="section.heading"
-                    class="px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gray-400"
+                    class="px-3 py-1 text-sm font-semibold text-on-header/70"
                   >
                     {{ section.heading }}
                   </h2>
                   <p
                     v-if="section.note"
-                    class="px-3 pb-1 text-sm text-gray-400 truncate"
+                    class="px-3 pb-1 text-sm text-on-header/70 truncate"
                   >
                     {{ section.note }}
                   </p>
@@ -211,7 +214,7 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
                     :key="link.to"
                     :link="link"
                     :class="menuRow"
-                    active-class="text-white bg-gray-800 font-medium"
+                    active-class="shadow-[inset_3px_0_0_var(--look-marker)]"
                     @click="menuOpen = false"
                   >
                     <UIcon
@@ -222,6 +225,17 @@ const menuRow = 'px-3 py-2 rounded-lg text-gray-300 hover:text-white hover:bg-gr
                     />
                     {{ link.label }}
                   </SiteNavLink>
+
+                  <!-- The chat, in place of the old floating button -->
+                  <button
+                    v-if="section.id === 'pages'"
+                    type="button"
+                    class="w-full text-left"
+                    :class="menuRow"
+                    @click="askQuestion"
+                  >
+                    Ask a question
+                  </button>
 
                   <button
                     v-if="section.signOut"

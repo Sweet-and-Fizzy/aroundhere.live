@@ -1,8 +1,10 @@
 import { formatInTimeZone } from 'date-fns-tz'
+import { EVENT_TYPE_LABELS } from './eventTypeLabels'
 
 /**
  * The listing rows of the Wednesday email: events grouped under a heading per
- * day, each row a time, a title and a venue. The email builds its listings
+ * day, each row a time, a title and a venue, with the kind of event if it is
+ * not music. The email builds its listings
  * here, and so does the sample on "Choose your area", so the sample shows
  * what the email really lists.
  */
@@ -16,6 +18,8 @@ export interface ListingSource {
   startTimeUnknown?: boolean | null
   locationName?: string | null
   venue?: { name: string } | null
+  eventType?: string | null
+  isMusic?: boolean | null
 }
 
 export interface ListingRow {
@@ -24,6 +28,8 @@ export interface ListingRow {
   venue: string
   title: string
   slug: string
+  /** Shown beside the title when it is not music */
+  kind?: string
 }
 
 export interface ListingDay {
@@ -38,6 +44,11 @@ export function eventTimeLabel(
   timezone = DEFAULT_TIMEZONE,
 ): string {
   return event.startTimeUnknown ? 'Time TBA' : formatInTimeZone(event.startsAt, timezone, 'h:mm a')
+}
+
+function kindLabel(event: ListingSource): string | undefined {
+  if (event.isMusic || !event.eventType || event.eventType === 'OTHER' || event.eventType === 'MUSIC') return undefined
+  return EVENT_TYPE_LABELS[event.eventType]
 }
 
 export function weeklyListingDays(events: ListingSource[], timezone = DEFAULT_TIMEZONE): ListingDay[] {
@@ -64,6 +75,7 @@ export function weeklyListingDays(events: ListingSource[], timezone = DEFAULT_TI
       venue: event.venue?.name || event.locationName || 'TBA',
       title: event.title,
       slug: event.slug,
+      kind: kindLabel(event),
     })
   }
   return [...days.values()]

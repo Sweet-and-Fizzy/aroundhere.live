@@ -57,9 +57,9 @@ useSeoMeta({ title: 'Admin - Regions' })
         :key="region.id"
       >
         <template #header>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">{{ region.name }}</span>
-            <span class="text-sm text-gray-500">{{ region.slug }}</span>
+            <span class="text-sm text-mute">{{ region.slug }}</span>
             <UBadge
               :color="region.isActive ? 'success' : 'neutral'"
               variant="soft"
@@ -74,7 +74,7 @@ useSeoMeta({ title: 'Admin - Regions' })
             >
               {{ region.isPublic ? 'public' : 'hidden' }}
             </UBadge>
-            <span class="ml-auto text-sm text-gray-500">{{ region.venueCount }} venues, {{ region.towns.length }} towns</span>
+            <span class="ml-auto text-sm text-mute">{{ region.venueCount }} venues, {{ region.towns.length }} towns</span>
             <UButton
               v-if="region.slug !== 'other'"
               size="xs"
@@ -94,18 +94,18 @@ useSeoMeta({ title: 'Admin - Regions' })
         </template>
         <p
           v-if="!region.towns.length"
-          class="text-sm text-gray-500"
+          class="text-sm text-mute"
         >
           No towns mapped.
         </p>
-        <ul class="divide-y divide-gray-100">
+        <ul class="divide-y divide-line">
           <li
             v-for="town in region.towns"
             :key="town.id"
             class="flex items-center gap-3 py-2"
           >
             <span class="flex-1">{{ town.city }}, {{ town.state }}</span>
-            <span class="text-xs text-gray-400">{{ town.source }}</span>
+            <span class="text-xs text-mute">{{ town.source }}</span>
             <USelect
               :model-value="region.id"
               :items="regionItems"

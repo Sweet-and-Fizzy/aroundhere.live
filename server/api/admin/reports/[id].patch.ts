@@ -12,24 +12,27 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { status, adminNote } = body
+  const { status, adminNote, kind } = body || {}
 
   if (!status || !['RESOLVED', 'DISMISSED'].includes(status)) {
     throw createError({ statusCode: 400, message: 'Valid status required (RESOLVED or DISMISSED)' })
   }
 
-  const report = await prisma.eventReport.update({
-    where: { id },
-    data: {
-      status,
-      adminNote: adminNote || null,
-      resolvedBy: session.user.id as string,
-      resolvedAt: new Date(),
-    },
-    include: {
-      event: { select: { id: true, title: true, slug: true } },
-    },
-  })
+  const data = {
+    status,
+    adminNote: typeof adminNote === 'string' && adminNote.trim() ? adminNote.trim().slice(0, 1000) : null,
+    resolvedBy: session.user.id as string,
+    resolvedAt: new Date(),
+  }
 
-  return report
+  // Only an open report is resolved or dismissed, so who dealt with it first stands
+  const where = { id, status: 'OPEN' as const }
+  const { count } = kind === 'venue'
+    ? await prisma.venueReport.updateMany({ where, data })
+    : await prisma.eventReport.updateMany({ where, data })
+  if (count === 0) {
+    throw createError({ statusCode: 409, message: 'This report is not open' })
+  }
+
+  return { success: true }
 })

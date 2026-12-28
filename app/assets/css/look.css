@@ -1,0 +1,895 @@
+/*
+ * The site's look: named colours, type and the few rules every page shares.
+ * Colours are named for their job, not their hue, and each has a light and a
+ * dark value. app/lib/__tests__/lookTokens.test.ts holds them to WCAG 2.2 AA,
+ * so change a value here and the test says whether it still passes.
+ */
+
+:root, .light {
+  --look-paper: #ffffff;
+  --look-ink: #15171c;
+  --look-on-ink: #ffffff;
+  --look-soft: #f1f2f4;
+  --look-line: #dcdee3;
+  --look-mute: #5d616b;
+  --look-marker: #fffc44;
+  --look-on-marker: #15171c;
+  --look-link: #eb6400;
+  --look-on: #09ff16;
+  --look-focus: #069a0f;
+  --look-danger: #b3260a;
+  --look-header: #15171c;
+  --look-on-header: #ffffff;
+  /* Dims the page behind a dialog: a colour with its opacity */
+  --look-scrim: #15171c80;
+}
+
+.dark {
+  --look-paper: #111317;
+  --look-ink: #f1f1ee;
+  --look-on-ink: #111317;
+  --look-soft: #1e2127;
+  --look-line: #2c3038;
+  --look-mute: #a3a7b0;
+  --look-focus: #09ff16;
+  --look-danger: #ff8a6e;
+  --look-header: #111317;
+  --look-scrim: #000000b3;
+}
+
+/* The yellow marker-pen stroke behind a link or a part of the headline: level
+   edges, and slanted ends a little rough like a real highlighter's. The ends are
+   their own pictures, so they are the same on a short link and a long one. It is
+   drawn at full size and uncovered from the left as it appears. What
+   covers it is a block of the colour behind the text: --behind-text, which a
+   container with its own background sets (see .look-on-soft). The underline
+   fades as the stroke arrives. */
+:root {
+  --behind-text: var(--look-paper);
+  --marker-start: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40' preserveAspectRatio='none'%3E%3Cpath d='M10,0 L5.6,0.0 L4.9,3.1 L5.5,6.2 L4.0,9.2 L4.5,12.3 L3.8,15.4 L2.8,18.5 L3.3,21.5 L2.0,24.6 L2.4,27.7 L1.3,30.8 L0.9,33.8 L1.2,36.9 L1.6,40.0 L10,40 Z' fill='%23fffc44'/%3E%3C/svg%3E");
+  --marker-end: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L9.7,0.0 L8.3,3.1 L8.0,6.2 L7.9,9.2 L8.1,12.3 L6.6,15.4 L6.2,18.5 L6.3,21.5 L6.0,24.6 L6.1,27.7 L6.1,30.8 L5.1,33.8 L4.3,36.9 L4.9,40.0 L0,40 Z' fill='%23fffc44'/%3E%3C/svg%3E");
+  --marker-cap: 0.13em;
+  /* Just short of what covers it, which is drawn to whole pixels and would let a
+     sliver of yellow show under a link at rest */
+  --marker-height: calc(100% - 2px);
+  --marker-sizes: var(--marker-cap) var(--marker-height), var(--marker-cap) var(--marker-height), calc(100% - 2 * var(--marker-cap) + 1px) var(--marker-height);
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: var(--look-paper);
+  --color-ink: var(--look-ink);
+  --color-on-ink: var(--look-on-ink);
+  --color-soft: var(--look-soft);
+  --color-line: var(--look-line);
+  --color-mute: var(--look-mute);
+  --color-marker: var(--look-marker);
+  --color-on-marker: var(--look-on-marker);
+  --color-link: var(--look-link);
+  --color-on: var(--look-on);
+  --color-focus: var(--look-focus);
+  --color-danger: var(--look-danger);
+  --color-header: var(--look-header);
+  --color-on-header: var(--look-on-header);
+}
+
+/* The component library takes its colours from the same names. */
+:root, .light, .dark {
+  --ui-radius: 0.333rem;
+  --ui-primary: var(--look-ink);
+  --ui-error: var(--look-danger);
+  --ui-bg: var(--look-paper);
+  --ui-bg-muted: var(--look-soft);
+  --ui-bg-elevated: var(--look-soft);
+  --ui-bg-accented: var(--look-line);
+  --ui-bg-inverted: var(--look-ink);
+  --ui-text: var(--look-ink);
+  --ui-text-highlighted: var(--look-ink);
+  --ui-text-toned: var(--look-ink);
+  --ui-text-muted: var(--look-mute);
+  --ui-text-dimmed: var(--look-mute);
+  --ui-text-inverted: var(--look-on-ink);
+  --ui-border: var(--look-line);
+  --ui-border-muted: var(--look-line);
+  --ui-border-accented: var(--look-ink);
+  --ui-border-inverted: var(--look-ink);
+}
+
+body {
+  background: var(--look-paper);
+  color: var(--look-ink);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* One focus ring everywhere: green, outside the control's own edge. Items inside
+   an open menu or list are left to the component, which highlights the row. */
+:focus-visible:not([role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]) {
+  outline: 3px solid var(--look-focus);
+  outline-offset: 2px;
+}
+
+/* A text link: orange underline, and a yellow marker stroke on hover. */
+.look-link {
+  color: var(--look-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  /* One unbroken stroke, not gaps under every g, p, q and y */
+  text-decoration-skip-ink: none;
+  /* Narrower than a space, or the background covers the end of the word before */
+  padding: 0 0.12em;
+  margin-left: -0.12em;
+  margin-right: -0.12em;
+  cursor: pointer;
+  background:
+    /* Reaches a pixel past each edge: the marker image is drawn to whole
+       pixels, and a sliver of it showed when the link's width fell between */
+    linear-gradient(var(--behind-text), var(--behind-text)) right -1px center / calc(100% + 2px) 100% no-repeat,
+    var(--marker-start) left center / var(--marker-cap) var(--marker-height) no-repeat,
+    var(--marker-end) right center / var(--marker-cap) var(--marker-height) no-repeat,
+    linear-gradient(var(--look-marker), var(--look-marker)) center / calc(100% - 2 * var(--marker-cap) + 1px) var(--marker-height) no-repeat;
+  transition: background-size 0.22s ease-out, text-decoration-color 0.22s ease-out;
+}
+
+.look-link:hover {
+  background-size: 0 100%, var(--marker-sizes);
+  color: var(--look-on-marker);
+  text-decoration-color: transparent;
+}
+
+.look-link-danger {
+  color: var(--look-danger);
+  text-decoration-color: var(--look-danger);
+}
+
+/* A part of the home page headline that can be changed: bold, underlined in
+   orange, with the yellow marker stroke when pointed at. Its small clear button shows when
+   the part is pointed at or reached by keyboard. */
+.look-part {
+  font-weight: 700;
+  color: var(--look-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+  text-decoration-skip-ink: none;
+  padding: 0 0.13em;
+  margin-left: -0.13em;
+  margin-right: -0.13em;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--behind-text), var(--behind-text)) right -1px center / calc(100% + 2px) 100% no-repeat,
+    var(--marker-start) left center / var(--marker-cap) var(--marker-height) no-repeat,
+    var(--marker-end) right center / var(--marker-cap) var(--marker-height) no-repeat,
+    linear-gradient(var(--look-marker), var(--look-marker)) center / calc(100% - 2 * var(--marker-cap) + 1px) var(--marker-height) no-repeat;
+  transition: background-size 0.22s ease-out, text-decoration-color 0.22s ease-out;
+}
+
+/* Stays marked while the section it opens is open */
+.look-part:hover,
+.look-part[aria-expanded='true'] {
+  background-size: 0 100%, var(--marker-sizes);
+  color: var(--look-on-marker);
+  text-decoration-color: transparent;
+}
+
+/* Says that a part opens a choice, where a plain link goes to a page */
+.look-part-arrow {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  /* The picture has empty space on each side of the arrow */
+  margin-left: -0.06em;
+  margin-right: -0.12em;
+  vertical-align: -0.02em;
+}
+
+.look-part[aria-expanded='true'] .look-part-arrow {
+  transform: rotate(180deg);
+}
+
+.look-part-wrap {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* Sits above the part's top right corner, clear of its arrow, so it takes no room
+   in the sentence */
+.look-part-clear {
+  position: absolute;
+  top: -1rem;
+  right: -0.9rem;
+  /* Above the words and parts that follow, which would otherwise take its clicks */
+  z-index: 2;
+  /* Unseen, it must not take a click meant for the word beneath it */
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--look-paper);
+  box-shadow: 0 0 0 1.5px var(--look-ink);
+  color: var(--look-ink);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s, background-color 0.14s;
+}
+
+.look-part-wrap:hover .look-part-clear,
+.look-part-wrap:focus-within .look-part-clear {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.look-part-clear:hover {
+  background: var(--look-marker);
+  color: var(--look-on-marker);
+}
+
+/* Touch screens have no hover, so the clear button is always there */
+/* and sits in the line after its part, where it covers nothing */
+@media (hover: none) {
+  .look-part-clear {
+    position: static;
+    margin-left: 0.3rem;
+    vertical-align: middle;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Links that sit on the soft grey, such as the footer's */
+.look-on-soft {
+  --behind-text: var(--look-soft);
+}
+
+/* A link in the dark header: a yellow line grows under it on hover and stays
+   under the page you are on. */
+.look-nav {
+  color: var(--look-on-header);
+  font-weight: 600;
+  padding-bottom: 3px;
+  border-radius: 2px;
+  background: linear-gradient(var(--look-marker), var(--look-marker)) left bottom / 0 2px no-repeat;
+  transition: background-size 0.18s ease-out;
+}
+
+.look-nav:hover,
+.look-nav[aria-current] {
+  background-size: 100% 2px;
+}
+
+/* List view. One line per event under a slim day heading that stays at the
+   top while its rows scroll. Rows and their dividing lines line up with the
+   heading; pointing at a row tints it and underlines the title in orange. */
+.look-day-line {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.9rem 0.5rem 0.25rem;
+  border-bottom: 2px solid var(--look-ink);
+  background: var(--look-paper);
+}
+
+.look-day-line-weekday,
+.look-day-line-day {
+  font: 700 1.125rem var(--font-display);
+}
+
+.look-day-line-month {
+  font-size: 0.875rem;
+  color: var(--look-mute);
+}
+
+.look-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 2.3fr) minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.9fr) 3.5rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--look-line);
+  font-size: 0.9rem;
+}
+
+/* A row reached by keyboard is scrolled clear of the sticky day heading,
+   including one only partly hidden beneath it */
+html:has(.look-rows-wrap) {
+  scroll-padding-top: 3.5rem;
+}
+
+.look-row:last-child {
+  border-bottom: 0;
+}
+
+.look-row-no-venue {
+  grid-template-columns: 4.4rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem;
+}
+
+.look-row-time {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.look-row-title {
+  font-weight: 600;
+  font-size: 0.97rem;
+  color: var(--look-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* The title's link covers the whole row */
+.look-row-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.look-row-venue,
+.look-row-town,
+.look-row-what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.look-row-town,
+.look-row-what {
+  color: var(--look-mute);
+}
+
+.look-row-town-inline {
+  display: none;
+}
+
+.look-row-what {
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.look-row-price {
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.look-row-reason {
+  grid-column: 2 / -1;
+  margin-top: -0.2rem;
+  font-size: 0.8rem;
+  color: var(--look-mute);
+}
+
+.look-row:hover {
+  background: var(--look-soft);
+}
+
+.look-row:hover .look-row-title,
+.look-row-title:focus-visible {
+  text-decoration-color: var(--look-link);
+}
+
+/* The list measures its own width, which changes as the sidebar opens and
+   closes. Where it is narrow the genres go, so the venue keeps its room. */
+.look-rows-wrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 54rem) {
+  .look-row {
+    grid-template-columns: 4.4rem minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 0.8fr) 3.5rem;
+  }
+
+  .look-row-no-venue {
+    grid-template-columns: 4.4rem minmax(0, 1fr) 3.5rem;
+  }
+
+  .look-row-what {
+    display: none;
+  }
+}
+
+/* Phones: two lines per event. Time and title, then venue and town; the
+   price at the right. No genres and no tint. */
+@media (max-width: 767px) {
+  .look-day-line {
+    padding-inline: 0;
+  }
+
+  .look-row,
+  .look-row-no-venue {
+    grid-template-columns: 3.9rem minmax(0, 1fr) 3.4rem;
+    row-gap: 1px;
+    align-items: start;
+    padding: 0.55rem 0;
+  }
+
+  .look-row-title {
+    grid-column: 2;
+    white-space: normal;
+    font-size: 1rem;
+  }
+
+  .look-row-price {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .look-row-venue {
+    grid-column: 2 / -1;
+    white-space: normal;
+    font-size: 0.875rem;
+    color: var(--look-mute);
+  }
+
+  .look-row-town-inline {
+    display: inline;
+  }
+
+  .look-row-town,
+  .look-row-what {
+    display: none;
+  }
+
+  .look-row:hover {
+    background: none;
+  }
+}
+
+/* While pointing at a row in the list view, its poster is laid over the
+   filters, which are pinned at the top of the window, so it is always in view.
+   It repeats what the row says, so screen readers skip it. */
+.look-peek {
+  position: absolute;
+  /* Covers the whole filter box, however far its open sections reach, and
+     the box's border and shadow just outside it */
+  inset: -6px -6px auto -6px;
+  min-height: calc(100% + 12px);
+  z-index: 10;
+  padding: 6px 6px 0.75rem;
+  background: var(--look-paper);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+}
+
+.look-peek.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.15s ease;
+}
+
+.look-peek img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 9rem);
+  border-radius: 8px;
+}
+
+.dark .look-peek img {
+  filter: brightness(0.88);
+}
+
+/* Phones and tablets: When, Where and What across the page under the header,
+   pinned while the list scrolls. A thin yellow line marks a part with
+   something chosen. The page's own padding is undone so the bar runs edge to
+   edge, as the header does. */
+.look-phonebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin: -1.5rem -1.5rem 1.25rem;
+  background: var(--look-paper);
+  border-bottom: 1px solid var(--look-line);
+}
+
+.look-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  border-bottom: 1px solid var(--look-line);
+}
+
+.look-bar-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: .6rem .7rem .6rem .8rem;
+  text-align: left;
+  border-left: 1px solid var(--look-line);
+}
+
+.look-bar-cell:first-child {
+  border-left: 0;
+  padding-left: 1.5rem;
+}
+
+.look-bar-cell:last-child {
+  padding-right: 1.5rem;
+}
+
+.look-bar-cell.is-set::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--look-marker);
+}
+
+.look-bar-label {
+  font-size: .8rem;
+  color: var(--look-mute);
+}
+
+.look-bar-answer {
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.look-bar-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .6rem 1.5rem;
+}
+
+.look-bar-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.2rem;
+  border-radius: .5rem;
+  border: 1.5px solid var(--look-ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+
+/* A brief yellow flash on tap is the only press signal on touch */
+@media (hover: none) {
+  .look-bar-cell:active,
+  .look-bar-button:active,
+  .look-bar-choice:active,
+  .look-tap:active {
+    background: var(--look-marker);
+    color: var(--look-on-marker);
+  }
+}
+
+.look-sheet {
+  max-height: 85vh;
+  border-radius: 1rem 1rem 0 0;
+}
+
+.look-sheet-body {
+  overflow-y: auto;
+}
+
+/* People who ask their device for less motion get none of ours. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Poster cards. The poster keeps its own shape inside a square space, sitting
+   at the bottom left so it lines up with the title beneath. Pointing at the
+   card lifts the poster off a solid orange block of the same shape. */
+.look-poster {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+.look-poster img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+
+/* A poster card in a grid shares its row's two tracks, the posters and the
+   words beneath, so titles line up across the row. The posters' track is as
+   tall as the tallest poster in the row, never taller than square: a row of
+   wide posters, or a day with one, is no taller than it needs to be. The card
+   itself must not be a size container: one cannot share its parent's rows. */
+.look-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+/* The poster's box is the container, so a poster is capped at its width */
+.look-card .look-poster {
+  aspect-ratio: auto;
+  container-type: inline-size;
+}
+
+.look-card .look-poster img {
+  max-height: 100cqw;
+}
+
+/* No poster: the title's square sits at the foot of the track like a poster */
+.look-card .look-typeset {
+  align-self: end;
+}
+
+/* The event page shows the poster at its own shape, not in a square */
+.look-poster-whole {
+  aspect-ratio: auto;
+}
+
+.look-poster-whole img {
+  max-height: 40rem;
+}
+
+.look-poster img,
+.look-typeset {
+  box-shadow: 0 0 0 var(--look-link);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.look-card:hover .look-poster img,
+.look-card:focus-visible .look-poster img,
+.look-card:hover .look-typeset,
+.look-card:focus-visible .look-typeset {
+  transform: translate(-4px, -4px);
+  box-shadow: 8px 8px 0 var(--look-link);
+}
+
+/* White-background posters glare on a dark page, so they sit slightly dimmed
+   until pointed at */
+.dark .look-poster img {
+  filter: brightness(0.88);
+}
+
+.dark .look-card:hover .look-poster img,
+.dark .look-card:focus-visible .look-poster img {
+  filter: none;
+}
+
+/* No poster: the title set large on a soft grey square. Sizes follow the
+   card's width, so the same rule holds at every column width. */
+.look-typeset {
+  aspect-ratio: 1;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 7%;
+  border-radius: 8px;
+  background: var(--look-soft);
+  color: var(--look-ink);
+  overflow: hidden;
+}
+
+.look-typeset-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+
+.look-typeset-title.l { font-size: 19cqw; }
+.look-typeset-title.m { font-size: 14cqw; }
+.look-typeset-title.s { font-size: 10.4cqw; line-height: 1.08; }
+
+.look-typeset-kind {
+  font-size: max(0.78rem, 6.3cqw);
+  font-weight: 600;
+  color: var(--look-mute);
+}
+
+/* A day of events: the big date at the left, staying in view while its
+   events scroll, and the posters beside it */
+.look-day {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1.4rem 0;
+  border-top: 1px solid var(--look-line);
+}
+
+.look-stamp {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  padding-left: 0.75rem;
+  border-left: 6px solid var(--look-ink);
+}
+
+.look-stamp-day {
+  display: block;
+  font: 700 2.75rem/0.95 var(--font-display);
+}
+
+.look-stamp-weekday {
+  display: block;
+  margin-top: 0.25rem;
+  font-weight: 600;
+}
+
+.look-stamp-month {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--look-mute);
+}
+
+.look-posters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 1.6rem 1.4rem;
+}
+
+/* Narrow screens: the date becomes one line above its events, two posters across */
+@media (max-width: 767px) {
+  .look-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .look-stamp {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0 0 0.35rem;
+    border-left: 0;
+    border-bottom: 2px solid var(--look-ink);
+  }
+
+  .look-stamp-weekday {
+    order: -1;
+    margin: 0;
+    font: 700 1.5rem var(--font-display);
+  }
+
+  .look-stamp-day {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+
+  .look-posters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem 0.9rem;
+  }
+}
+
+/* The map's credit line, in the site's own colours. One step more specific
+   than Leaflet's own rule, which loads after this file. */
+.leaflet-container .leaflet-bottom .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--look-paper) 85%, transparent);
+  color: var(--look-mute);
+  font-family: var(--font-sans);
+}
+
+.leaflet-container .leaflet-bottom .leaflet-control-attribution a {
+  color: var(--look-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-underline-offset: 2px;
+}
+
+/* Filter controls, shared by the home sidebar, its phone sheets and the venues page.
+   A tick row: box, label, then a count at the right. */
+.look-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  color: var(--look-ink);
+  cursor: pointer;
+}
+
+.look-check input[type="checkbox"],
+.look-check input[type="radio"] {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--look-ink);
+}
+
+.look-check-count {
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--look-mute);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The name over a group of rows, such as an area or "Music" */
+.look-group-name {
+  margin: 0 0 0.25rem;
+  color: var(--look-mute);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* A choice among a few, such as the date presets: the chosen one is solid */
+.look-choice {
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  box-shadow: inset 0 0 0 1px var(--look-line);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.look-choice:hover {
+  background: var(--look-marker);
+  color: var(--look-on-marker);
+}
+
+.look-choice[aria-pressed="true"] {
+  background: var(--look-ink);
+  color: var(--look-on-ink);
+  box-shadow: none;
+}
+
+/* The map's search radius: Leaflet draws it as SVG, and CSS outranks its colour attributes */
+.look-radius {
+  stroke: var(--look-ink);
+  fill: var(--look-ink);
+}
+
+/* Map pins on every map: black dots with a white ring, reversed in dark. Yellow
+   is the one pointed at or selected on the venues page. */
+.look-pin {
+  border-radius: 50%;
+  background: var(--look-ink);
+  border: 2.5px solid var(--look-paper);
+  box-shadow: 0 0 0 1px var(--look-ink);
+  transition: transform 0.12s, background-color 0.12s;
+}
+
+.look-pin.is-pointed,
+.look-pin.is-selected {
+  background: var(--look-marker);
+  border-color: var(--look-on-marker);
+  box-shadow: none;
+  transform: scale(1.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-pin { transition: none; }
+}

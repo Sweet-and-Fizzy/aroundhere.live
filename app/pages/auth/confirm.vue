@@ -35,13 +35,13 @@ async function confirm() {
 <template>
   <div class="flex items-center justify-center py-12 px-4">
     <div class="max-w-md w-full text-center">
-      <h1 class="text-2xl font-bold text-gray-900 mb-4">
+      <h1 class="font-display text-3xl font-bold leading-tight mb-4">
         Confirm your email address
       </h1>
 
       <div
         role="status"
-        class="text-gray-700"
+        class="text-mute"
       >
         <p v-if="status === 'done'">
           Your address is confirmed. If you asked for the Wednesday email, it can reach you now.
@@ -53,21 +53,21 @@ async function confirm() {
           Enter the password you signed up with, so we know it was you.
         </p>
         <p v-else>
-          Did you sign up for AroundHere with this address? If it wasn't you, close this page.
+          Did you sign up for AroundHere.live with this address? If it wasn't you, close this page.
         </p>
       </div>
 
       <NuxtLink
         v-if="status === 'done'"
         to="/"
-        class="mt-4 inline-block underline text-gray-700"
+        class="look-link mt-4 inline-block"
       >
         See what's on
       </NuxtLink>
       <NuxtLink
         v-else-if="status === 'bad-link'"
         to="/forgot-password"
-        class="mt-4 inline-block underline text-gray-700"
+        class="look-link mt-4 inline-block"
       >
         Set a new password
       </NuxtLink>
@@ -83,7 +83,7 @@ async function confirm() {
         >
           <label
             for="confirm-password"
-            class="block text-sm font-medium text-gray-900 mb-1"
+            class="block text-sm font-semibold mb-1"
           >Password</label>
           <UInput
             id="confirm-password"
@@ -97,7 +97,7 @@ async function confirm() {
         <p
           v-if="problem"
           role="alert"
-          class="text-red-700"
+          class="text-danger"
         >
           {{ problem }}
         </p>
@@ -109,12 +109,12 @@ async function confirm() {
         </UButton>
         <p
           v-if="needsPassword"
-          class="text-sm text-gray-700"
+          class="text-sm text-mute"
         >
           Never set a password here?
           <NuxtLink
             to="/login"
-            class="underline"
+            class="look-link"
           >Sign in with an emailed link</NuxtLink>
           instead. That removes a password someone else may have set.
         </p>

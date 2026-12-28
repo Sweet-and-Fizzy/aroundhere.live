@@ -93,6 +93,10 @@ const stacks = [
 // server and client render the same bars; the animation randomizes them after mount.
 const levels = ref<number[]>([0.5, 0.75, 0.45, 0.6, 0.8, 0.55])
 
+// True when the device asks for less motion: the bars then all show and hold still
+const still = ref(false)
+let motionQuery: ReturnType<typeof window.matchMedia> | null = null
+
 // Animation interval
 let animationInterval: ReturnType<typeof setInterval> | null = null
 
@@ -108,7 +112,7 @@ function updateLevels() {
 
 // Check if a bar should be visible based on its position in the stack
 function isBarVisible(stackIndex: number, barIndex: number): boolean {
-  if (!props.playing) return true // Show all bars when not animating
+  if (!props.playing || still.value) return true // Show all bars when not animating
   const stack = stacks[stackIndex]
   if (!stack) return false
   const level = levels.value[stackIndex] ?? 0.5
@@ -123,16 +127,26 @@ function setPlaying(playing: boolean | undefined) {
     clearInterval(animationInterval)
     animationInterval = null
   }
-  if (playing) {
+  if (playing && !still.value) {
     updateLevels()
     animationInterval = setInterval(updateLevels, 150)
   }
 }
 
-onMounted(() => setPlaying(props.playing))
+function followMotionSetting() {
+  still.value = Boolean(motionQuery?.matches)
+  setPlaying(props.playing)
+}
+
+onMounted(() => {
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', followMotionSetting)
+  followMotionSetting()
+})
 watch(() => props.playing, setPlaying)
 
 onUnmounted(() => {
+  motionQuery?.removeEventListener('change', followMotionSetting)
   if (animationInterval) {
     clearInterval(animationInterval)
   }

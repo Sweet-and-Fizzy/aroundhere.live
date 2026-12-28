@@ -3,7 +3,7 @@ import type { ListingSource } from './weeklyListing'
 /**
  * The small sample of the weekly email on "Choose your area": a few of the
  * area's events for the coming week, taken from the public events list. That
- * list is approved, not cancelled, public and (by default) music only, which
+ * list is approved, not cancelled and public, of every kind but private, which
  * is within what the email itself lists, so the sample never shows something
  * the email would not.
  */
@@ -38,6 +38,8 @@ export function areaSampleQuery(areaSlug: string, now: Date, offset?: number): R
   const end = new Date(now.getTime() + (SAMPLE_DAYS - 1) * 24 * 60 * 60 * 1000)
   return {
     regions: areaSlug,
+    // Every kind, as the email lists for someone who has not narrowed it
+    musicOnly: 'false',
     startDate: localDay(now),
     endDate: localDay(end),
     ...(offset === undefined ? { limit: String(FIRST_PAGE) } : { limit: String(FULL_PAGE), offset: String(offset) }),

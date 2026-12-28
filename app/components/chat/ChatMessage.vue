@@ -11,12 +11,6 @@ defineProps<{
     class="message"
     :class="role"
   >
-    <div class="message-avatar">
-      <UIcon
-        :name="role === 'user' ? 'i-heroicons-user' : 'i-heroicons-sparkles'"
-        class="w-4 h-4"
-      />
-    </div>
     <div class="message-content">
       <div class="message-text">
         <!-- User messages show as plain text -->
@@ -55,26 +49,6 @@ defineProps<{
   }
 }
 
-.message-avatar {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-}
-
-.message.user .message-avatar {
-  background: #dbeafe;
-  color: #2563eb;
-}
-
-.message.assistant .message-avatar {
-  background: #f3f4f6;
-  color: #6b7280;
-}
-
 .message-content {
   flex: 1;
   min-width: 0;
@@ -83,16 +57,17 @@ defineProps<{
 .message-text {
   font-size: 0.875rem;
   line-height: 1.5;
-  color: #111827;
+  color: var(--look-ink);
   white-space: pre-wrap;
   word-wrap: break-word;
 }
 
+/* Your own question, set apart and to the right */
 .message.user .message-text {
-  background: #eff6ff;
+  margin-left: 2rem;
+  background: var(--look-soft);
   padding: 0.625rem 0.875rem;
   border-radius: 0.5rem;
-  border: 1px solid #dbeafe;
 }
 
 .message.assistant .message-text {
@@ -101,7 +76,7 @@ defineProps<{
 
 /* Markdown styling for assistant messages */
 .message.assistant .message-text :deep(.prose) {
-  color: #111827;
+  color: var(--look-ink);
   font-size: 0.875rem;
   line-height: 1.5;
 }
@@ -131,7 +106,7 @@ defineProps<{
 
 .message.assistant .message-text :deep(.prose strong) {
   font-weight: 600;
-  color: #111827;
+  color: var(--look-ink);
 }
 
 .message.assistant .message-text :deep(.prose em) {
@@ -139,7 +114,7 @@ defineProps<{
 }
 
 .message.assistant .message-text :deep(.prose code) {
-  background: #f3f4f6;
+  background: var(--look-soft);
   padding: 0.125rem 0.25rem;
   border-radius: 0.25rem;
   font-size: 0.8125rem;
@@ -147,7 +122,7 @@ defineProps<{
 }
 
 .message.assistant .message-text :deep(.prose pre) {
-  background: #f3f4f6;
+  background: var(--look-soft);
   padding: 0.5rem;
   border-radius: 0.375rem;
   overflow-x: auto;
@@ -160,14 +135,14 @@ defineProps<{
 }
 
 .message.assistant .message-text :deep(.prose a) {
-  color: #2563eb;
+  color: var(--look-ink);
   text-decoration: none;
-  border-bottom: 1px solid #2563eb;
+  border-bottom: 2px solid var(--look-link);
 }
 
 .message.assistant .message-text :deep(.prose a:hover) {
-  color: #1d4ed8;
-  border-bottom-color: #1d4ed8;
+  color: var(--look-ink);
+  border-bottom-color: currentColor;
 }
 
 .message.assistant .message-text :deep(.prose h1),
@@ -175,7 +150,7 @@ defineProps<{
 .message.assistant .message-text :deep(.prose h3) {
   font-weight: 600;
   margin: 0.75rem 0 0.5rem 0;
-  color: #111827;
+  color: var(--look-ink);
 }
 
 .message.assistant .message-text :deep(.prose h1) {
@@ -192,7 +167,7 @@ defineProps<{
 
 .message-time {
   font-size: 0.6875rem;
-  color: #9ca3af;
+  color: var(--look-mute);
   margin-top: 0.25rem;
 }
 </style>

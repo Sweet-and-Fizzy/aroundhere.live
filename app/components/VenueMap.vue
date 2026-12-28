@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { closeMap } from '~/lib/closeMap'
 import { shallowRef } from 'vue'
 import { areaMode, areaReported, hasSize, isMapUse, moveTracker, radiusCentre, type MapArea } from '~/lib/mapUse'
 import { areaView, type MapAreaFilter } from '~~/shared/utils/mapArea'
-import type { Map as LeafletMap, Circle as LeafletCircle, Marker as LeafletMarker } from 'leaflet'
+import type { Map as LeafletMap, Circle as LeafletCircle, Marker as LeafletMarker, TileLayer, Tooltip } from 'leaflet'
+import { labelSide, pinLabelElement, type LabelSide, type PinLabel } from '~/lib/venuePins'
 
 interface Venue {
   id: string
@@ -35,6 +37,13 @@ const props = withDefaults(defineProps<{
   // map opens on it and in its mode, and its circle shows it. Left out where
   // the map keeps its own.
   narrowing?: MapAreaFilter | null
+  // The venues page: plain dots that a list beside the map points at and selects,
+  // in place of pins with popups. The map fills its box and has no border.
+  dots?: boolean
+  pointedId?: string | null
+  selectedId?: string | null
+  // The selected dot's label: its name, a line about it and its links
+  pinLabel?: (venueId: string) => PinLabel | null
 }>(), {
   scrollWheelZoom: true,
   markerTabStops: true,
@@ -47,6 +56,8 @@ const emit = defineEmits<{
   area: [area: MapAreaFilter, byPerson: boolean]
   // After the map has reported where it opened; anything later is a move
   ready: []
+  // A dot was pressed (dots mode)
+  pick: [venueId: string]
 }>()
 
 // Component refs
@@ -136,9 +147,9 @@ function updateRadiusCircle() {
   // Miles to meters conversion
   radiusCircle.value = leaflet.circle([radiusAt.lat, radiusAt.lng], {
     radius: searchRadius.value * 1609.34,
-    color: '#3b82f6',
-    fillColor: '#3b82f6',
-    fillOpacity: 0.1,
+    // Coloured by .look-radius, so it follows light and dark
+    className: 'look-radius',
+    fillOpacity: 0.08,
     weight: 2,
     // The map under it stays draggable and its markers clickable
     interactive: false,
@@ -176,6 +187,9 @@ function onRadiusChange(newRadius: MapArea) {
   updateRadiusCircle()
   report(true)
 }
+
+// The person asked for what the map counts now, without moving it
+defineExpose({ listShown: () => onRadiusChange(searchRadius.value) })
 
 // The narrowing changed somewhere else (cleared from the notice, another
 // panel): the control and the circle follow what is in force
@@ -254,6 +268,138 @@ const mapCenter = computed((): [number, number] => {
   return [avgLat, avgLng]
 })
 
+const colorMode = useColorMode()
+let tiles: TileLayer | null = null
+
+function tileUrl(dark: boolean): string {
+  // CARTO serves "API key required" placeholder tiles without a key
+  const cartoKey = useRuntimeConfig().public.cartoApiKey
+  // Voyager (made grey in the styles below) and Dark Matter: one grey design in
+  // two tones, under our own pins. {r} asks for sharp tiles on sharp screens.
+  return `https://basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+}
+watch(() => colorMode.value, mode => tiles?.setUrl(tileUrl(mode === 'dark')))
+
+function popupElement(venue: Venue): HTMLElement {
+  const box = document.createElement('div')
+  const name = document.createElement('strong')
+  name.textContent = venue.name
+  box.append(name)
+  for (const line of [venue.address, venue.city]) {
+    if (!line) continue
+    box.append(document.createElement('br'), line)
+  }
+  const link = document.createElement('a')
+  link.href = `/venues/${encodeURIComponent(venue.slug)}`
+  link.textContent = 'View venue'
+  box.append(document.createElement('br'), link)
+  return box
+}
+
+// Dots mode: the pointed-at and selected dots are yellow and larger, and the
+// selected one carries a small label. The map moves only to bring a selected
+// dot into view.
+let label: Tooltip | null = null
+const OFFSETS: Record<LabelSide, [number, number]> = { top: [0, -10], bottom: [0, 10], left: [-10, 0], right: [10, 0] }
+function showPins() {
+  if (!map.value || !leaflet) return
+  for (const [id, marker] of venueMarkers.value) {
+    const el = marker.getElement()
+    el?.classList.toggle('is-pointed', id === props.pointedId)
+    el?.classList.toggle('is-selected', id === props.selectedId)
+    marker.setZIndexOffset(id === props.selectedId ? 2000 : id === props.pointedId ? 1000 : 0)
+  }
+  const selected = props.selectedId ? venueMarkers.value.get(props.selectedId) : undefined
+  const content = props.selectedId ? props.pinLabel?.(props.selectedId) : null
+  if (!selected || !content) {
+    label?.remove()
+    label = null
+    return
+  }
+  label?.remove()
+  const at = selected.getLatLng()
+  const open = (direction: LabelSide) => {
+    label?.remove()
+    label = leaflet!.tooltip({ direction, permanent: true, interactive: true, opacity: 1, offset: OFFSETS[direction], className: 'look-pin-label' })
+      .setLatLng(at)
+      .setContent(pinLabelElement(content))
+      .addTo(map.value as LeafletMap)
+  }
+  // Placed above first to learn its size, then moved to the side that stays on
+  // the map and covers the fewest other pins
+  open('top')
+  const el = label?.getElement()
+  if (el) {
+    const point = map.value.latLngToContainerPoint(at)
+    const others = [...venueMarkers.value.entries()]
+      .filter(([id]) => id !== props.selectedId)
+      .map(([, m]) => map.value!.latLngToContainerPoint(m.getLatLng()))
+    const box = map.value.getSize()
+    const side = labelSide(point, { width: el.offsetWidth, height: el.offsetHeight }, others, { width: box.x, height: box.y })
+    if (side !== 'top') open(side)
+  }
+  // A label with a link in it, not a tooltip: the role would hide the link's purpose
+  label?.getElement()?.removeAttribute('role')
+  if (!map.value.getBounds().contains(selected.getLatLng())) {
+    moves.automatic()
+    map.value.panTo(selected.getLatLng())
+  }
+}
+watch(() => [props.pointedId, props.selectedId], () => {
+  if (props.dots) showPins()
+})
+
+function textElement(text: string): HTMLElement {
+  const el = document.createElement('span')
+  el.textContent = text
+  return el
+}
+
+// A marker for each venue. Dots mode places them again when the venues change
+// (the page's filters), without moving the map.
+function placeMarkers() {
+  const L = leaflet
+  if (!L || !map.value) return
+  for (const marker of venueMarkers.value.values()) marker.remove()
+  venueMarkers.value.clear()
+  for (const venue of mappableVenues.value) {
+    if (!venue.latitude || !venue.longitude) continue
+    if (props.dots) {
+      const marker = L.marker([venue.latitude, venue.longitude], {
+        keyboard: props.markerTabStops,
+        title: venue.name,
+        icon: L.divIcon({ className: 'look-pin', iconSize: [16, 16] }),
+      })
+        .addTo(map.value as LeafletMap)
+        .on('click', () => emit('pick', venue.id))
+      venueMarkers.value.set(venue.id, marker)
+      continue
+    }
+    const marker = L.marker([venue.latitude, venue.longitude], {
+      keyboard: props.markerTabStops,
+      icon: L.divIcon({ className: 'look-pin', iconSize: [16, 16], popupAnchor: [0, -8] }),
+    })
+      .addTo(map.value as LeafletMap)
+      // Built from text: a venue's name and address are never read as markup
+      .bindPopup(() => popupElement(venue))
+      .bindTooltip(textElement(venue.name), {
+        permanent: false,
+        direction: 'top',
+        offset: [0, -8],
+        className: 'venue-label',
+      })
+    // Named for screen readers; a title would add the browser's hover tooltip
+    // on top of the name label above
+    marker.getElement()?.setAttribute('aria-label', venue.name)
+    venueMarkers.value.set(venue.id, marker)
+  }
+}
+watch(() => props.venues, () => {
+  if (!props.dots || !map.value) return
+  placeMarkers()
+  showPins()
+})
+
 onMounted(async () => {
   // Only run on client
   if (!import.meta.client) return
@@ -261,14 +407,6 @@ onMounted(async () => {
   const L = await import('leaflet')
   leaflet = L
   await import('leaflet/dist/leaflet.css')
-
-  // Fix default marker icon issue with bundlers
-  delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  })
 
   if (!mapContainer.value || unmounted) return
 
@@ -299,10 +437,8 @@ onMounted(async () => {
     )
   }
 
-  // Add CARTO Voyager tiles (cleaner, modern look without terrain markers).
-  // CARTO serves "API key required" placeholder tiles without a key.
-  const cartoKey = useRuntimeConfig().public.cartoApiKey
-  L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoKey)}`, {
+  // CARTO's tiles: Voyager in grey, Dark Matter in dark mode (tileUrl)
+  tiles = L.tileLayer(tileUrl(colorMode.value === 'dark'), {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>',
     maxZoom: 20
   }).addTo(map.value as LeafletMap)
@@ -337,27 +473,7 @@ onMounted(async () => {
   map.value.on('autopanstart', () => moves.automatic())
   map.value.on('resize', () => moves.resized())
 
-  // Add markers for each venue with tooltips
-  venueMarkers.value.clear()
-  for (const venue of mappableVenues.value) {
-    if (venue.latitude && venue.longitude) {
-      const marker = L.marker([venue.latitude, venue.longitude], { keyboard: props.markerTabStops })
-        .addTo(map.value as LeafletMap)
-        .bindPopup(`
-          <strong>${venue.name}</strong>
-          ${venue.address ? `<br>${venue.address}` : ''}
-          ${venue.city ? `<br>${venue.city}` : ''}
-          <br><a href="/venues/${venue.slug}">View venue</a>
-        `)
-        .bindTooltip(venue.name, {
-          permanent: false,
-          direction: 'top',
-          offset: [0, -10],
-          className: 'venue-label',
-        })
-      venueMarkers.value.set(venue.id, marker)
-    }
-  }
+  placeMarkers()
 
   // If no saved bounds, fit to venues or user location
   if (!savedBounds.value && mappableVenues.value.length > 1) {
@@ -436,6 +552,7 @@ onMounted(async () => {
   updateRadiusCircle()
   // Where it opened: nobody's move
   report(false)
+  if (props.dots) showPins()
   emit('ready')
 
   // Leaflet only notices the window changing size, not its own box
@@ -463,15 +580,16 @@ onUnmounted(() => {
   unmounted = true
   resizeObserver?.disconnect()
   if (map.value) {
-    map.value.remove()
+    closeMap(map.value)
   }
 })
 </script>
 
 <template>
   <div
-    v-if="mappableVenues.length > 0"
+    v-if="dots || mappableVenues.length > 0"
     class="venue-map-container"
+    :class="{ 'is-dots': dots }"
   >
     <!-- Map Controls -->
     <div
@@ -530,11 +648,25 @@ onUnmounted(() => {
   </div>
 </template>
 
+<style>
+/* Voyager without its colour: its labels and roads read better than the paler
+   grey styles, and our pins and yellow stay the only colour on the map. Dark
+   Matter is grey already. */
+.venue-map-container .leaflet-tile-pane {
+  filter: grayscale(1) contrast(1.05);
+}
+
+.dark .venue-map-container .leaflet-tile-pane {
+  filter: none;
+}
+</style>
+
 <style scoped>
+
 .venue-map-container {
   border-radius: 0.5rem;
   overflow: visible;
-  border: 1px solid var(--border-color, #e5e5e5);
+  border: 1px solid var(--look-line);
   margin-bottom: 1.5rem;
   position: relative;
 }
@@ -551,8 +683,8 @@ onUnmounted(() => {
   display: flex;
   gap: 0.5rem;
   padding: 0.5rem;
-  background: rgba(255, 255, 255, 0.95);
-  border-bottom: 1px solid var(--border-color, #e5e5e5);
+  background: var(--look-paper);
+  border-bottom: 1px solid var(--look-line);
   align-items: center;
   position: relative;
   z-index: 1000;
@@ -567,8 +699,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  background: white;
-  border: 1px solid #d1d5db;
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
   padding-left: 0.5rem;
   flex-shrink: 0;
@@ -577,7 +709,7 @@ onUnmounted(() => {
 .radius-label {
   font-size: 0.75rem;
   font-weight: 500;
-  color: #6b7280;
+  color: var(--look-mute);
   white-space: nowrap;
 }
 
@@ -586,7 +718,7 @@ onUnmounted(() => {
   border: none;
   font-size: 0.875rem;
   background: transparent;
-  color: #374151;
+  color: var(--look-ink);
   cursor: pointer;
 }
 
@@ -595,17 +727,31 @@ onUnmounted(() => {
 }
 
 .radius-wrapper:focus-within {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  border-color: var(--look-ink);
+  outline: 3px solid var(--look-focus);
+  outline-offset: 2px;
 }
 
 .no-map {
   padding: 2rem;
   text-align: center;
-  color: var(--text-muted, #666);
-  background: var(--bg-muted, #f5f5f5);
+  color: var(--look-mute);
+  background: var(--look-soft);
   border-radius: 0.5rem;
   margin-bottom: 1.5rem;
+}
+
+/* Dots mode fills the box it is given */
+.venue-map-container.is-dots {
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.is-dots .venue-map {
+  height: 100%;
+  border-radius: 0;
 }
 
 /* Fix Leaflet popup styling */
@@ -613,25 +759,41 @@ onUnmounted(() => {
   margin: 0.75rem;
 }
 
-:deep(.leaflet-popup-content a) {
-  color: var(--primary-color, #3b82f6);
-  text-decoration: none;
+/* Leaflet draws popups and their tips white; these follow light and dark */
+:deep(.leaflet-popup-content-wrapper),
+:deep(.leaflet-popup-tip) {
+  background: var(--look-paper);
+  color: var(--look-ink);
 }
 
-:deep(.leaflet-popup-content a:hover) {
+:deep(.leaflet-popup-close-button) {
+  color: var(--look-mute);
+}
+
+:deep(.leaflet-popup-content a) {
+  color: var(--look-ink);
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-color: var(--look-link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+:deep(.leaflet-tooltip.venue-label::before) {
+  border-top-color: var(--look-line);
 }
 
 /* Venue label styling - hidden by default, shown when zoomed in */
 :deep(.venue-label) {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid #ccc;
+  background: var(--look-paper);
+  color: var(--look-ink);
+  border: 1px solid var(--look-line);
   border-radius: 4px;
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--look-ink) 12%, transparent);
   opacity: 0;
   pointer-events: none;
 }

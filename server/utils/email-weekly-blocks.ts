@@ -6,12 +6,21 @@ import type { Prisma } from '@prisma/client'
 import type { RegionSummary } from '../services/recommendations/listing-region'
 import { CHOOSE_AREA_PATH } from '../../shared/utils/chooseArea'
 import { USABLE_AREA } from './account-area'
+import { aside, escapeHtml, link, note } from './email-look'
 
-const COOLDOWN_MS = 6 * 24 * 60 * 60 * 1000
+// Under a week by enough that someone reached by a rerun a day or so late is
+// still due the next Wednesday
+const COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000
 const SEND_PAUSE_MS = 600
 
-const NOTE_STYLE = 'color: #4b5563; font-size: 14px; margin: 0 0 16px 0;'
-const LINK_STYLE = 'color: #374151; text-decoration: underline;'
+/**
+ * An address counts as confirmed once its owner has proved it is theirs, or
+ * once the account has already had a weekly email (accounts from before
+ * addresses were confirmed). Artist alerts go by the same rule.
+ */
+export const CONFIRMED_ADDRESS = {
+  OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }],
+} satisfies Prisma.UserWhereInput
 
 /**
  * Who the scheduled run writes to. A first email needs a confirmed address,
@@ -24,7 +33,7 @@ export function weeklyRecipientWhere(now: Date): Prisma.UserWhereInput {
     enableRecommendations: true,
     isActive: true,
     AND: [
-      { OR: [{ emailVerified: true }, { lastRecommendationSent: { not: null } }] },
+      CONFIRMED_ADDRESS,
       {
         OR: [
           {
@@ -51,17 +60,13 @@ export function pauseBetweenSends(): Promise<void> {
 
 export function firstEmailIntro(regionName: string | null): string {
   const whatWeSend = regionName
-    ? `Every Wednesday we send live music listings for ${regionName}, plus picks based on what you like.`
-    : 'Every Wednesday we send live music picks based on what you like.'
-  return `Welcome to your AroundHere weekly roundup. ${whatWeSend} You're getting this because you have an AroundHere account. You can unsubscribe any time with the link at the bottom of this email.`
+    ? `Every Wednesday we send event listings for ${regionName}, plus picks based on what you like.`
+    : 'Every Wednesday we send picks based on what you like.'
+  return `Welcome to the AroundHere.live Wednesday email. ${whatWeSend} You're getting this because you have an AroundHere.live account. You can unsubscribe any time with the link at the bottom of this email.`
 }
 
 export function renderFirstEmailIntro(regionName: string | null): string {
-  return `
-    <p style="color: #4b5563; font-size: 14px; background-color: #f3f4f6; border-radius: 8px; padding: 14px 16px; margin: 0 0 24px 0;">
-      ${firstEmailIntro(regionName === null ? null : escapeHtml(regionName))}
-    </p>
-  `
+  return aside(firstEmailIntro(regionName === null ? null : escapeHtml(regionName)))
 }
 
 // The one email an account with no area gets, asking it to choose
@@ -73,23 +78,14 @@ export function areaPromptUrl(baseUrl: string): string {
   return `${baseUrl}${CHOOSE_AREA_PATH}`
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
 // An account with an area is told which one each week, and where to change it.
 // `areaName` is the area as written in a sentence ("the Pioneer Valley").
 export function renderAreaNote(areaName: string, baseUrl: string): string {
-  return `
-    <p style="${NOTE_STYLE}">
-      Listings for ${escapeHtml(areaName)}.
-      <a href="${baseUrl}/settings" style="${LINK_STYLE}">Change your area</a>
-    </p>
-  `
+  return note(`Listings for ${escapeHtml(areaName)}. ${link(`${baseUrl}/account/profile`, 'Change your area')}`)
 }
 
 export function areaNoteText(areaName: string, baseUrl: string): string {
-  return `Listings for ${areaName}. Change your area: ${baseUrl}/settings`
+  return `Listings for ${areaName}. Change your area: ${baseUrl}/account/profile`
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {
@@ -99,18 +95,13 @@ function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: stri
 }
 
 function renderInterestsNote(hasTasteProfile: boolean, baseUrl: string): string {
-  const { lead, link } = interestsNoteCopy(hasTasteProfile)
-  return `
-    <p style="${NOTE_STYLE}">
-      ${lead}
-      <a href="${baseUrl}/interests" style="${LINK_STYLE}">${link}.</a>
-    </p>
-  `
+  const copy = interestsNoteCopy(hasTasteProfile)
+  return note(`${copy.lead} ${link(`${baseUrl}/account/likes`, copy.link)}`)
 }
 
 export function interestsNoteText(hasTasteProfile: boolean, baseUrl: string): string {
   const { lead, link } = interestsNoteCopy(hasTasteProfile)
-  return `${lead} ${link}: ${baseUrl}/interests`
+  return `${lead} ${link}: ${baseUrl}/account/likes`
 }
 
 /** HTML blocks for one email. A block that shouldn't show is an empty string. */
@@ -124,6 +115,17 @@ export function weeklyEmailBlocks(
     // The line naming the area sits quietly beside the interests note
     interestsNote: `${renderInterestsNote(data.hasTasteProfile, baseUrl)}${renderAreaNote(data.areaName, baseUrl)}`,
   }
+}
+
+/** What the listings hold, by the kinds of event the person chose, and where to change that. */
+export function listingsNote(chosenKinds: string[]): { about: string; ask: string; link: string } {
+  if (chosenKinds.length === 0) {
+    return { about: 'Everything coming up around your area this week.', ask: 'Only want some kinds of event?', link: 'Choose them' }
+  }
+  const about = chosenKinds.every(kind => kind === 'MUSIC')
+    ? 'All the music around your area this week.'
+    : 'Music, plus the kinds of event you chose.'
+  return { about, ask: '', link: 'Change the kinds' }
 }
 
 /** The state behind a send or skip, so a log line alone can explain it. */

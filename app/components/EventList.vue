@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { dayKey, dayStamp } from '~/lib/posterCard'
 
 const props = defineProps<{
   events: Event[]
@@ -11,10 +12,11 @@ const props = defineProps<{
   recommendationReasons?: Record<string, string[]>
   // Map of event ID to recommendation scores (0-1) for displaying badges
   recommendationScores?: Record<string, number>
-  // Force mobile/stacked layout for EventCards (useful for narrow containers)
-  forceStackedLayout?: boolean
   // Says why the list is empty, in place of the general advice
   emptyMessage?: string
+  // Day headings sit one level below the page's own heading for its events:
+  // h2 under the home page's h1, h3 under an "Upcoming Events" h2
+  dayHeadingLevel?: 2 | 3
 }>()
 
 // Fetch attendance status for displayed events
@@ -57,12 +59,8 @@ const eventsByDate = computed(() => {
   const grouped = new Map<string, Event[]>()
 
   props.events.forEach(event => {
-    const date = new Date(event.startsAt)
-    // Use local date components instead of UTC to match displayed times
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    const dateKey = `${year}-${month}-${day}`
+    // The day at the venue, to match the times shown
+    const dateKey = dayKey(event.startsAt, event.venue?.region?.timezone || 'America/New_York')
 
     if (!grouped.has(dateKey)) {
       grouped.set(dateKey, [])
@@ -86,57 +84,18 @@ function getRecommendationReason(eventId: string): string | undefined {
   return reasons.join(' · ')
 }
 
-function formatDateHeader(date: Date): string {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const eventDate = new Date(date)
-  eventDate.setHours(0, 0, 0, 0)
+const dayTag = computed(() => `h${props.dayHeadingLevel ?? 2}`)
 
-  const daysDiff = Math.floor((eventDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-  const todayDayOfWeek = today.getDay()
+const emit = defineEmits<{
+  // The event a pointer or keyboard is on in the list view, or null on leaving it
+  peek: [event: Event | null]
+}>()
 
-  // Calculate days until this weekend (Saturday)
-  const daysUntilSaturday = (6 - todayDayOfWeek + 7) % 7 || 7
-  const daysUntilSunday = daysUntilSaturday + 1
-
-  // Format the base date string
-  const baseDateStr = date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-  const withYear = date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
-
-  // Today
-  if (daysDiff === 0) {
-    return `Today · ${baseDateStr}`
-  }
-
-  // Tomorrow
-  if (daysDiff === 1) {
-    return `Tomorrow · ${baseDateStr}`
-  }
-
-  // This weekend (Saturday or Sunday of current week)
-  if (daysDiff === daysUntilSaturday || daysDiff === daysUntilSunday) {
-    return `This Weekend · ${baseDateStr}`
-  }
-
-  // Later this week (within 6 days, not weekend)
-  if (daysDiff > 1 && daysDiff <= 6) {
-    return `This ${date.toLocaleDateString('en-US', { weekday: 'long' })} · ${baseDateStr}`
-  }
-
-  // Next week (7-13 days out)
-  if (daysDiff >= 7 && daysDiff <= 13) {
-    return `Next ${date.toLocaleDateString('en-US', { weekday: 'long' })} · ${baseDateStr}`
-  }
-
-  // Within the next month
-  if (daysDiff > 13 && daysDiff <= 30) {
-    const weeksOut = Math.ceil(daysDiff / 7)
-    return `In ${weeksOut} weeks · ${baseDateStr}`
-  }
-
-  // Further out - just show the date with year
-  return withYear
+function leaveList(e: FocusEvent) {
+  const next = e.relatedTarget as Node | null
+  if (!next || !(e.currentTarget as HTMLElement).contains(next)) emit('peek', null)
 }
+
 </script>
 
 <template>
@@ -154,143 +113,104 @@ function formatDateHeader(date: Date): string {
     </div>
 
     <!-- Empty State -->
-    <UCard
+    <div
       v-else-if="!loading && events.length === 0"
-      class="text-center py-12"
+      class="py-10"
     >
-      <UIcon
-        name="i-heroicons-calendar-days"
-        class="w-12 h-12 mx-auto text-gray-400"
-      />
-      <h3 class="mt-4 text-lg font-medium text-gray-900">
+      <p class="text-lg font-semibold text-ink">
         No events found
-      </h3>
-      <p class="mt-2 text-gray-500">
-        {{ emptyMessage || 'Try adjusting your filters or check back later.' }}
       </p>
-    </UCard>
+      <p class="mt-1 text-mute">
+        {{ emptyMessage || 'Try fewer filters, or check back later.' }}
+      </p>
+    </div>
 
-    <!-- Events List - Card View (Grouped by Date) -->
+    <!-- Posters: each day under its big date -->
     <div
       v-if="viewMode === 'card'"
       v-show="events.length > 0"
-      class="space-y-6 relative"
       :class="{ 'opacity-50 pointer-events-none': loading }"
     >
-      <div
+      <section
         v-for="dateGroup in eventsByDate"
         :key="dateGroup.dateKey"
+        class="look-day"
       >
-        <!-- Date Header -->
-        <div class="flex items-center gap-3 mb-3">
-          <h3 class="font-semibold text-gray-700 text-sm sm:text-base whitespace-nowrap">
-            {{ formatDateHeader(dateGroup.date) }}
-          </h3>
-          <div class="flex-1 h-px bg-gray-300" />
-        </div>
-
-        <!-- Events for this date -->
-        <TransitionGroup
-          name="event-list"
-          tag="div"
-          class="space-y-3"
+        <component
+          :is="dayTag"
+          class="look-stamp"
         >
-          <EventCard
+          <span class="sr-only">{{ dayStamp(dateGroup.date).full }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-day"
+          >{{ dayStamp(dateGroup.date).day }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-weekday"
+          >{{ dayStamp(dateGroup.date).weekday }}</span>
+          <span
+            aria-hidden="true"
+            class="look-stamp-month"
+          >{{ dayStamp(dateGroup.date).month }}</span>
+        </component>
+
+        <div class="look-posters">
+          <PosterCard
             v-for="event in dateGroup.events"
             :key="event.id"
             :event="event"
             :recommendation-reason="getRecommendationReason(event.id)"
-            :force-stacked-layout="forceStackedLayout"
+            :heading-level="dayHeadingLevel === 3 ? 4 : 3"
           />
-        </TransitionGroup>
-      </div>
+        </div>
+      </section>
     </div>
 
-    <!-- Events List - Compact View (Grouped by Date) -->
+    <!-- List: one line per event, under a slim heading for each day -->
     <div
       v-else-if="viewMode === 'compact'"
       v-show="events.length > 0"
-      class="relative space-y-3"
+      class="look-rows-wrap"
       :class="{ 'opacity-50 pointer-events-none': loading }"
+      @mouseleave="emit('peek', null)"
+      @focusout="leaveList"
     >
-      <div
+      <section
         v-for="dateGroup in eventsByDate"
         :key="dateGroup.dateKey"
-        class="border border-gray-300 rounded-lg bg-white shadow-sm"
       >
-        <!-- Date Header (sticky) -->
-        <div class="bg-gray-700 px-4 py-2 sticky top-0 z-20 rounded-t-lg">
-          <h3 class="font-semibold text-white text-sm sm:text-base">
-            {{ formatDateHeader(dateGroup.date) }}
-          </h3>
-        </div>
-
-        <!-- Table layout for perfect alignment -->
-        <table class="w-full table-fixed">
-          <colgroup v-if="hideVenue">
-            <col class="w-[70px] sm:w-20">
-            <col>
-          </colgroup>
-          <colgroup v-else>
-            <col class="w-[70px] sm:w-20">
-            <col>
-            <col class="hidden sm:table-column sm:w-[32%]">
-          </colgroup>
-          <thead class="bg-gray-100 border-y border-gray-300 sticky top-[38px] sm:top-[42px] z-10">
-            <tr class="text-xs text-gray-600 font-medium uppercase tracking-wide">
-              <th class="text-left py-1.5 px-2 sm:px-3">
-                Time
-              </th>
-              <th class="text-left py-1.5 px-2 sm:px-3">
-                Event
-              </th>
-              <th
-                v-if="!hideVenue"
-                class="text-left py-1.5 px-2 sm:px-3 hidden sm:table-cell"
-              >
-                Venue
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <EventCardCompact
-              v-for="event in dateGroup.events"
-              :key="event.id"
-              :event="event"
-              :hide-date="true"
-              :hide-venue="hideVenue"
-              :hide-event-type="activeEventTypes?.length === 1"
-              :recommendation-reason="getRecommendationReason(event.id)"
-              :recommendation-score="recommendationScores?.[event.id]"
-            />
-          </tbody>
-        </table>
-      </div>
+        <component
+          :is="dayTag"
+          class="look-day-line"
+        >
+          <span class="sr-only">{{ dayStamp(dateGroup.date).full }}</span>
+          <span
+            aria-hidden="true"
+            class="look-day-line-weekday"
+          >{{ dayStamp(dateGroup.date).weekday }}</span>
+          <span
+            aria-hidden="true"
+            class="look-day-line-day"
+          >{{ dayStamp(dateGroup.date).day }}</span>
+          <span
+            aria-hidden="true"
+            class="look-day-line-month"
+          >{{ dayStamp(dateGroup.date).month }}</span>
+        </component>
+        <ul>
+          <ListRow
+            v-for="event in dateGroup.events"
+            :key="event.id"
+            :event="event"
+            :hide-venue="hideVenue"
+            :hide-event-type="activeEventTypes?.length === 1"
+            :recommendation-reason="getRecommendationReason(event.id)"
+            :recommendation-score="recommendationScores?.[event.id]"
+            @peek="emit('peek', $event)"
+          />
+        </ul>
+      </section>
     </div>
   </div>
 </template>
-
-<style>
-.event-list-enter-active {
-  transition: all 0.3s ease;
-}
-
-.event-list-leave-active {
-  transition: all 0.2s ease;
-  position: absolute;
-  width: 100%;
-}
-
-.event-list-enter-from {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.event-list-leave-to {
-  opacity: 0;
-}
-
-.event-list-move {
-  transition: transform 0.3s ease;
-}
-</style>

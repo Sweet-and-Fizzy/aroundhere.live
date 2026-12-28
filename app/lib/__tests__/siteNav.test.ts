@@ -9,13 +9,12 @@ const admin = { email: 'admin@example.com', role: 'ADMIN' }
 const labels = (links: { label: string }[]) => links.map(l => l.label)
 
 describe('the main links', () => {
-  it('are Events, Venues, Playlist, About and Contact, in that order', () => {
+  it('are Events, Venues, Playlist and About, in that order. Contact is in the footer', () => {
     expect(MAIN_LINKS.map(l => [l.label, l.to])).toEqual([
       ['Events', '/'],
       ['Venues', '/venues'],
       ['Playlist', '/playlist'],
       ['About', '/how-it-works'],
-      ['Contact', '/contact'],
     ])
   })
 })
@@ -43,7 +42,7 @@ describe('which link is current', () => {
   it('leaves Events unmarked on every other page', () => {
     expect(linkState('/', '/venues')).toBeNull()
     expect(linkState('/', '/artists/darlingside')).toBeNull()
-    expect(linkState('/', '/settings')).toBeNull()
+    expect(linkState('/', '/account/email')).toBeNull()
   })
 
   it('does not match a page that only starts with the same letters', () => {
@@ -52,7 +51,7 @@ describe('which link is current', () => {
   })
 
   it('marks exactly one main link on any page under one', () => {
-    for (const path of ['/', '/venues/iron-horse', '/playlist', '/how-it-works', '/contact', '/events/x']) {
+    for (const path of ['/', '/venues/iron-horse', '/playlist', '/how-it-works', '/events/x']) {
       expect(MAIN_LINKS.filter(l => linkState(l.to, path)).length, path).toBe(1)
     }
   })
@@ -65,7 +64,7 @@ describe('account links', () => {
   })
 
   it('give a signed-in person their pages, without About, which is a main link now', () => {
-    expect(accountLinks(member).map(l => l.to)).toEqual(['/my-events', '/events/submit', '/interests', '/settings'])
+    expect(accountLinks(member).map(l => l.to)).toEqual(['/account/likes', '/account/email', '/account/saved', '/account/calendar', '/account/added', '/account/profile'])
     expect(accountLinks(member).map(l => l.to)).not.toContain('/how-it-works')
   })
 
@@ -94,7 +93,7 @@ describe('the phone menu', () => {
   it('offers a visitor the pages and Sign in', () => {
     const menu = phoneMenu(visitor)
     expect(menu.map(s => s.id)).toEqual(['pages', 'account'])
-    expect(labels(menu[0]!.links)).toEqual(['Events', 'Venues', 'Playlist', 'About', 'Contact'])
+    expect(labels(menu[0]!.links)).toEqual(['Events', 'Venues', 'Playlist', 'About'])
     expect(menu[1]).toMatchObject({ links: [{ label: 'Sign in', to: '/login' }], signOut: false })
     expect(menu[1]!.heading).toBeUndefined()
   })

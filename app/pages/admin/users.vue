@@ -55,56 +55,55 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="px-4 py-8 max-w-4xl mx-auto">
+  <div class="px-4 py-8 max-w-5xl mx-auto">
     <div class="flex justify-between items-center mb-6">
       <h1 class="text-3xl font-bold">
         Users
       </h1>
-      <span class="text-sm text-gray-500">
+      <span class="text-sm text-mute">
         {{ users.length }} user{{ users.length === 1 ? '' : 's' }}
       </span>
     </div>
 
-    <div class="bg-white rounded-lg shadow overflow-hidden">
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
+    <div class="border border-line rounded-lg overflow-x-auto">
+      <table class="min-w-full divide-y divide-line">
+        <thead class="bg-soft">
           <tr>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               User
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Role
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Status
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Joined
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
+        <tbody class="bg-paper divide-y divide-line">
           <tr
             v-for="user in users"
             :key="user.id"
-            class="hover:bg-gray-50"
             :class="{ 'opacity-50': !user.isActive }"
           >
             <td class="px-6 py-4 whitespace-nowrap">
               <div class="flex items-center">
                 <div>
-                  <div class="font-medium text-gray-900">
+                  <div class="font-medium text-ink">
                     {{ user.displayName || user.email }}
                   </div>
                   <div
                     v-if="user.displayName"
-                    class="text-sm text-gray-500"
+                    class="text-sm text-mute"
                   >
                     {{ user.email }}
                   </div>
                   <div
                     v-if="user.id === currentUser?.id"
-                    class="text-xs text-primary-600"
+                    class="text-xs text-ink"
                   >
                     (you)
                   </div>
@@ -115,7 +114,7 @@ useSeoMeta({
               <select
                 :value="user.role"
                 :disabled="saving === user.id || user.id === currentUser?.id"
-                class="text-sm border border-gray-300 rounded px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                class="text-sm border-[1.5px] border-ink bg-paper placeholder:text-mute rounded px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
                 @change="(e) => updateRole(user.id, (e.target as HTMLSelectElement).value)"
               >
                 <option value="ADMIN">
@@ -133,28 +132,28 @@ useSeoMeta({
               <div class="flex items-center gap-2">
                 <span
                   class="px-2 py-1 text-xs font-medium rounded"
-                  :class="user.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
+                  :class="user.isActive ? 'bg-soft text-ink' : 'bg-paper ring-1 ring-inset ring-danger text-danger'"
                 >
                   {{ user.isActive ? 'Active' : 'Inactive' }}
                 </span>
                 <button
                   v-if="user.id !== currentUser?.id"
                   :disabled="saving === user.id"
-                  class="text-xs text-gray-500 hover:text-gray-700 disabled:opacity-50"
+                  class="text-xs text-mute hover:text-ink disabled:opacity-50"
                   @click="toggleActive(user.id, !user.isActive)"
                 >
                   {{ user.isActive ? 'Deactivate' : 'Activate' }}
                 </button>
               </div>
             </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            <td class="px-6 py-4 whitespace-nowrap text-sm text-mute">
               {{ formatDate(user.createdAt) }}
             </td>
           </tr>
           <tr v-if="users.length === 0">
             <td
               colspan="4"
-              class="px-6 py-8 text-center text-gray-500"
+              class="px-6 py-8 text-center text-mute"
             >
               No users found.
             </td>
@@ -163,7 +162,7 @@ useSeoMeta({
       </table>
     </div>
 
-    <div class="mt-6 text-sm text-gray-500">
+    <div class="mt-6 text-sm text-mute">
       <p><strong>Roles:</strong></p>
       <ul class="list-disc list-inside mt-1">
         <li><strong>Admin</strong> - Full access, can manage users and assign roles</li>

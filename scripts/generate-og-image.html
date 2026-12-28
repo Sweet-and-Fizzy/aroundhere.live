@@ -1,50 +1,36 @@
 <!DOCTYPE html>
-<html>
+<!-- The picture shown when a page is shared. generate-og-images.ts fills in the
+     words. Colours and type are the site's: see app/assets/css/look.css. -->
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    body {
-      width: 1200px;
-      height: 630px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(ellipse at center, #374151 0%, #1f2937 60%, #111827 100%);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    }
-    .container {
-      text-align: center;
-      color: white;
-    }
-    .logo {
-      width: 400px;
-      height: auto;
-      margin-bottom: 30px;
-    }
-    .tagline {
-      font-size: 48px;
-      font-weight: 600;
-      margin-bottom: 20px;
-      text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
-    }
-    .subtitle {
-      font-size: 32px;
-      color: rgba(255, 255, 255, 0.85);
-      font-weight: 400;
-      text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
-    }
-  </style>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=block">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    width: 1200px; height: 630px; padding: 64px 72px 68px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    background: #15171c; color: #fff;
+    font-family: 'Bricolage Grotesque'; letter-spacing: -0.02em;
+  }
+  #logo { width: 470px; display: block; }
+  #title {
+    position: relative; isolation: isolate; align-self: flex-start;
+    margin-left: -4px; padding: 0 28px 10px 26px;
+    font-size: 148px; font-weight: 800; line-height: 1; color: #15171c;
+  }
+  #title svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  #line { margin-top: 30px; max-width: 1010px; font-size: 55px; font-weight: 700; line-height: 1.14; text-wrap: balance; }
+</style>
 </head>
 <body>
-  <div class="container">
-    <img src="../public/around-here-logo.svg" alt="AroundHere" class="logo">
-    <div class="tagline">Discover Live Events Near You</div>
-    <div class="subtitle">Music • Comedy • Entertainment</div>
+  <img id="logo" src="../public/around-here-logo.svg" alt="">
+  <div style="display: flex; flex-direction: column">
+    <div id="title">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path fill="#fffc44" d="M2.6,0 L99.9,0 L99.4,9 L99.5,20 L99,31 L99.1,44 L98.6,56 L98.7,70 L98.1,82 L98.2,91 L97.7,100 L0.3,100 L0.6,90 L0.2,79 L0.9,66 L0.7,54 L1.4,41 L1.3,29 L2,18 L1.9,8 Z"/></svg>
+      <span id="word"></span>
+    </div>
+    <p id="line"></p>
   </div>
 </body>
 </html>

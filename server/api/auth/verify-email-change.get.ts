@@ -86,8 +86,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Redirect to settings with success message
+  // Redirect to the profile page with success message
   const config = useRuntimeConfig()
   const baseUrl = config.public.siteUrl || 'https://aroundhere.live'
-  return sendRedirect(event, `${baseUrl}/settings?emailChanged=true`)
+  return sendRedirect(event, `${baseUrl}/account/profile?emailChanged=true`)
 })

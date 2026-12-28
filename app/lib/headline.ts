@@ -34,12 +34,9 @@ export interface HeadlineNames {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const SECTION_NOUN: Record<HeadlineSection, string> = { what: 'what', when: 'dates', where: 'where', search: 'search', forYou: 'your filters' }
 
-// "Comedy" becomes "comedy" mid-sentence; "DJ" and "R&B" keep their capitals
-function midSentence(word: string): string {
-  const second = word.charAt(1)
-  return second && second === second.toLowerCase() && second !== second.toUpperCase()
-    ? word.charAt(0).toLowerCase() + word.slice(1)
-    : word
+// "Open Mic" becomes "open mic" mid-sentence; "DJ" and "R&B" keep their capitals
+function midSentence(text: string): string {
+  return text.replace(/(^|[\s-])([A-Z])(?=[a-z])/g, (_, before: string, letter: string) => before + letter.toLowerCase())
 }
 
 function capitalise(text: string): string {
@@ -64,7 +61,7 @@ function part(text: string, opens: HeadlineSection, clears?: HeadlineClears): He
     opens,
     clearable: clears !== undefined,
     ...(clears ? { clears } : {}),
-    label: `Change ${SECTION_NOUN[opens]}, currently ${midSentence(text)}`,
+    label: `Change ${SECTION_NOUN[opens]}, currently ${text}`,
   }
 }
 
@@ -129,7 +126,8 @@ function whereSegments(state: EventFilterState, names: HeadlineNames, mapNarrowe
     out.push('in ', part(towns.length <= 2 ? towns.join(' and ') : count(towns.length, 'town', 'towns'), 'where', 'places'))
   }
 
-  if (out.length) out.push(' ')
+  // A venue, a town or the map area already says where, more exactly than the area would
+  if (out.length) return out
   const regions = state.selectedRegions
   const named = nameUpToTwo(regions, names.region)
   if (named) out.push('around ', part(named, 'where'))
@@ -170,6 +168,9 @@ function mineSegments(state: EventFilterState): Array<string | HeadlinePart> {
   return [', ', part(`only from my ${list}`, 'forYou', 'mine')]
 }
 
+// A search long enough to push the sentence off the page is cut short
+const LONGEST_SEARCH_SHOWN = 40
+
 export interface HeadlineOptions {
   /** The map is narrowing the list to the venues in view. */
   mapNarrowed?: boolean
@@ -186,7 +187,7 @@ export function buildHeadline(state: EventFilterState, names: HeadlineNames, opt
 
   if (query) {
     return finish('search', [
-      ['Results for ', part(`“${query}”`, 'search', 'search')],
+      ['Results for ', part(`“${query.length > LONGEST_SEARCH_SHOWN ? `${query.slice(0, LONGEST_SEARCH_SHOWN)}…` : query}”`, 'search', 'search')],
       whenSegments(state, false),
       whereSegments(state, names, mapNarrowed),
       mineSegments(state),
@@ -194,4 +195,11 @@ export function buildHeadline(state: EventFilterState, names: HeadlineNames, opt
   }
 
   return finish('browse', [whatSegments(state, names), whenSegments(state, true), whereSegments(state, names, mapNarrowed), mineSegments(state)])
+}
+
+/** The line under the headline. `venues` is null when filters narrow the list. */
+export function countLine({ total, search, venues }: { total: number; search: boolean; venues: number | null }): string {
+  const count = (n: number, noun: string) => `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`
+  if (search) return count(total, 'result')
+  return total && venues ? `${count(total, 'event')} at ${count(venues, 'venue')}` : count(total, 'event')
 }

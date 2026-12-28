@@ -1,6 +1,7 @@
 import prisma from '../../utils/prisma'
 import { HOLDING_REGION_SLUG } from '../../utils/geo'
 import { regionAccess } from '../../utils/region-visibility'
+import { usableArea } from '../../utils/account-area'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -33,6 +34,8 @@ export default defineEventHandler(async (event) => {
           id: true,
           name: true,
           slug: true,
+          isActive: true,
+          isPublic: true,
         },
       },
       // Notification preferences
@@ -41,6 +44,9 @@ export default defineEventHandler(async (event) => {
       notifyFavoriteArtists: true,
       // Recommendation preferences
       enableRecommendations: true,
+      // Whether the Wednesday email can reach this address
+      emailVerified: true,
+      lastRecommendationSent: true,
       interestDescription: true,
     },
   })
@@ -64,9 +70,14 @@ export default defineEventHandler(async (event) => {
     orderBy: { name: 'asc' },
   })
 
+  const { lastRecommendationSent, ...shown } = user
   return {
-    ...user,
+    ...shown,
+    // The first Wednesday email needs a confirmed address (weeklyRecipientWhere)
+    weeklyEmailReaches: user.emailVerified || lastRecommendationSent != null,
     hasTasteProfile,
+    // Whether email goes to this account's area; a hidden, retired or holding area gets none
+    areaGetsMail: !!usableArea(user.region),
     availableRegions: regions,
   }
 })

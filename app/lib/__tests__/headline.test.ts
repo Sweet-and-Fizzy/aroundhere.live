@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CalendarDate } from '@internationalized/date'
 import { defaultFilterState, type EventFilterState } from '../eventFilters'
-import { buildHeadline, type HeadlineNames, type HeadlinePart } from '../headline'
+import { buildHeadline, type HeadlineNames, type HeadlinePart, countLine } from '../headline'
 
 const names: HeadlineNames = {
   region: slug => ({ 'pioneer-valley': 'the Pioneer Valley', berkshires: 'the Berkshires', hartford: 'the Hartford area' })[slug],
@@ -88,21 +88,21 @@ describe('the headline sentence', () => {
   })
 
   it('names up to two venues and counts more', () => {
-    expect(text({ selectedVenueIds: ['v1', 'v2'] })).toBe('Everything on any day at Iron Horse and The Parlor Room around the Pioneer Valley')
-    expect(text({ selectedVenueIds: ['v1', 'v2', 'v3'] })).toBe('Everything on any day at 3 venues around the Pioneer Valley')
+    expect(text({ selectedVenueIds: ['v1', 'v2'] })).toBe('Everything on any day at Iron Horse and The Parlor Room')
+    expect(text({ selectedVenueIds: ['v1', 'v2', 'v3'] })).toBe('Everything on any day at 3 venues')
   })
 
   it('counts venues it cannot name yet', () => {
-    expect(text({ selectedVenueIds: ['v1', 'unknown'] })).toBe('Everything on any day at 2 venues around the Pioneer Valley')
+    expect(text({ selectedVenueIds: ['v1', 'unknown'] })).toBe('Everything on any day at 2 venues')
   })
 
   it('names up to two towns and counts more', () => {
-    expect(text({ selectedCities: ['Northampton', 'Easthampton'] })).toBe('Everything on any day in Northampton and Easthampton around the Pioneer Valley')
-    expect(text({ selectedCities: ['Northampton', 'Easthampton', 'Holyoke'] })).toBe('Everything on any day in 3 towns around the Pioneer Valley')
+    expect(text({ selectedCities: ['Northampton', 'Easthampton'] })).toBe('Everything on any day in Northampton and Easthampton')
+    expect(text({ selectedCities: ['Northampton', 'Easthampton', 'Holyoke'] })).toBe('Everything on any day in 3 towns')
   })
 
   it('prefers venues to towns when both are chosen', () => {
-    expect(text({ selectedCities: ['Northampton'], selectedVenueIds: ['v1'] })).toBe('Everything on any day at Iron Horse around the Pioneer Valley')
+    expect(text({ selectedCities: ['Northampton'], selectedVenueIds: ['v1'] })).toBe('Everything on any day at Iron Horse')
   })
 
   it('makes places clearable and opens Where', () => {
@@ -126,7 +126,7 @@ describe('the headline sentence', () => {
       datePreset: 'month',
       selectedVenueIds: ['v1', 'v2', 'v3', 'a', 'b'],
       selectedRegions: ['pioneer-valley', 'berkshires', 'hartford'],
-    })).toBe('Music and comedy, 4 genres, in the next 30 days at 5 venues in 3 areas')
+    })).toBe('Music and comedy, 4 genres, in the next 30 days at 5 venues')
   })
 
   it('shows only the dates while For you is on', () => {
@@ -153,7 +153,7 @@ describe('the headline sentence', () => {
 
   it('says when the map is narrowing the list', () => {
     const headline = buildHeadline(state({ selectedVenueIds: ['v1'] }), names, { mapNarrowed: true })
-    expect(headline.text).toBe('Everything on any day in the map area around the Pioneer Valley')
+    expect(headline.text).toBe('Everything on any day in the map area')
     expect(headline.segments.find(s => typeof s !== 'string' && s.clears === 'places')).toMatchObject({ opens: 'where', clearable: true })
   })
 
@@ -166,9 +166,39 @@ describe('the headline sentence', () => {
 
   it('gives each part a label for screen readers', () => {
     expect(parts({ datePreset: 'weekend' }).map(p => p.label)).toEqual([
-      'Change what, currently everything',
+      'Change what, currently Everything',
       'Change dates, currently this weekend',
       'Change where, currently the Pioneer Valley',
     ])
+    // A name keeps its capitals
+    expect(parts({ selectedVenueIds: ['v1'] }).at(-1)!.label).toBe('Change where, currently Iron Horse')
+  })
+})
+
+describe('wording the adversarial review caught', () => {
+  it('lower-cases every word of a later name, not only the first', () => {
+    expect(text({ selectedEventTypes: ['COMEDY', 'OPEN_MIC'] })).toBe('Comedy and open mic on any day around the Pioneer Valley')
+    const twoWords: HeadlineNames = { ...names, eventType: type => ({ COMEDY: 'Comedy', OPEN_MIC: 'Open Mic' })[type], genre: slug => ({ 'hip-hop': 'Hip-Hop', 'singer-songwriter': 'Singer-Songwriter', 'rnb': 'R&B' })[slug] }
+    expect(buildHeadline(state({ selectedEventTypes: ['COMEDY', 'OPEN_MIC'] }), twoWords).text).toContain('Comedy and open mic')
+    expect(buildHeadline(state({ selectedGenres: ['hip-hop', 'singer-songwriter'] }), twoWords).text).toContain('Hip-Hop and singer-songwriter')
+    expect(buildHeadline(state({ selectedGenres: ['hip-hop', 'rnb'] }), twoWords).text).toContain('Hip-Hop and R&B')
+  })
+
+  it('cuts a very long search short, so the sentence stays on the page', () => {
+    const long = 'a'.repeat(80)
+    expect(text({ searchQuery: long })).toBe(`Results for “${'a'.repeat(40)}…” around the Pioneer Valley`)
+  })
+})
+
+describe('countLine', () => {
+  it('counts the events, and the venues when nothing narrows the list', () => {
+    expect(countLine({ total: 1118, search: false, venues: 17 })).toBe('1,118 events at 17 venues')
+    expect(countLine({ total: 1, search: false, venues: 1 })).toBe('1 event at 1 venue')
+  })
+
+  it('counts only what was found otherwise', () => {
+    expect(countLine({ total: 12, search: false, venues: null })).toBe('12 events')
+    expect(countLine({ total: 0, search: false, venues: 0 })).toBe('0 events')
+    expect(countLine({ total: 1, search: true, venues: 9 })).toBe('1 result')
   })
 })

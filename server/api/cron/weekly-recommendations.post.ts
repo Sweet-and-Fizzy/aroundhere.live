@@ -6,7 +6,7 @@
  *
  * Query params:
  *   dryRun: 'true' to preview without sending emails
- *   limit: max users to process (default: 100)
+ *   limit: max users to process (default: everyone due)
  *   userId: test send to one account (skips the cooldown, the confirmed-address
  *     rule and the ask-once rule; still needs the account active and subscribed)
  *
@@ -29,11 +29,14 @@
  *   Find user IDs via the database or check server logs for previous sends.
  */
 
+import { addDays } from 'date-fns'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { weeklyListingDays } from '../../../shared/utils/weeklyListing'
 import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendAreaPromptEmail, sendRecommendationEmail } from '../../utils/email'
 import { describeRun, pauseBetweenSends, weeklyRecipientWhere } from '../../utils/email-weekly-blocks'
 import { prisma } from '../../utils/prisma'
+import { otherKindsLine, splitByKind } from '../../utils/weekly-kinds'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
 import {
   getUserProfile,
@@ -42,6 +45,7 @@ import {
   rankRecommendations,
   findFavoriteArtistEvents,
 } from '../../services/recommendations'
+import { repeatKey } from '../../services/recommendations/repeats'
 import { curateMultipleSections, type CuratedEvent } from '../../services/recommendations/ai-curator'
 import { listableEventWhere } from '../../services/recommendations/listing-region'
 import { AREA_SELECT, usableArea } from '../../utils/account-area'
@@ -51,6 +55,7 @@ interface WeekendListingEvent {
   venue: string
   title: string
   slug: string
+  kind?: string
   attendanceStatus?: 'INTERESTED' | 'GOING'
 }
 
@@ -82,7 +87,8 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const dryRun = query.dryRun === 'true'
-  const limit = Math.min(Number(query.limit) || 100, 500)
+  // No cap unless asked for: whoever a cap cut off would get no email that week
+  const limit = Number(query.limit) > 0 ? Math.floor(Number(query.limit)) : undefined
   const targetUserId = query.userId as string | undefined
 
   const start = Date.now()
@@ -90,6 +96,8 @@ export default defineEventHandler(async (event) => {
     usersProcessed: 0,
     emailsSent: 0,
     emailsFailed: 0,
+    // Held back by the dev server: not sent, not recorded, not a failure
+    emailsWithheld: 0,
     usersSkipped: 0,
     recommendationsLogged: 0,
     tokensUsed: 0,
@@ -110,8 +118,7 @@ export default defineEventHandler(async (event) => {
     const { weekendStart, weekendEnd } = getNextWeekend(now)
 
     // Section 3: Coming up - Monday after weekend through 2 weeks out
-    const comingUpStart = new Date(weekendEnd)
-    comingUpStart.setDate(comingUpStart.getDate() + 1) // Monday after weekend
+    const comingUpStart = new Date(weekendEnd.getTime() + 1) // the moment the weekend ends
     const comingUpEnd = new Date(todayStart)
     comingUpEnd.setDate(comingUpEnd.getDate() + 14)
 
@@ -146,11 +153,6 @@ export default defineEventHandler(async (event) => {
       take: limit,
     })
 
-    // Listings run through the next 7 days
-    const weekListingEnd = new Date(now)
-    weekListingEnd.setDate(weekListingEnd.getDate() + 7)
-    weekListingEnd.setHours(23, 59, 59, 999)
-
     console.log(`[Weekly Recommendations] Processing ${users.length} users`)
 
     for (const listed of users) {
@@ -160,7 +162,9 @@ export default defineEventHandler(async (event) => {
         // The run takes minutes, so the account is read again just before
         // deciding what, if anything, to send it
         const user = await prisma.user.findUnique({ where: { id: listed.id }, select: userSelect })
-        if (!user || !user.enableRecommendations || !user.isActive) {
+        // Another run may have written to it meanwhile
+        const sentMeanwhile = user?.lastRecommendationSent?.getTime() !== listed.lastRecommendationSent?.getTime()
+        if (!user || !user.enableRecommendations || !user.isActive || sentMeanwhile) {
           results.usersSkipped++
           continue
         }
@@ -195,8 +199,11 @@ export default defineEventHandler(async (event) => {
             continue
           }
           let sent = false
+          let withheld = false
           try {
-            sent = (await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })).success
+            const outcome = await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })
+            sent = outcome.success
+            withheld = !outcome.success && !!outcome.withheld
           } finally {
             // Not sent after all: put things back so the next run tries again
             if (!sent) {
@@ -209,6 +216,8 @@ export default defineEventHandler(async (event) => {
           await pauseBetweenSends()
           if (sent) {
             results.emailsSent++
+          } else if (withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
@@ -250,7 +259,8 @@ export default defineEventHandler(async (event) => {
             weekendEnd,
             Array.from(usedEventIds),
             50,
-            [area.id]
+            [area.id],
+            userProfile.favoriteEventTypes
           )
 
           const scoredWeekend = await scoreEventsForUser(weekendCandidates, userProfile)
@@ -267,10 +277,13 @@ export default defineEventHandler(async (event) => {
             comingUpEnd,
             comingUpExclude,
             50,
-            [area.id]
+            [area.id],
+            userProfile.favoriteEventTypes
           )
 
-          const scoredComingUp = await scoreEventsForUser(comingUpCandidates, userProfile)
+          // Nor another date of something already in the weekend list
+          const weekendRepeats = new Set(rankedWeekend.map(e => repeatKey(e.event)))
+          const scoredComingUp = await scoreEventsForUser(comingUpCandidates.filter(e => !weekendRepeats.has(repeatKey(e))), userProfile)
           const rankedComingUp = rankRecommendations(scoredComingUp)
           rankedCount = rankedWeekend.length + rankedComingUp.length
 
@@ -298,9 +311,11 @@ export default defineEventHandler(async (event) => {
         const { events: upcomingAttendanceEvents, statusByEvent: attendanceMap } = await upcomingAttendance(user.id, todayStart)
 
         // Section 4: Full week listings for the account's area
-        // Shows all events from today through next 7 days
-        // Fetch all events for the user's region for the next week
-        // Use 'now' to exclude events that have already started
+        // The next 7 days, of the kinds the person wants
+        // Use 'now' to exclude events that have already started, and run to the
+        // end of the last day where the area is, whatever the server's clock
+        const lastDay = formatInTimeZone(addDays(now, 7), area.timezone, 'yyyy-MM-dd')
+        const weekListingEnd = fromZonedTime(`${lastDay}T23:59:59.999`, area.timezone)
         const allWeekendEvents = await prisma.event.findMany({
           where: {
             ...listableEventWhere,
@@ -317,6 +332,8 @@ export default defineEventHandler(async (event) => {
             startsAt: true,
             startTimeUnknown: true,
             locationName: true,
+            eventType: true,
+            isMusic: true,
             venue: {
               select: {
                 name: true,
@@ -328,8 +345,15 @@ export default defineEventHandler(async (event) => {
           },
         })
 
+        const { listed: wantedEvents, others } = splitByKind(allWeekendEvents, userProfile.favoriteEventTypes)
+        const otherKinds = otherKindsLine(others, {
+          areaSlug: area.slug,
+          from: formatInTimeZone(now, area.timezone, 'yyyy-MM-dd'),
+          to: lastDay,
+        })
+
         // Grouped by day in the area's timezone, with each event's attendance
-        const fullWeekendListings: WeekendDayListings[] = weeklyListingDays(allWeekendEvents, area.timezone).map(day => ({
+        const fullWeekendListings: WeekendDayListings[] = weeklyListingDays(wantedEvents, area.timezone).map(day => ({
           ...day,
           events: day.events.map(e => ({ ...e, attendanceStatus: attendanceMap.get(e.id) })),
         }))
@@ -356,21 +380,49 @@ export default defineEventHandler(async (event) => {
           console.log(`[Dry Run] Would send email to ${user.email}`)
           results.emailsSent++
         } else {
-          // Send the recommendation email
-          const emailResult = await sendRecommendationEmail(user.email, {
-            userId: user.id,
-            favoriteArtistEvents,
-            weekendPicks,
-            comingUpPicks,
-            upcomingAttendanceEvents,
-            fullWeekendListings,
-            isFirstEmail: !user.lastRecommendationSent,
-            areaName: area.name,
-            hasTasteProfile,
+          // Mark the account as sent to before sending, and send only if this
+          // run was the one to mark it, so overlapping runs cannot both send.
+          // A real weekly email also ends any earlier request to choose an
+          // area, so an account that loses its area again is asked once more.
+          const claimedAt = new Date()
+          const claim = await prisma.user.updateMany({
+            where: { id: user.id, lastRecommendationSent: user.lastRecommendationSent },
+            data: { lastRecommendationSent: claimedAt, areaPromptSentAt: null },
           })
+          if (claim.count === 0) {
+            results.usersSkipped++
+            continue
+          }
+          let sent = false
+          let withheld = false
+          try {
+            const outcome = await sendRecommendationEmail(user.email, {
+              userId: user.id,
+              favoriteArtistEvents,
+              weekendPicks,
+              comingUpPicks,
+              upcomingAttendanceEvents,
+              fullWeekendListings,
+              chosenKinds: userProfile.favoriteEventTypes,
+              otherKinds,
+              isFirstEmail: !user.lastRecommendationSent,
+              areaName: area.name,
+              hasTasteProfile,
+            })
+            sent = outcome.success
+            withheld = !outcome.success && !!outcome.withheld
+          } finally {
+            // Not sent after all: put things back so the next run tries again
+            if (!sent) {
+              await prisma.user.updateMany({
+                where: { id: user.id, lastRecommendationSent: claimedAt },
+                data: { lastRecommendationSent: user.lastRecommendationSent, areaPromptSentAt: user.areaPromptSentAt },
+              })
+            }
+          }
           await pauseBetweenSends()
 
-          if (emailResult.success) {
+          if (sent) {
             results.emailsSent++
 
             // Log recommendations
@@ -413,19 +465,16 @@ export default defineEventHandler(async (event) => {
             }
 
             if (logsToCreate.length > 0) {
-              await prisma.recommendationLog.createMany({
-                data: logsToCreate,
-              })
-              results.recommendationsLogged += logsToCreate.length
+              // The email has gone, so a log that fails is not a missed account
+              try {
+                await prisma.recommendationLog.createMany({ data: logsToCreate })
+                results.recommendationsLogged += logsToCreate.length
+              } catch (error) {
+                console.error(`[Weekly Recommendations] Could not log what was sent to ${user.email}:`, error)
+              }
             }
-
-            // Update last recommendation sent timestamp. A real weekly email
-            // also ends any earlier request to choose an area, so an account
-            // that loses its area again is asked once more.
-            await prisma.user.update({
-              where: { id: user.id },
-              data: { lastRecommendationSent: new Date(), areaPromptSentAt: null },
-            })
+          } else if (withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
@@ -440,24 +489,32 @@ export default defineEventHandler(async (event) => {
     }
 
     console.log(
-      `[Weekly Recommendations] Completed: ${results.emailsSent} sent, ${results.emailsFailed} failed, ${results.usersSkipped} skipped, ${results.tokensUsed} tokens`
+      `[Weekly Recommendations] Completed: ${results.emailsSent} sent, ${results.emailsFailed} failed, ${results.emailsWithheld} withheld, ${results.usersSkipped} skipped, ${results.tokensUsed} tokens`
     )
 
-    return {
-      success: true,
-      dryRun,
-      duration: Date.now() - start,
-      results,
-    }
   } catch (error) {
     console.error('[Weekly Recommendations] Fatal error:', error)
-    return {
-      success: false,
-      dryRun,
-      duration: Date.now() - start,
-      results,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    }
+    throw createError({
+      statusCode: 500,
+      message: `Stopped after ${results.usersProcessed} accounts: ${error instanceof Error ? error.message : 'Unknown error'}`,
+    })
+  }
+
+  // A failed status, so the cron monitor reports it: people would otherwise go
+  // without this week's email and nobody would know. Running the job again
+  // reaches only them. The addresses are in the log, not in the alert.
+  if (results.emailsFailed > 0) {
+    throw createError({
+      statusCode: 500,
+      message: `${results.emailsFailed} of ${results.usersProcessed} accounts did not get their email. ${results.emailsSent} sent.`,
+    })
+  }
+
+  return {
+    success: true,
+    dryRun,
+    duration: Date.now() - start,
+    results,
   }
 })
 

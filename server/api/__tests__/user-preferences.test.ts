@@ -6,26 +6,14 @@ import { fileURLToPath } from 'url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 describe('Protected Pages', () => {
-  describe('Settings page', () => {
-    it('has auth middleware defined', () => {
-      const settingsPage = readFileSync(
-        join(__dirname, '../../../app/pages/settings.vue'),
-        'utf-8'
-      )
+  // The parent page's guard covers every page of the account area
+  it('has auth middleware on the account area', () => {
+    const accountPage = readFileSync(
+      join(__dirname, '../../../app/pages/account.vue'),
+      'utf-8'
+    )
 
-      expect(settingsPage).toContain("middleware: ['auth']")
-    })
-  })
-
-  describe('Interests page', () => {
-    it('has auth middleware defined', () => {
-      const interestsPage = readFileSync(
-        join(__dirname, '../../../app/pages/interests.vue'),
-        'utf-8'
-      )
-
-      expect(interestsPage).toContain("middleware: ['auth']")
-    })
+    expect(accountPage).toContain("middleware: ['auth']")
   })
 })
 
@@ -114,7 +102,7 @@ describe('Email Change API', () => {
         'utf-8'
       )
 
-      expect(changeEmail).toContain('Resend')
+      expect(changeEmail).toContain('sendEmailChangeEmail')
       expect(changeEmail).toContain('verify-email-change')
     })
   })

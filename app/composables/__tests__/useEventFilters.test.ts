@@ -118,11 +118,11 @@ describe('useEventFilters', () => {
     expect(filters.value).toMatchObject({ searchQuery: 'jazz', selectedRegions: ['pioneer-valley'], selectedGenres: [], datePreset: 'all' })
   })
 
-  it('clearFiltersKeepSearch keeps For You and My Events', () => {
+  it('clearFiltersKeepSearch keeps For You', () => {
     const { filters, clearFiltersKeepSearch } = useEventFilters()
-    Object.assign(filters.value, { recommended: true, myEvents: 'going', filterByFavoriteArtists: true, selectedGenres: ['rock'] })
+    Object.assign(filters.value, { recommended: true, filterByFavoriteArtists: true, selectedGenres: ['rock'] })
     clearFiltersKeepSearch()
-    expect(filters.value).toMatchObject({ recommended: true, myEvents: 'going', filterByFavoriteArtists: true, selectedGenres: [] })
+    expect(filters.value).toMatchObject({ recommended: true, filterByFavoriteArtists: true, selectedGenres: [] })
   })
 
   it('keeps pending venue slugs in the URL until they resolve', () => {

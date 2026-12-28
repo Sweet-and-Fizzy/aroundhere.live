@@ -11,21 +11,18 @@ const links = computed(() => calendarLinks(config.public.siteUrl, venueCalendarP
 
 <template>
   <UPopover>
-    <button
-      type="button"
-      class="flex items-center gap-1.5 text-sm text-gray-600 hover:text-primary-600 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 rounded"
+    <UButton
+      color="neutral"
+      variant="outline"
+      size="lg"
+      icon="i-heroicons-calendar-days"
     >
-      <UIcon
-        name="i-heroicons-calendar-days"
-        class="w-4 h-4"
-        aria-hidden="true"
-      />
-      Subscribe to calendar
-    </button>
+      Subscribe in calendar
+    </UButton>
 
     <template #content>
       <div class="p-4 w-80 max-w-[90vw] space-y-3">
-        <p class="text-sm text-gray-700">
+        <p class="text-sm text-ink">
           New events at this venue appear in your calendar as they are listed.
         </p>
         <CalendarAddress

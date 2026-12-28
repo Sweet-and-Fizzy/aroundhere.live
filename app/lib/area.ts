@@ -43,6 +43,14 @@ export function areaLabel(name: string): string {
 }
 
 /**
+ * An area's name as it reads inside a sentence ("around the Pioneer Valley"):
+ * the full name, with the "the" that the short label drops. Never the slug.
+ */
+export function areaNameInSentence(slug: string, names: Record<string, string>, choices: Area[]): string | null {
+  return names[slug] ?? choices.find(c => c.slug === slug)?.name ?? null
+}
+
+/**
  * The name to show for an area a filter names by its slug: the one that came
  * with the events, else the one in the list this visitor was given. Never the
  * slug itself, which could be a hidden area's.
@@ -50,15 +58,6 @@ export function areaLabel(name: string): string {
 export function areaNameFor(slug: string, names: Record<string, string>, choices: Area[]): string | null {
   const name = names[slug] ?? choices.find(c => c.slug === slug)?.name
   return name ? areaLabel(name) : null
-}
-
-/**
- * What the venues page lists: the venues of one area, found by the area's slug
- * on each venue. With no area to show yet it lists nothing and says it is loading.
- */
-export function venuesPageView<V extends { region?: { slug: string } | null }>(venues: V[], areaSlug: string | null): { loading: boolean, venues: V[] } {
-  if (!areaSlug) return { loading: true, venues: [] }
-  return { loading: false, venues: venues.filter(v => v.region?.slug === areaSlug) }
 }
 
 export interface FooterArea {
@@ -106,7 +105,7 @@ export function boundsAround(lat: number, lng: number, miles: number): MapBounds
 const FALLBACK_RADIUS_MILES = 25
 
 /** The map view that shows an area, or null when it has no centre. */
-export function areaMapView(area: Area | null | undefined): MapBounds | null {
+export function areaMapView(area: Area | null | undefined, scale = 1): MapBounds | null {
   if (typeof area?.centroidLat !== 'number' || typeof area.centroidLng !== 'number') return null
-  return boundsAround(area.centroidLat, area.centroidLng, area.defaultRadius ?? FALLBACK_RADIUS_MILES)
+  return boundsAround(area.centroidLat, area.centroidLng, (area.defaultRadius ?? FALLBACK_RADIUS_MILES) * scale)
 }

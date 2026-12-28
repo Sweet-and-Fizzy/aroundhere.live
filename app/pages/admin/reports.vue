@@ -1,36 +1,48 @@
 <script setup lang="ts">
+import { reportReasonLabel, type ReportKind } from '~~/shared/utils/reports'
+
 definePageMeta({
   middleware: 'admin',
 })
 
 const toast = useToast()
+const route = useRoute()
+// Event or venue reports; the staff notice for a venue report links here with ?kind=venue
+const router = useRouter()
+const kind = ref<ReportKind>(route.query.kind === 'venue' ? 'venue' : 'event')
+watch(kind, (value) => {
+  router.replace({ query: { ...route.query, kind: value === 'venue' ? 'venue' : undefined } })
+})
 const statusFilter = ref('OPEN')
 const adminNote = ref('')
 const actioningId = ref<string | null>(null)
 
 const { data: response, refresh } = await useFetch('/api/admin/reports', {
-  query: computed(() => ({ status: statusFilter.value })),
-  watch: [statusFilter],
+  query: computed(() => ({ status: statusFilter.value, kind: kind.value })),
+  watch: [statusFilter, kind],
 })
 
 const reports = computed(() => response.value?.items as any[] || [])
 const pagination = computed(() => response.value?.pagination)
 
-const reasonLabels: Record<string, string> = {
-  WRONG_DATE: 'Wrong date/time',
-  WRONG_VENUE: 'Wrong venue',
-  CANCELLED: 'Cancelled',
-  DUPLICATE: 'Duplicate',
-  SPAM: 'Spam',
-  OTHER: 'Other',
+// What the report is about: its page and its name
+function subject(report: any): { to: string, name: string } {
+  return report.venue
+    ? { to: `/venues/${report.venue.slug}`, name: report.venue.name }
+    : { to: `/events/${report.event.slug}`, name: report.event.title }
 }
 
-async function updateReport(id: string, status: 'RESOLVED' | 'DISMISSED') {
+// Each report's own kind, not the switch's, which can change before the list does
+function kindOf(report: any): ReportKind {
+  return report.venue ? 'venue' : 'event'
+}
+
+async function updateReport(id: string, status: 'RESOLVED' | 'DISMISSED', reportKind: ReportKind) {
   actioningId.value = id
   try {
     await $fetch(`/api/admin/reports/${id}`, {
       method: 'PATCH',
-      body: { status, adminNote: adminNote.value || undefined },
+      body: { status, adminNote: adminNote.value || undefined, kind: reportKind },
     })
     adminNote.value = ''
     toast.add({ title: `Report ${status.toLowerCase()}`, color: 'success' })
@@ -52,8 +64,21 @@ useSeoMeta({ title: 'Admin - Reports' })
 <template>
   <div class="px-4 py-8 max-w-4xl mx-auto">
     <h1 class="text-3xl font-bold mb-6">
-      Event Reports
+      Reports
     </h1>
+
+    <div class="flex gap-2 mb-3">
+      <UButton
+        v-for="option in (['event', 'venue'] as const)"
+        :key="option"
+        :color="kind === option ? 'primary' : 'neutral'"
+        :variant="kind === option ? 'solid' : 'outline'"
+        size="sm"
+        @click="kind = option"
+      >
+        {{ option === 'event' ? 'Events' : 'Venues' }}
+      </UButton>
+    </div>
 
     <!-- Status Filter -->
     <div class="flex gap-2 mb-6">
@@ -71,9 +96,9 @@ useSeoMeta({ title: 'Admin - Reports' })
 
     <div
       v-if="reports.length === 0"
-      class="text-center py-12 text-gray-500"
+      class="text-center py-12 text-mute"
     >
-      No {{ statusFilter.toLowerCase() }} reports
+      No {{ statusFilter.toLowerCase() }} {{ kind }} reports
     </div>
 
     <div
@@ -88,26 +113,26 @@ useSeoMeta({ title: 'Admin - Reports' })
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 mb-1">
               <NuxtLink
-                :to="`/events/${report.event.slug}`"
-                class="font-medium text-primary-600 hover:text-primary-700 truncate"
+                :to="subject(report).to"
+                class="look-link truncate"
               >
-                {{ report.event.title }}
+                {{ subject(report).name }}
               </NuxtLink>
               <UBadge
-                color="warning"
+                color="neutral"
                 variant="soft"
                 size="sm"
               >
-                {{ reasonLabels[report.reason] || report.reason }}
+                {{ reportReasonLabel(kindOf(report), report.reason) }}
               </UBadge>
             </div>
             <p
               v-if="report.message"
-              class="text-sm text-gray-600 mb-2"
+              class="text-sm text-mute mb-2"
             >
               {{ report.message }}
             </p>
-            <div class="text-xs text-gray-500 flex gap-3">
+            <div class="text-xs text-mute flex gap-3">
               <span>{{ report.user?.email || 'Anonymous' }}</span>
               <span>{{ formatDate(report.createdAt) }}</span>
             </div>
@@ -118,11 +143,11 @@ useSeoMeta({ title: 'Admin - Reports' })
             class="flex items-center gap-2 flex-shrink-0"
           >
             <UButton
-              color="success"
-              variant="soft"
+              color="primary"
+              variant="solid"
               size="xs"
               :loading="actioningId === report.id"
-              @click="updateReport(report.id, 'RESOLVED')"
+              @click="updateReport(report.id, 'RESOLVED', kindOf(report))"
             >
               Resolve
             </UButton>
@@ -131,7 +156,7 @@ useSeoMeta({ title: 'Admin - Reports' })
               variant="soft"
               size="xs"
               :loading="actioningId === report.id"
-              @click="updateReport(report.id, 'DISMISSED')"
+              @click="updateReport(report.id, 'DISMISSED', kindOf(report))"
             >
               Dismiss
             </UButton>
@@ -144,7 +169,7 @@ useSeoMeta({ title: 'Admin - Reports' })
       v-if="pagination && pagination.hasMore"
       class="mt-6 text-center"
     >
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-mute">
         Showing {{ reports.length }} of {{ pagination.total }}
       </p>
     </div>

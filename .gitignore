@@ -30,3 +30,7 @@ CLAUDE.md
 .superpowers/
 
 proposal.json
+
+# Browser test output
+test-results
+playwright-report

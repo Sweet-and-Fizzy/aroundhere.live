@@ -7,7 +7,12 @@ const props = defineProps<{
   name: string
   slug?: string
   size?: 'sm' | 'md' | 'lg'
+  // The new look: an outlined "Follow" that becomes "Following"
+  labelled?: boolean
 }>()
+
+const route = useRoute()
+const { requestSignIn } = useSignInAction()
 
 const { loggedIn } = useUserSession()
 const {
@@ -58,7 +63,12 @@ const buttonSizeClasses = computed(() => {
 
 async function handleClick() {
   if (!loggedIn.value) {
-    // Could navigate to login or show a modal
+    // Sign in, then back here with it done; a genre just comes back here
+    if (props.type === 'genre') {
+      navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+    } else {
+      requestSignIn({ kind: props.type === 'artist' ? 'follow-artist' : 'add-venue', id: props.id, name: props.name, slug: props.slug })
+    }
     return
   }
 
@@ -91,27 +101,38 @@ async function handleClick() {
 
 const tooltipText = computed(() => {
   if (!loggedIn.value) {
-    return 'Sign in to favorite and get notified about shows'
+    return `Sign in to save ${props.name}`
   }
   if (isFavorited.value) {
-    return `Remove ${props.name} from favorites`
+    return `Remove ${props.name} from your ${props.type === 'venue' ? 'venues' : 'favorites'}`
   }
-  return `Add ${props.name} to favorites`
+  return `Add ${props.name} to your ${props.type === 'venue' ? 'venues' : 'favorites'}`
 })
 </script>
 
 <template>
-  <UTooltip :text="tooltipText">
+  <UButton
+    v-if="labelled"
+    color="neutral"
+    :variant="isFavorited ? 'solid' : 'outline'"
+    size="sm"
+    :aria-label="isFavorited ? `Following ${name}` : `Follow ${name}`"
+    :loading="toggling"
+    class="rounded-full px-4"
+    @click.prevent.stop="handleClick"
+  >
+    {{ isFavorited ? 'Following' : 'Follow' }}
+  </UButton>
+  <UTooltip
+    v-else
+    :text="tooltipText"
+  >
     <button
       type="button"
-      :class="[
-        'rounded-full transition-all duration-200 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 flex items-center justify-center',
-        buttonSizeClasses,
-        isFavorited
-          ? 'text-red-500 hover:text-red-600'
-          : 'text-gray-400 hover:text-red-400',
-        !loggedIn && 'opacity-75',
-      ]"
+      class="look-heart"
+      :class="buttonSizeClasses"
+      :aria-label="tooltipText"
+      :aria-pressed="loggedIn ? isFavorited : undefined"
       :disabled="toggling"
       @click.prevent.stop="handleClick"
     >
@@ -122,3 +143,33 @@ const tooltipText = computed(() => {
     </button>
   </UTooltip>
 </template>
+
+<style scoped>
+/* The text colour at rest (ink, or white on a dark header), a yellow circle
+   when pointed at, filled red once saved */
+.look-heart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+  transition: background-color 0.14s;
+}
+
+.look-heart:hover {
+  background: var(--look-marker);
+  color: var(--look-on-marker);
+}
+
+.look-heart[aria-pressed="true"] {
+  color: #eb3200;
+}
+
+.look-heart:disabled {
+  cursor: wait;
+}
+</style>

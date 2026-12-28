@@ -85,9 +85,9 @@ const expander = computed(() => areaSampleExpander(count.value, preview.value.le
 <template>
   <div
     v-if="preview.length > 0"
-    class="border-t border-gray-200 px-4 py-3"
+    class="px-4 py-3"
   >
-    <p class="text-sm text-gray-600">
+    <p class="text-sm text-mute">
       {{ areaSampleHeading(count, areaName) }}
     </p>
 
@@ -100,7 +100,7 @@ const expander = computed(() => areaSampleExpander(count.value, preview.value.le
         :key="day.dayLabel"
       >
         <!-- Laid out as the email's listings are: a heading per day, then time, title, venue -->
-        <p class="border-b-2 border-gray-200 pb-1.5 text-[13px] font-semibold uppercase tracking-wide text-gray-700">
+        <p class="border-b-2 border-line pb-1.5 text-[13px] font-semibold uppercase tracking-wide text-ink">
           {{ day.dayLabel }}
         </p>
         <ul class="mt-1">
@@ -108,11 +108,14 @@ const expander = computed(() => areaSampleExpander(count.value, preview.value.le
           <li
             v-for="row in day.events"
             :key="row.id"
-            class="border-b border-gray-200 py-2.5 sm:grid sm:grid-cols-[4.25rem_1fr_11rem] sm:gap-x-2 sm:border-0 sm:py-1"
+            class="border-b border-line py-2.5 sm:grid sm:grid-cols-[4.25rem_1fr_11rem] sm:gap-x-2 sm:border-0 sm:py-1"
           >
-            <span class="block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-gray-500 sm:text-[13px] sm:font-normal sm:normal-case sm:tracking-normal">{{ row.time }}</span>
-            <span class="block min-w-0 text-[15px] font-medium text-gray-900 sm:text-[13px] sm:font-normal">{{ row.title }}</span>
-            <span class="block min-w-0 text-[13px] text-gray-500">{{ row.venue }}</span>
+            <span class="block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-mute sm:text-[13px] sm:font-normal sm:normal-case sm:tracking-normal">{{ row.time }}</span>
+            <span class="block min-w-0 text-[15px] font-medium text-ink sm:text-[13px] sm:font-normal">{{ row.title }}<span
+              v-if="row.kind"
+              class="ml-1.5 text-[12px] font-normal text-mute"
+            ><span class="sr-only">, </span>{{ row.kind }}</span></span>
+            <span class="block min-w-0 text-[13px] text-mute">{{ row.venue }}</span>
           </li>
         </ul>
       </div>
@@ -120,12 +123,12 @@ const expander = computed(() => areaSampleExpander(count.value, preview.value.le
 
     <p
       v-if="expander"
-      class="mt-3 flex flex-wrap gap-x-2 text-sm text-gray-600"
+      class="mt-3 flex flex-wrap gap-x-2 text-sm text-mute"
     >
       <span v-if="!expanded">{{ expander.more }}</span>
       <button
         type="button"
-        class="font-medium text-primary-700 hover:underline disabled:opacity-60"
+        class="look-link disabled:opacity-60"
         aria-controls="area-email-sample-list"
         :aria-expanded="expanded"
         :disabled="loadingAll"

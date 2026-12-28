@@ -347,7 +347,7 @@ function isVenueSelected(venueId: string): boolean {
             >
               <UIcon
                 :name="expandedRegions.has(region) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'"
-                class="w-4 h-4 text-gray-600"
+                class="w-4 h-4 text-mute"
               />
               <span class="region-name">{{ regionLabel(region, regionName) }}</span>
               <span class="option-count">{{ totalEvents }}</span>
@@ -396,7 +396,7 @@ function isVenueSelected(venueId: string): boolean {
                   <UIcon
                     v-if="showVenues"
                     :name="expandedCities.has(city) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'"
-                    class="w-3.5 h-3.5 text-gray-500"
+                    class="w-3.5 h-3.5 text-mute"
                   />
                   <span class="city-name">{{ city }}</span>
                   <span class="option-count">{{ cityTotal }}</span>
@@ -494,7 +494,7 @@ function isVenueSelected(venueId: string): boolean {
               <UIcon
                 v-if="showVenues"
                 :name="expandedCities.has(city) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'"
-                class="w-3.5 h-3.5 text-gray-500"
+                class="w-3.5 h-3.5 text-mute"
               />
               <span class="city-name">{{ city }}</span>
               <span class="option-count">{{ totalEvents }}</span>
@@ -606,23 +606,23 @@ function isVenueSelected(venueId: string): boolean {
   left: 0.625rem;
   width: 0.875rem;
   height: 0.875rem;
-  color: #9ca3af;
+  color: var(--look-mute);
   pointer-events: none;
 }
 
 .venue-search-input {
   width: 100%;
   padding: 0.5rem 0.75rem 0.5rem 2rem;
-  font-size: 0.8125rem;
-  border: 1px solid #d1d5db;
+  font-size: 0.9375rem;
+  color: var(--look-ink);
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
-  outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .venue-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+  border-color: var(--look-ink);
 }
 
 .venue-dropdown {
@@ -631,10 +631,10 @@ function isVenueSelected(venueId: string): boolean {
   left: 0;
   right: 0;
   margin-top: 0.25rem;
-  background: white;
-  border: 1px solid #d1d5db;
+  background: var(--look-paper);
+  border: 1px solid var(--look-line);
   border-radius: 0.375rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--look-ink) 14%, transparent);
   z-index: 50;
   max-height: 200px;
   overflow-y: auto;
@@ -646,7 +646,7 @@ function isVenueSelected(venueId: string): boolean {
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   text-align: left;
   background: none;
   border: none;
@@ -656,11 +656,11 @@ function isVenueSelected(venueId: string): boolean {
 
 .venue-dropdown-item:hover,
 .venue-dropdown-item.highlighted {
-  background-color: #f3f4f6;
+  background-color: var(--look-soft);
 }
 
 .venue-dropdown-item.highlighted {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--look-focus);
   outline-offset: -2px;
 }
 
@@ -676,7 +676,7 @@ function isVenueSelected(venueId: string): boolean {
   padding: 0.75rem;
   text-align: center;
   font-size: 0.8125rem;
-  color: #6b7280;
+  color: var(--look-mute);
 }
 
 /* Venue Chips */
@@ -695,10 +695,10 @@ function isVenueSelected(venueId: string): boolean {
   align-items: center;
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  color: #1d4ed8;
-  background-color: #eff6ff;
+  color: var(--look-ink);
+  background-color: var(--look-soft);
   border-radius: 9999px;
 }
 
@@ -712,23 +712,23 @@ function isVenueSelected(venueId: string): boolean {
   background: none;
   border: none;
   cursor: pointer;
-  color: #60a5fa;
+  color: var(--look-mute);
   transition: color 0.15s, background-color 0.15s;
 }
 
 .venue-chip-remove:hover {
-  color: #1d4ed8;
-  background-color: #dbeafe;
+  color: var(--look-ink);
+  background-color: var(--look-line);
 }
 
 /* Not applying just now: grey, still readable */
 .venue-chip.inactive {
-  color: #4b5563;
-  background-color: #f3f4f6;
+  color: var(--look-mute);
+  background-color: var(--look-soft);
 }
 
 .venue-chip.inactive .venue-chip-remove {
-  color: #9ca3af;
+  color: var(--look-mute);
   cursor: default;
 }
 
@@ -739,20 +739,20 @@ function isVenueSelected(venueId: string): boolean {
 
 .region-checkbox-btn:disabled .checkbox,
 .city-checkbox-btn:disabled .checkbox {
-  border-color: #d1d5db;
+  border-color: var(--look-line);
 }
 
 .region-checkbox-btn:disabled .checkbox.checked,
 .region-checkbox-btn:disabled .checkbox.partial,
 .city-checkbox-btn:disabled .checkbox.checked,
 .city-checkbox-btn:disabled .checkbox.partial {
-  border-color: #9ca3af;
-  background-color: #9ca3af;
+  border-color: var(--look-mute);
+  background-color: var(--look-mute);
 }
 
 /* Region styles */
 .region-group {
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--look-line);
   padding-bottom: 0.25rem;
 }
 
@@ -768,7 +768,7 @@ function isVenueSelected(venueId: string): boolean {
 }
 
 .region-header-row:hover {
-  background: #f3f4f6;
+  background: var(--look-soft);
 }
 
 .region-header {
@@ -777,9 +777,8 @@ function isVenueSelected(venueId: string): boolean {
   align-items: center;
   gap: 0.375rem;
   padding: 0.375rem 0.5rem;
-  font-size: 0.875rem;
   font-weight: 600;
-  color: #374151;
+  color: var(--look-ink);
   text-align: left;
   justify-content: flex-start;
   background: none;
@@ -821,7 +820,7 @@ function isVenueSelected(venueId: string): boolean {
 }
 
 .city-header-row:hover {
-  background: #f3f4f6;
+  background: var(--look-soft);
 }
 
 .city-header {
@@ -830,9 +829,7 @@ function isVenueSelected(venueId: string): boolean {
   align-items: center;
   gap: 0.375rem;
   padding: 0.375rem 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #374151;
+  color: var(--look-ink);
   text-align: left;
   background: none;
   border: none;
@@ -855,8 +852,7 @@ function isVenueSelected(venueId: string): boolean {
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
-  font-size: 0.8125rem;
-  color: #374151;
+  color: var(--look-ink);
   border-radius: 0.25rem;
   transition: background-color 0.15s;
   text-align: left;
@@ -866,12 +862,11 @@ function isVenueSelected(venueId: string): boolean {
 }
 
 .checkbox-option:hover {
-  background-color: #f3f4f6;
+  background-color: var(--look-soft);
 }
 
 .checkbox-option.active {
-  background-color: #eff6ff;
-  color: #1d4ed8;
+  font-weight: 600;
 }
 
 .venue-row {
@@ -888,13 +883,13 @@ function isVenueSelected(venueId: string): boolean {
   display: flex;
   align-items: center;
   padding: 0 0.5rem;
-  color: #6b7280;
+  color: var(--look-mute);
   border-radius: 0.25rem;
 }
 
 .venue-page-link:hover {
-  color: #2563eb;
-  background: #f3f4f6;
+  color: var(--look-ink);
+  background: var(--look-soft);
 }
 
 .venue-search-input:focus-visible,
@@ -906,20 +901,20 @@ function isVenueSelected(venueId: string): boolean {
 .venue-page-link:focus-visible,
 .venue-dropdown-item:focus-visible,
 .venue-chip-remove:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: -2px;
+  outline: 3px solid var(--look-focus);
+  outline-offset: -3px;
 }
 
 .venue-option {
-  font-size: 0.75rem;
+  font-size: 0.9375rem;
 }
 
 /* Checkbox styles */
 .checkbox {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1rem;
+  height: 1rem;
   border-radius: 0.1875rem;
-  border: 2px solid #d1d5db;
+  border: 1.5px solid var(--look-mute);
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -927,30 +922,30 @@ function isVenueSelected(venueId: string): boolean {
 }
 
 .checkbox.checked {
-  border-color: #2563eb;
-  background-color: #2563eb;
+  border-color: var(--look-ink);
+  background-color: var(--look-ink);
 }
 
 .checkbox.checked::after {
   content: '';
   width: 0.375rem;
   height: 0.25rem;
-  border-left: 1.5px solid white;
-  border-bottom: 1.5px solid white;
+  border-left: 2px solid var(--look-on-ink);
+  border-bottom: 2px solid var(--look-on-ink);
   transform: rotate(-45deg);
   margin-top: -1px;
 }
 
 .checkbox.partial {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--look-ink);
+  border-color: var(--look-ink);
 }
 
 .checkbox.partial::after {
   content: '';
   width: 0.5rem;
   height: 2px;
-  background: white;
+  background: var(--look-on-ink);
   border-radius: 1px;
 }
 
@@ -961,13 +956,13 @@ function isVenueSelected(venueId: string): boolean {
 
 /* Both meet 4.5:1 on their row, hovered or not */
 .option-count {
-  font-size: 0.6875rem;
-  color: #636b78;
+  font-size: 0.875rem;
+  color: var(--look-mute);
   margin-left: auto;
 }
 
 .checkbox-option.active .option-count {
-  color: #1d4ed8;
+  color: var(--look-mute);
 }
 
 /* Transitions */

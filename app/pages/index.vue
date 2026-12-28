@@ -1,68 +1,15 @@
 <script setup lang="ts">
-import type { EventFilters } from '~/composables/useEvents'
+import { nextTick } from 'vue'
+import type { HeadlineSection } from '~/lib/headline'
+import type { Event } from '~/composables/useEvents'
 import { MAP_EMPTY_MESSAGES } from '~/lib/eventFilters'
+import { typesetSize } from '~/lib/posterCard'
+import { peekIntent } from '~/lib/peekIntent'
 
-const { loggedIn, ready: sessionReady } = useUserSession()
-const { favorites, loading: favoritesLoading } = useFavorites()
+// Old links that filtered this page to saved events go to their own page
+definePageMeta({ middleware: ['saved-events-link'] })
+
 const { events, loading, error: eventsError, pagination, searchTotalCount, fetchEvents, searchEvents } = useEvents()
-const { attendance } = useEventAttendance()
-
-// Fetch user preferences to check for taste profile
-const hasTasteProfile = ref(false)
-const preferencesLoading = ref(false)
-
-async function fetchUserPreferences() {
-  if (!loggedIn.value) {
-    hasTasteProfile.value = false
-    return
-  }
-  preferencesLoading.value = true
-  try {
-    const prefs = await $fetch('/api/user/preferences')
-    hasTasteProfile.value = prefs.hasTasteProfile ?? false
-  } catch {
-    hasTasteProfile.value = false
-  } finally {
-    preferencesLoading.value = false
-  }
-}
-
-// Fetch on mount and when login changes
-onMounted(() => {
-  if (loggedIn.value) {
-    fetchUserPreferences()
-  }
-})
-
-watch(loggedIn, (isLoggedIn) => {
-  if (isLoggedIn) {
-    fetchUserPreferences()
-  } else {
-    hasTasteProfile.value = false
-  }
-})
-
-// Computed state for hero section - wait for session, favorites, and preferences to load
-const heroReady = computed(() => {
-  // If session isn't ready yet, we're loading
-  if (!sessionReady.value) return false
-  // If not logged in, we're ready (no favorites to load)
-  if (!loggedIn.value) return true
-  // If logged in but favorites or preferences still loading, not ready
-  if (favoritesLoading.value || preferencesLoading.value) return false
-  return true
-})
-
-// Determine hero state - user has set up interests if they have a taste profile OR favorites
-const hasFavorites = computed(() => {
-  // If user has a taste profile, they've set up interests
-  if (hasTasteProfile.value) return true
-  // Also check traditional favorites
-  return favorites.value.artists.length > 0 ||
-    favorites.value.venues.length > 0 ||
-    favorites.value.genres.length > 0 ||
-    favorites.value.eventTypes.length > 0
-})
 
 // Fetch venues and genres for filters
 const { data: venuesData } = await useFetch('/api/venues')
@@ -94,92 +41,97 @@ const { currentFilters, waitingForArea, start: startEventList, stop: stopEventLi
 onMounted(startEventList)
 onUnmounted(stopEventList)
 
-// Refetch when attendance changes and myEvents filter is active
-watch(attendance, () => {
-  if (currentFilters.value.myEvents) {
-    fetchEvents(currentFilters.value)
+// A part of the headline was pressed: show the filter that sets it
+const { open: openSidebarSection, toggle: toggleSidebarSection, openSection } = useSidebarSections()
+const sidebarEl = ref<HTMLElement | null>(null)
+const sidebarRef = ref<{ showFilters: () => void } | null>(null)
+const phoneBar = ref<{ openSheet: (key: 'when' | 'where' | 'what' | 'forYou') => void, openSearch: () => void } | null>(null)
+// The phone bar had to shorten an answer, so the filters are spelled out under it
+const barShortened = ref(false)
+
+async function openFilter(section: HeadlineSection) {
+  // Below `lg` the filters open in a sheet from the phone bar
+  if (!window.matchMedia('(min-width: 64rem)').matches) {
+    if (section === 'search') phoneBar.value?.openSearch()
+    else phoneBar.value?.openSheet(section)
+    return
   }
-}, { deep: true })
-
-// Ref to sidebar component for calling methods (desktop)
-const sidebarRef = ref<{
-  openChatWithMessage: (message: string) => void
-} | null>(null)
-
-
-// Ref to floating chat button for calling methods (mobile/tablet)
-const floatingChatRef = ref<{
-  openWithMessage: (message: string) => void
-} | null>(null)
-
-// Hero chat input
-const heroChatInput = ref('')
-const heroChatInputRef = ref<HTMLInputElement | null>(null)
-const heroSuggestions = [
-  { icon: '✨', text: 'Recommend something for me' },
-  { icon: '⭐', text: "What's happening this weekend?" },
-]
-
-function focusHeroInput() {
-  // Only focus if user is at the top of the page
-  if (window.scrollY < 100) {
-    heroChatInputRef.value?.focus()
+  // Pressing the part whose section is open closes it
+  if (section !== 'search' && section === openBeside.value) {
+    toggleSidebarSection(section)
+    return
   }
+  sidebarRef.value?.showFilters()
+  if (section !== 'search') openSidebarSection(section)
+  await nextTick()
+  const target = section === 'search'
+    ? sidebarEl.value?.querySelector<HTMLElement>('input[type="text"], input[type="search"]')
+    : sidebarEl.value?.querySelector<HTMLElement>(`[data-sidebar-section="${section}"]`)
+  target?.focus()
 }
 
-function submitHeroChat(messageOrEvent?: string | Event) {
-  const query = typeof messageOrEvent === 'string' ? messageOrEvent : heroChatInput.value.trim()
-  if (!query) return
-
-  // Check if we're on desktop (lg breakpoint = 1024px) or mobile/tablet
-  const isDesktop = window.innerWidth >= 1024
-
-  if (isDesktop) {
-    // Expand sidebar if collapsed
-    if (sidebarCollapsed.value) {
-      sidebarCollapsed.value = false
-    }
-    // Open the chat sidebar on desktop
-    sidebarRef.value?.openChatWithMessage(query)
-  } else {
-    // Open the floating chat drawer on mobile/tablet
-    floatingChatRef.value?.openWithMessage(query)
+// In the list view, the poster of the row being pointed at (or its title set
+// as a card, when it has none) is laid over the filters, where there is a pointer
+const { formatTime } = useEventTime()
+const canPeek = ref(false)
+const peekEvent = ref<Event | null>(null)
+// The last poster shown stays while it fades out
+const peekShown = ref<Event | null>(null)
+// A poster that will not load gives way to the title card
+const peekFailed = ref(false)
+// While someone is typing or choosing in the filters, the preview must not hide them
+const sidebarFocused = ref(false)
+let hoverQuery: ReturnType<typeof window.matchMedia> | null = null
+const onHoverChange = () => { canPeek.value = hoverQuery?.matches ?? false }
+onMounted(() => {
+  // A laptop with a touch screen can switch between pointer and touch
+  hoverQuery = window.matchMedia('(hover: hover)')
+  onHoverChange()
+  hoverQuery.addEventListener('change', onHoverChange)
+})
+onBeforeUnmount(() => hoverQuery?.removeEventListener('change', onHoverChange))
+function showPeek(event: Event | null) {
+  peekEvent.value = event
+  if (event && event.id !== peekShown.value?.id) {
+    peekShown.value = event
+    peekFailed.value = false
   }
-
-  heroChatInput.value = ''
 }
+// Sweeping the pointer down the list previews only the row it stops on
+const peekWait = peekIntent<Event>({ firstDelay: 250, switchDelay: 120, onChange: showPeek, key: e => e.id })
+const onPeek = peekWait.want
+onBeforeUnmount(peekWait.stop)
+function onSidebarFocusOut(e: FocusEvent) {
+  const next = e.relatedTarget as Node | null
+  if (!next || !(e.currentTarget as HTMLElement).contains(next)) sidebarFocused.value = false
+}
+const peekPoster = computed(() => peekFailed.value ? null : peekShown.value?.imageUrl ?? null)
+const peekOn = computed(() => canPeek.value
+  && viewMode.value === 'compact'
+  && sidebarTab.value === 'filters'
+  && !sidebarFocused.value
+  && !!peekEvent.value)
+// With no poster, the title set large as on the posters view
+const { getEventTypeLabel } = useEventTypeLabels()
+const peekKind = computed(() => peekShown.value ? getEventTypeLabel(peekShown.value.eventType) : null)
 
-// Track active sidebar tab for dynamic width
+const peekWhen = computed(() => {
+  const event = peekShown.value
+  if (!event) return ''
+  const timezone = event.venue?.region?.timezone || 'America/New_York'
+  const day = new Date(event.startsAt).toLocaleDateString('en-US', { weekday: 'long', timeZone: timezone })
+  const time = event.startTimeUnknown ? null : formatTime(event.startsAt, timezone)
+  const place = eventLocationName(event)
+  return [time ? `${day} ${time}` : day, place].filter(Boolean).join(' at ')
+})
+
+// The sidebar widens while it shows the chat
 const sidebarTab = ref<'filters' | 'chat'>('filters')
+// The section open beside the sentence; none while the chat is in the filters' place
+const openBeside = computed(() => sidebarTab.value === 'filters' ? openSection.value : null)
 
 function handleTabChange(tab: 'filters' | 'chat') {
   sidebarTab.value = tab
-}
-
-// Sidebar collapse state - persist in localStorage
-const sidebarCollapsed = ref(false)
-onMounted(() => {
-  const saved = localStorage.getItem('sidebarCollapsed')
-  if (saved === 'true') {
-    sidebarCollapsed.value = true
-  }
-})
-watch(sidebarCollapsed, (newValue) => {
-  localStorage.setItem('sidebarCollapsed', String(newValue))
-})
-
-// Playlist banner dismiss state (resets after 7 days)
-const playlistBannerDismissed = ref(false)
-onMounted(() => {
-  const dismissedAt = localStorage.getItem('playlistBannerDismissedAt')
-  if (dismissedAt) {
-    const daysSinceDismissed = (Date.now() - parseInt(dismissedAt)) / (1000 * 60 * 60 * 24)
-    playlistBannerDismissed.value = daysSinceDismissed < 7
-  }
-})
-function dismissPlaylistBanner() {
-  playlistBannerDismissed.value = true
-  localStorage.setItem('playlistBannerDismissedAt', String(Date.now()))
 }
 
 // Track if we're in search mode
@@ -243,24 +195,24 @@ async function loadMore() {
 
 const config = useRuntimeConfig()
 const siteUrl = config.public.siteUrl
-const { regionName, loaded: regionLoaded } = useCurrentRegion()
+const { regionName } = useCurrentRegion()
 
 useSeoMeta({
-  title: 'AroundHere - Live Shows',
-  description: () => `Find live music events, concerts, and shows in ${regionName.value}. Browse upcoming shows at local venues.`,
+  title: 'AroundHere.live - Local music and events',
+  description: () => `Music, comedy, theater and other events in ${regionName.value}, listed by day.`,
   // Open Graph (no region for sharing)
-  ogTitle: 'AroundHere - Discover Live Events Near You',
-  ogDescription: 'Find live music, concerts, comedy shows, and local events. Browse upcoming performances at venues near you.',
+  ogTitle: 'AroundHere.live - Local music and events',
+  ogDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
   ogUrl: siteUrl,
   ogType: 'website',
-  ogImage: `${siteUrl}/og-image.png`,
+  ogImage: `${siteUrl}/og-image.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
-  twitterTitle: 'AroundHere - Discover Live Events Near You',
-  twitterDescription: 'Find live music, concerts, comedy, and local events at venues near you.',
-  twitterImage: `${siteUrl}/og-image.png`,
+  twitterTitle: 'AroundHere.live - Local music and events',
+  twitterDescription: 'Music, comedy, theater and other events at local venues, listed by day.',
+  twitterImage: `${siteUrl}/og-image.png?v=2`,
 })
 
 useHead({
@@ -272,316 +224,114 @@ useHead({
 
 <template>
   <div class="px-2 sm:px-0">
-    <!-- Hero Section -->
-    <div
-      class="text-white py-6 px-4 sm:py-8 sm:px-6 rounded-lg sm:rounded-xl mb-4 sm:mb-8"
-      style="background: radial-gradient(ellipse at center, #374151 0%, #1f2937 60%, #111827 100%);"
-    >
-      <div class="flex flex-col md:flex-row items-center gap-4 md:gap-8">
-        <!-- Content changes based on user state -->
-        <div class="flex-1 w-full">
-          <!-- Loading state while session/favorites load -->
-          <template v-if="!heroReady">
-            <div class="animate-pulse">
-              <div class="h-6 md:h-7 bg-gray-700 rounded w-2/3 mb-3 mx-auto md:mx-0" />
-              <div class="h-4 bg-gray-700 rounded w-full mb-2 mx-auto md:mx-0" />
-              <div class="h-4 bg-gray-700 rounded w-3/4 mb-4 mx-auto md:mx-0" />
-              <div class="flex gap-3 justify-center md:justify-start">
-                <div class="h-10 w-32 bg-gray-700 rounded-lg" />
-                <div class="h-10 w-28 bg-gray-700 rounded-lg" />
-              </div>
-            </div>
-          </template>
-
-          <!-- State 1: Anonymous user - prompt to sign in -->
-          <template v-else-if="!loggedIn">
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Discover live music<TypeWriter
-                v-if="regionLoaded"
-                :text="` in ${regionName}`"
-                :delay="40"
-                :start-delay="100"
-              />
-            </h2>
-            <p class="text-gray-300 mb-4 text-center md:text-left">
-              Follow your favorite artists and venues. Get notified when they have upcoming shows.
-            </p>
-            <div class="flex flex-wrap gap-3 justify-center md:justify-start">
-              <NuxtLink
-                to="/login"
-                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-gray-900 font-semibold rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                Get Started
-                <UIcon
-                  name="i-heroicons-arrow-right"
-                  class="w-4 h-4"
-                />
-              </NuxtLink>
-              <NuxtLink
-                to="/how-it-works"
-                class="inline-flex items-center gap-2 px-5 py-2.5 border border-gray-500 text-gray-300 font-medium rounded-lg hover:bg-gray-800 hover:border-gray-400 transition-colors"
-              >
-                How It Works
-              </NuxtLink>
-            </div>
-          </template>
-
-          <!-- State 2: Logged in but no interests - prompt to add interests -->
-          <template v-else-if="!hasFavorites">
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Welcome! Let's personalize your experience.
-            </h2>
-            <p class="text-gray-300 mb-4 text-center md:text-left">
-              Tell us what you're into to get personalized recommendations and notifications.
-            </p>
-            <div class="flex flex-wrap gap-3 justify-center md:justify-start">
-              <NuxtLink
-                to="/interests"
-                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-gray-900 font-semibold rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <UIcon
-                  name="i-heroicons-heart-solid"
-                  class="w-4 h-4 text-red-500"
-                />
-                Add Interests
-              </NuxtLink>
-              <span class="text-gray-400 text-sm self-center">
-                takes less than a minute
-              </span>
-            </div>
-          </template>
-
-          <!-- State 3: Has favorites - show chat interface -->
-          <template v-else>
-            <h2 class="text-lg md:text-xl font-semibold mb-3 text-center md:text-left">
-              Ask me about local events<TypeWriter
-                v-if="regionLoaded"
-                :text="` in ${regionName}`"
-                :delay="40"
-                :start-delay="100"
-                @complete="focusHeroInput"
-              />
-            </h2>
-
-            <!-- Input Form -->
-            <form
-              class="flex gap-2 mb-3"
-              @submit.prevent="submitHeroChat"
-            >
-              <div class="flex-1 relative">
-                <input
-                  ref="heroChatInputRef"
-                  v-model="heroChatInput"
-                  type="text"
-                  placeholder="Type your question here"
-                  class="hero-chat-input w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                >
-              </div>
-              <button
-                type="submit"
-                class="px-4 py-3 bg-green-500 hover:bg-green-600 rounded-lg transition-colors flex items-center justify-center"
-                :disabled="!heroChatInput.trim()"
-                aria-label="Send message"
-              >
-                <UIcon
-                  name="i-heroicons-arrow-right"
-                  class="w-5 h-5 text-white"
-                  aria-hidden="true"
-                />
-              </button>
-            </form>
-
-            <!-- Suggestion Chips + Playlist Link -->
-            <div class="flex flex-wrap items-center gap-2 justify-center md:justify-start">
-              <button
-                v-for="suggestion in heroSuggestions"
-                :key="suggestion.text"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-transparent border border-gray-600 rounded-full text-sm text-gray-300 hover:bg-gray-800 hover:border-gray-500 transition-colors"
-                @click="submitHeroChat(suggestion.text)"
-              >
-                <span class="brightness-200 contrast-125">{{ suggestion.icon }}</span>
-                {{ suggestion.text }}
-              </button>
-              <span class="text-gray-500 hidden md:inline">|</span>
-              <span class="text-gray-400 text-sm hidden md:inline">Preview artists on</span>
-              <NuxtLink
-                to="/playlist"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1DB954] hover:bg-[#1ed760] rounded-full text-sm text-white font-medium transition-colors"
-              >
-                <SpotifyIcon class="w-4 h-4" />
-                <span class="hidden md:inline">Our Playlist</span>
-                <span class="md:hidden">Preview Artists</span>
-              </NuxtLink>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-
     <!-- Two-column layout on lg+ screens -->
     <div class="lg:flex lg:gap-6">
       <!-- Sidebar with Tabs - Desktop only -->
       <aside
+        ref="sidebarEl"
         class="hidden lg:block flex-shrink-0 transition-all duration-300 ease-in-out relative"
-        :class="sidebarCollapsed ? 'lg:w-0' : (sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72')"
+        :class="sidebarTab === 'chat' ? 'lg:w-[28rem]' : 'lg:w-72'"
+        @focusin="sidebarFocused = true"
+        @focusout="onSidebarFocusOut"
       >
         <div class="sticky top-4 flex flex-col relative">
           <div
-            v-show="!sidebarCollapsed"
-            class="border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden flex flex-col"
+            class="flex flex-col"
             :class="sidebarTab === 'chat' ? 'h-[calc(100vh-6rem)]' : ''"
           >
-            <SidebarTabs
+            <HomeSidebar
               ref="sidebarRef"
               :venues="venues"
               :genres="genres"
               :genre-labels="genreLabels"
               :facets="facets"
               :result-count="events.length"
-              @tab-change="handleTabChange"
+              @view-change="handleTabChange"
             />
           </div>
 
-          <!-- Collapse Button - sticks out from left edge -->
-          <button
-            v-show="!sidebarCollapsed"
-            class="absolute left-0 top-32 -translate-x-full bg-white border border-gray-200 border-r-0 rounded-l-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            aria-label="Collapse sidebar"
-            @click="sidebarCollapsed = !sidebarCollapsed"
+          <div
+            v-if="peekShown"
+            class="look-peek"
+            :class="{ on: peekOn }"
+            aria-hidden="true"
           >
-            <UIcon
-              name="i-heroicons-chevron-left"
-              class="w-3.5 h-3.5 text-gray-600"
-              aria-hidden="true"
-            />
-          </button>
-
-          <!-- Expand Button - shows as a vertical tab when collapsed -->
-          <button
-            v-show="sidebarCollapsed"
-            class="absolute -left-6 top-32 z-30 bg-white border border-gray-200 border-l-0 rounded-r-md py-4 px-1.5 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            aria-label="Expand sidebar"
-            @click="sidebarCollapsed = !sidebarCollapsed"
-          >
-            <UIcon
-              name="i-heroicons-chevron-right"
-              class="w-3.5 h-3.5 text-gray-600"
-              aria-hidden="true"
-            />
-          </button>
+            <!-- A new element for each event, so the last poster never sits
+                 under the next event's title while its own loads -->
+            <img
+              v-if="peekPoster"
+              :key="peekShown.id"
+              :src="peekPoster"
+              alt=""
+              @error="peekFailed = true"
+            >
+            <div
+              v-else
+              class="look-typeset"
+            >
+              <span
+                class="look-typeset-title"
+                :class="typesetSize(peekShown.title)"
+              >{{ peekShown.title }}</span>
+              <span
+                v-if="peekKind"
+                class="look-typeset-kind"
+              >{{ peekKind }}</span>
+            </div>
+            <!-- The title is on the card itself when there is no poster -->
+            <p
+              v-if="peekPoster"
+              class="font-display font-bold text-[17px] leading-tight mt-2.5"
+            >
+              {{ peekShown.title }}
+            </p>
+            <p
+              class="text-sm text-mute"
+              :class="{ 'mt-2.5': !peekPoster }"
+            >
+              {{ peekWhen }}
+            </p>
+          </div>
         </div>
       </aside>
 
       <!-- Main Content -->
-      <main class="flex-1 min-w-0">
-        <!-- Compact Filters - Mobile/Tablet only -->
-        <div class="lg:hidden">
-          <EventFilters
-            :venues="venues"
-            :genres="genres"
-            :genre-labels="genreLabels"
-            :facets="facets"
-          />
-        </div>
+      <div class="flex-1 min-w-0">
+        <PhoneFilterBar
+          ref="phoneBar"
+          v-model:view-mode="viewMode"
+          v-model:shortened="barShortened"
+          :venues="venues"
+          :genres="genres"
+          :genre-labels="genreLabels"
+          :facets="facets"
+          :total="isSearching ? events.length : pagination.total"
+          :result-count="events.length"
+          :loading="loading || waitingForArea"
+        />
 
-        <!-- Feedback Banner -->
-        <div
-          v-if="!playlistBannerDismissed"
-          class="flex items-center justify-between gap-3 mb-3 px-3 py-2 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg"
-        >
-          <div class="flex items-center gap-2 text-sm text-gray-900">
-            <UIcon
-              name="i-heroicons-chat-bubble-left-right"
-              class="w-4 h-4 flex-shrink-0 text-blue-600"
-            />
-            <span>Know about a show that isn't listed? <NuxtLink
-              to="/events/submit"
-              class="font-medium underline hover:text-gray-700"
-            >Submit an event</NuxtLink> — or send us feedback at <a
-              href="mailto:whatsup@aroundhere.live"
-              class="font-medium underline hover:text-gray-700"
-            >whatsup@aroundhere.live</a></span>
-          </div>
-          <button
-            class="text-gray-500 hover:text-gray-700 p-1 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded"
-            aria-label="Dismiss banner"
-            @click="dismissPlaylistBanner"
-          >
-            <UIcon
-              name="i-heroicons-x-mark"
-              class="w-4 h-4"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+        <HomeHeadline
+          v-model:view-mode="viewMode"
+          :venues="venues"
+          :genre-labels="genreLabels"
+          :facets="facets"
+          :total="isSearching ? events.length : pagination.total"
+          :loading="loading || waitingForArea"
+          :spell-out="barShortened"
+          :open-section="openBeside"
+          @open="openFilter"
+        />
 
-        <!-- Results Header -->
         <div class="flex flex-col gap-1 mb-3 sm:mb-4 px-1">
-          <div class="flex justify-between items-center">
-            <h2 class="text-sm sm:text-lg font-semibold text-gray-700">
-              <span v-if="loading || waitingForArea">Loading...</span>
-              <span v-else-if="isSearching">
-                {{ events.length }} result{{ events.length !== 1 ? 's' : '' }} for "{{ currentFilters.q }}"
-              </span>
-              <span v-else>
-                {{ events.length }} of {{ pagination.total }} events
-              </span>
-            </h2>
-
-            <!-- View Toggle Buttons -->
-            <div
-              class="flex gap-1 bg-gray-100 rounded-lg p-1"
-              role="group"
-              aria-label="View mode"
-            >
-              <button
-                :class="[
-                  'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                  viewMode === 'card'
-                    ? 'bg-white shadow-sm text-primary-600'
-                    : 'text-gray-600 hover:text-gray-800'
-                ]"
-                aria-label="Card view"
-                :aria-pressed="viewMode === 'card'"
-                @click="viewMode = 'card'"
-              >
-                <UIcon
-                  name="i-heroicons-squares-2x2"
-                  class="w-4 h-4 sm:w-5 sm:h-5"
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                :class="[
-                  'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                  viewMode === 'compact'
-                    ? 'bg-white shadow-sm text-primary-600'
-                    : 'text-gray-600 hover:text-gray-800'
-                ]"
-                aria-label="Compact view"
-                :aria-pressed="viewMode === 'compact'"
-                @click="viewMode = 'compact'"
-              >
-                <UIcon
-                  name="i-heroicons-bars-3"
-                  class="w-4 h-4 sm:w-5 sm:h-5"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-          </div>
           <!-- Hint when no results but there are results without filters -->
           <div
             v-if="isSearching && events.length === 0 && searchTotalCount > 0 && !loading"
-            class="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 px-3 py-2 rounded-md"
+            class="look-on-soft flex flex-wrap items-center gap-x-2 rounded-md bg-soft px-3 py-2 text-sm"
           >
-            <UIcon
-              name="i-heroicons-exclamation-triangle"
-              class="w-4 h-4"
-            />
             <span>No results with current filters, but {{ searchTotalCount }} found in all events.</span>
             <button
-              class="font-medium underline"
+              type="button"
+              class="look-link"
               @click="searchAllEvents"
             >
               Clear filters
@@ -590,15 +340,12 @@ useHead({
           <!-- Hint when there ARE results but more exist outside filters -->
           <div
             v-else-if="isSearching && moreResultsOutsideFilters > 0 && !loading"
-            class="flex items-center gap-2 text-sm text-gray-600"
+            class="flex flex-wrap items-center gap-x-2 text-sm text-mute"
           >
-            <UIcon
-              name="i-heroicons-information-circle"
-              class="w-4 h-4"
-            />
             <span>{{ moreResultsOutsideFilters }} more result{{ moreResultsOutsideFilters !== 1 ? 's' : '' }} outside current filters</span>
             <button
-              class="text-primary-600 hover:text-primary-700 font-medium underline"
+              type="button"
+              class="look-link"
               @click="searchAllEvents"
             >
               Search all events
@@ -615,52 +362,43 @@ useHead({
           :active-event-types="currentFilters.eventTypes"
           :recommendation-reasons="recommendationReasons"
           :recommendation-scores="recommendationScores"
+          @peek="onPeek"
         />
 
         <!-- Load More / Pagination -->
         <div
           v-if="pagination.hasMore && !loading"
-          class="mt-4 sm:mt-6 text-center pb-4"
+          class="mt-6 text-center"
         >
-          <UButton
-            color="primary"
-            variant="soft"
-            size="md"
-            class="w-full sm:w-auto"
+          <button
+            type="button"
+            class="look-choice"
             @click="loadMore"
           >
-            Show More Days
-          </UButton>
-          <p class="text-xs sm:text-sm text-gray-600 mt-2">
+            Show more days
+          </button>
+          <p class="mt-2 text-sm text-mute">
             Showing {{ events.length }} of {{ pagination.total }} events
           </p>
         </div>
-      </main>
+
+        <!-- At the foot of the list, for whoever has looked through what's on -->
+        <p
+          v-if="!loading"
+          class="mt-8 border-t border-line pt-4 text-sm text-mute"
+        >
+          Know about an event that isn't listed? <NuxtLink
+            to="/events/submit"
+            class="look-link"
+          >Submit it</NuxtLink>, <NuxtLink
+            to="/contact"
+            class="look-link"
+          >suggest a venue</NuxtLink>, or write to <a
+            href="mailto:whatsup@aroundhere.live"
+            class="look-link"
+          >whatsup@aroundhere.live</a>.
+        </p>
+      </div>
     </div>
-
-    <BackToTop />
-
-    <!-- Floating Chat Button - Mobile/Tablet only (hidden on desktop) -->
-    <FloatingChatButton ref="floatingChatRef" />
   </div>
 </template>
-
-<style>
-/* Override global input styles for hero chat input */
-.hero-chat-input {
-  color: white !important;
-  caret-color: white;
-}
-
-.hero-chat-input::placeholder {
-  color: #9ca3af !important;
-}
-
-/* Fade transition for region name */
-.fade-enter-active {
-  transition: opacity 0.4s ease;
-}
-.fade-enter-from {
-  opacity: 0;
-}
-</style>

@@ -71,6 +71,8 @@ export default defineEventHandler(async (event) => {
           slug: true,
           city: true,
           state: true,
+          // The page lists the visitor's area's shows first and the rest apart
+          region: { select: { id: true, slug: true, name: true, timezone: true } },
         },
       },
       eventArtists: {

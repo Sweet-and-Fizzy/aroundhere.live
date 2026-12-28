@@ -6,7 +6,9 @@ import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../s
 import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } from '../../utils/event-query'
 import { accountArea, usableAreaIds, USABLE_AREA } from '../../utils/account-area'
 import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
+import { isKindAskedFor } from '../../utils/event-kinds'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
+import { savedEventsCondition } from '../../utils/saved-events'
 
 const DEFAULT_TIMEZONE = 'America/New_York'
 
@@ -96,18 +98,22 @@ export default defineEventHandler(async (event) => {
       recommendEndDate,
       [], // no excluded events
       100, // limit (not really used)
-      areaIds
+      areaIds,
+      userProfile.favoriteEventTypes
     )
     const mapVenueIds = filters.mapVenueIds
     // With a map area, venues and towns named beside it are kept to as well
     const namedVenueIds = filters.venueIds?.length ? filters.venueIds : filters.venueId ? [filters.venueId] : undefined
     const namedCities = filters.cities?.length ? filters.cities : undefined
-    const candidateEvents = mapVenueIds
+    const placedEvents = mapVenueIds
       ? areaEvents.filter(candidate => !!candidate.venue &&
           mapVenueIds.includes(candidate.venue.id) &&
           (!namedVenueIds || namedVenueIds.includes(candidate.venue.id)) &&
           (!namedCities || (!!candidate.venue.city && namedCities.includes(candidate.venue.city))))
       : areaEvents
+    // Picks have any kind the person likes unless the request asks for music
+    const kinds = { ...filters, musicOnly: query.musicOnly === 'true' }
+    const candidateEvents = placedEvents.filter(candidate => isKindAskedFor(kinds, candidate))
 
     console.log('[Events API] Found', candidateEvents.length, 'candidate events for recommendations')
 
@@ -174,19 +180,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const conditions = eventFilterConditions(filters)
-  // Filter by user's attendance status
-  if (myEvents && userId) {
-    conditions.push({
-      userAttendance: {
-        some: {
-          userId,
-          ...(myEvents !== 'all' && {
-            status: myEvents.toUpperCase() as 'INTERESTED' | 'GOING',
-          }),
-        },
-      },
-    })
-  }
+  // The visitor's saved events: none at all when no one is signed in
+  const saved = savedEventsCondition(myEvents, userId)
+  if (saved) conditions.push(saved)
   const finalWhere: Prisma.EventWhereInput = { AND: conditions }
 
   // Fetch events with related data

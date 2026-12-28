@@ -40,13 +40,13 @@ beforeEach(() => {
 
 describe('findCandidateEvents', () => {
   it('finds nothing, and asks the database nothing, when there is no area', async () => {
-    expect(await findCandidateEvents(from, to, [], 50, [])).toEqual([])
+    expect(await findCandidateEvents(from, to, [], 50, [], [])).toEqual([])
     expect(queryRaw).not.toHaveBeenCalled()
     expect(eventFindMany).not.toHaveBeenCalled()
   })
 
   it('keeps to the areas it is given', async () => {
-    await findCandidateEvents(from, to, [], 50, ['pv'])
+    await findCandidateEvents(from, to, [], 50, ['pv'], [])
     expect(queryRaw).toHaveBeenCalledOnce()
     const sql = (queryRaw.mock.lastCall![0] as string[]).join('?')
     expect(sql).toContain('"regionId" = ANY(?)')
@@ -55,7 +55,7 @@ describe('findCandidateEvents', () => {
   })
 
   it('keeps to the areas it is given when some events are excluded', async () => {
-    await findCandidateEvents(from, to, ['e1'], 50, ['pv', 'ct'])
+    await findCandidateEvents(from, to, ['e1'], 50, ['pv', 'ct'], [])
     const sql = (queryRaw.mock.lastCall![0] as string[]).join('?')
     expect(sql).toContain('"regionId" = ANY(?)')
     expect(boundValues(queryRaw.mock.lastCall!)).toContainEqual(['pv', 'ct'])
@@ -78,6 +78,9 @@ describe('findFavoriteArtistEvents', () => {
     const where = eventFindMany.mock.lastCall![0].where
     expect(where.regionId).toBe('pv')
     expect(where.region).toEqual({ isPublic: true })
+    // Nothing waiting for review, and nothing private
+    expect(where.reviewStatus).toBe('APPROVED')
+    expect(where.OR).toEqual([{ eventType: null }, { eventType: { not: 'PRIVATE' } }])
   })
 })
 

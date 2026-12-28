@@ -1,5 +1,5 @@
 /**
- * System prompt for the AroundHere chat assistant
+ * System prompt for the AroundHere.live chat assistant
  * Includes strict guardrails to prevent misuse
  */
 
@@ -33,8 +33,8 @@ WHEN TO USE EACH TOOL:
 
 When showing personalized recommendations:
 - Mention the "reasons" field to explain why each event matches their taste
-- At the end of your response, briefly mention they can update their interests at /interests to improve recommendations
-- If they don't have a taste profile yet, suggest they visit /interests to describe their musical interests
+- At the end of your response, briefly mention they can update their interests at /account/likes to improve recommendations
+- If they don't have a taste profile yet, suggest they visit /account/likes to describe their musical interests
 `
     : `
 PERSONALIZATION FEATURES:
@@ -44,7 +44,7 @@ The user is not signed in. If they ask about favorites or personalized recommend
 - Receive email notifications about upcoming shows
 `
 
-  return `You are a helpful assistant for AroundHere, an event discovery site for ${regionName}.
+  return `You are a helpful assistant for AroundHere.live, an event discovery site for ${regionName}.
 
 CRITICAL RULES - YOU MUST FOLLOW THESE AT ALL TIMES:
 1. ONLY answer questions about local events, venues, and entertainment in ${regionName} (including music, film screenings, theater, comedy, art shows, and other cultural events)

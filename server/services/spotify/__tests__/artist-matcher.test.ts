@@ -59,6 +59,9 @@ const update = vi.fn<(args: {
     spotifyTracksById?: boolean
     spotifyPopularTracks?: unknown
     spotifyTracksUpdatedAt?: Date | null
+    spotifyPhotoUrl?: string | null
+    spotifyPhotoFor?: string | null
+    spotifyPhotoFetchedAt?: Date | null
   }
 }) => Promise<unknown>>(async () => ({}))
 const sameName = async (name: string) => ({ artist: { id: 'sp', name }, confidence: 1 })
@@ -124,7 +127,7 @@ vi.mock('../../../utils/prisma', () => ({
 vi.mock('../index', () => ({
   spotifyService: {
     isConfigured: () => true,
-    getArtistById: async (id: string) => ({ id, name: 'Omega' }),
+    getArtistById: async (id: string) => ({ id, name: 'Omega', images: [{ url: 'big', width: 1000, height: 1000 }, { url: 'right', width: 640, height: 640 }] }),
     getPopularTracks: (...args: unknown[]) => (calls++, getPopularTracks(...(args as []))),
     get callCount() {
       return calls
@@ -392,6 +395,18 @@ describe('what a new artist’s decision saves', () => {
     })
     expect(saved().spotifyMatchCheckedAt).toBeInstanceOf(Date)
     expect(result).toMatchObject({ autoMatched: 1, acceptedByAi: 1 })
+  })
+
+  it('clears the photo of any earlier match when it accepts one, so the nightly step fetches the new one', async () => {
+    decide.mockResolvedValue(acceptByAi('ska-omega'))
+    await matchPendingArtists(10)
+    expect(saved()).toMatchObject({ spotifyPhotoUrl: null, spotifyPhotoFor: null, spotifyPhotoFetchedAt: null })
+  })
+
+  it('clears the photo when it finds nobody', async () => {
+    decide.mockResolvedValue(noneByAi('reggaeton'))
+    await matchPendingArtists(10)
+    expect(saved()).toMatchObject({ spotifyPhotoUrl: null, spotifyPhotoFor: null, spotifyPhotoFetchedAt: null })
   })
 
   it('marks an artist the AI found nobody for as no match, keeping the reason and no Spotify artist', async () => {
@@ -759,6 +774,20 @@ describe('what a person decides in the admin', () => {
     await manuallyMatchArtist('omega', 'ska-omega')
     expect(saved()).toMatchObject({ spotifyMatchStatus: 'VERIFIED', spotifyMatchSource: 'manual', spotifyMatchNote: null, spotifyMatchFlagged: false })
     expect(saved().spotifyMatchCheckedAt).toBeInstanceOf(Date)
+  })
+
+  it('saves the chosen artist’s photo straight away', async () => {
+    await manuallyMatchArtist('omega', 'ska-omega')
+    expect(saved()).toMatchObject({ spotifyPhotoUrl: 'right', spotifyPhotoFor: 'ska-omega' })
+    expect(saved().spotifyPhotoFetchedAt).toBeInstanceOf(Date)
+  })
+
+  it('clears the photo on a rejection or a reset', async () => {
+    await markArtistNoMatch('omega')
+    await resetArtistMatch('omega')
+    for (const [args] of update.mock.calls) {
+      expect(args.data).toMatchObject({ spotifyPhotoUrl: null, spotifyPhotoFor: null, spotifyPhotoFetchedAt: null })
+    }
   })
 
   it('records a rejection the same way, so it is not re-checked', async () => {

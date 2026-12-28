@@ -35,6 +35,7 @@ const profile = {
   favoriteArtistIds: [],
   favoriteVenueIds: ['v1'],
   favoriteGenres: ['folk'],
+  favoriteEventTypes: [],
   interestDescription: null,
 } as unknown as UserProfile
 
@@ -108,5 +109,53 @@ describe('curateEvents', () => {
     const { systemPrompt } = complete.mock.calls[0]![0] as { systemPrompt: string }
     expect(systemPrompt).not.toContain('explanation')
     expect(systemPrompt).not.toContain('Describe the show')
+  })
+  it('is told the kinds of event chosen, and the kind of each candidate', async () => {
+    complete.mockResolvedValue(reply({}))
+    const night = candidate('a', ['Comedy event'])
+    night.event.eventType = 'COMEDY'
+    await curateEvents([night], { ...profile, favoriteEventTypes: ['COMEDY', 'SPOKEN_WORD'] }, { sectionType: 'weekend' })
+    const { systemPrompt, messages } = complete.mock.calls[0]![0] as { systemPrompt: string; messages: Array<{ content: string }> }
+    expect(systemPrompt).toContain('Favorite kinds of event: Comedy, Spoken Word')
+    expect(systemPrompt).not.toContain('music fan')
+    expect(messages[0]!.content).toContain('Kind: Comedy')
+  })
+})
+
+describe('picks when there is music and other kinds to choose from', () => {
+  const of = (id: string, score: number, isMusic: boolean) => {
+    const c = candidate(id, [])
+    return { ...c, score, event: { ...c.event, isMusic } } as ScoredEvent
+  }
+  const list = [...[0, 1, 2, 3, 4].map(i => of(`game${i}`, 0.23, false)), ...[0, 1, 2, 3, 4].map(i => of(`folk${i}`, 0.19, true))]
+  const pick = async () => (await curateEvents(list, profile, { maxPicks: 6, sectionType: 'weekend' })).picks.map(p => p.event.id)
+  const half = ['game0', 'game1', 'game2', 'folk0', 'folk1', 'folk2']
+
+  beforeEach(() => { failing = false })
+
+  it('gives other kinds no more than half of them, whatever comes back', async () => {
+    complete.mockResolvedValue(reply(Object.fromEntries(['game0', 'game1', 'game2', 'game3', 'game4', 'folk0'].map(id => [id, '']))))
+    expect(await pick()).toEqual(['game0', 'game1', 'game2', 'folk0'])
+  })
+
+  it('says how many places other kinds have, only when there are any', async () => {
+    complete.mockResolvedValue(reply({ folk0: '' }))
+    await pick()
+    expect(JSON.stringify(complete.mock.lastCall)).toContain('between 2 and 3 of them')
+    await curateEvents([list[0]!, ...list.slice(5)], profile, { maxPicks: 6, sectionType: 'weekend' })
+    expect(JSON.stringify(complete.mock.lastCall)).toContain('Make 1 of them')
+    await curateEvents(list.filter(c => c.event.isMusic), profile, { maxPicks: 6, sectionType: 'weekend' })
+    expect(JSON.stringify(complete.mock.lastCall)).not.toContain('not music')
+  })
+
+  it('does so when nothing readable comes back', async () => {
+    complete.mockResolvedValue({ content: 'sorry', usage: { totalTokens: 1 } })
+    expect(await pick()).toEqual(half)
+  })
+
+  it('does so when the request fails', async () => {
+    failing = true
+    expect(await pick()).toEqual(half)
+    failing = false
   })
 })

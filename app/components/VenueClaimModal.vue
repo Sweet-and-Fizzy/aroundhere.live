@@ -28,8 +28,8 @@ async function handleSubmit() {
       },
     })
     toast.add({
-      title: 'Claim submitted',
-      description: 'Your claim is pending verification by an admin.',
+      title: 'Claim sent',
+      description: 'We check each claim before giving anyone access.',
       color: 'success',
     })
     open.value = false
@@ -37,8 +37,8 @@ async function handleSubmit() {
     contactInfo.value = ''
   } catch (error: any) {
     toast.add({
-      title: 'Error',
-      description: error.data?.message || 'Failed to submit claim',
+      title: 'Your claim wasn\'t sent',
+      description: error.data?.message || 'Please try again.',
       color: 'error',
     })
   } finally {
@@ -48,60 +48,56 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <UModal v-model:open="open">
+  <UModal
+    v-model:open="open"
+    :title="`Claim ${venueName}`"
+    description="For people who own, run or book this venue."
+  >
     <template #content>
-      <UCard>
-        <template #header>
-          <span class="font-semibold">Claim {{ venueName }}</span>
-        </template>
-
-        <form
-          class="space-y-4"
-          @submit.prevent="handleSubmit"
-        >
-          <p class="text-sm text-gray-600">
-            Are you affiliated with this venue? Submit a claim and we'll verify your connection.
+      <form
+        class="space-y-5 p-6 text-ink"
+        @submit.prevent="handleSubmit"
+      >
+        <div>
+          <h2 class="text-xl font-bold">
+            Claim {{ venueName }}
+          </h2>
+          <p class="mt-1 text-mute">
+            Do you own, run or book this venue? Tell us how you're connected and we'll check.
           </p>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Your Role</label>
-            <USelect
-              v-model="role"
-              :items="roleOptions.map(o => ({ label: o.label, value: o.value }))"
-              size="sm"
-            />
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Additional Info (optional)</label>
-            <UTextarea
-              v-model="contactInfo"
-              placeholder="Tell us about your connection to this venue..."
-              :rows="3"
-              size="sm"
-            />
-          </div>
-
-          <div class="flex justify-end gap-2">
-            <UButton
-              color="neutral"
-              variant="outline"
-              size="sm"
-              @click="open = false;"
-            >
-              Cancel
-            </UButton>
-            <UButton
-              type="submit"
-              color="primary"
-              size="sm"
-              :loading="submitting"
-            >
-              Submit Claim
-            </UButton>
-          </div>
-        </form>
-      </UCard>
+        </div>
+        <UFormField label="Your role">
+          <USelect
+            v-model="role"
+            :items="roleOptions"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField
+          label="Anything that helps us check"
+          hint="Optional"
+        >
+          <UTextarea
+            v-model="contactInfo"
+            :rows="3"
+          />
+        </UFormField>
+        <div class="flex justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="open = false"
+          >
+            Cancel
+          </UButton>
+          <UButton
+            type="submit"
+            :loading="submitting"
+          >
+            Send claim
+          </UButton>
+        </div>
+      </form>
     </template>
   </UModal>
 </template>

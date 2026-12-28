@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useId } from 'vue'
+import { showSection, stillPreferred } from '~/lib/scrollToShow'
+
 const props = defineProps<{
   title: string
   sectionKey: string
@@ -9,7 +12,13 @@ const props = defineProps<{
   summary?: string
   // The answer is what nothing chosen gives
   summaryMuted?: boolean
+  // In a phone sheet the section is always open, with no header to fold it;
+  // its title shows as a plain heading when the sheet holds more than one
+  bare?: 'titled' | 'plain'
 }>()
+
+// Unique, since the sidebar can be on the page twice
+const uid = useId()
 
 const emit = defineEmits<{
   toggle: [sectionKey: string]
@@ -18,50 +27,87 @@ const emit = defineEmits<{
 function handleToggle() {
   emit('toggle', props.sectionKey)
 }
+
+// Opening one section closes another, so both slide: the headings can be
+// followed as they move
+const sectionEl = ref<HTMLElement | null>(null)
+
+function slide(el: HTMLElement, opening: boolean, done: () => void) {
+  if (stillPreferred()) return done()
+  const height = `${el.offsetHeight}px`
+  const frames = [{ height: '0px', overflow: 'hidden' }, { height, overflow: 'hidden' }]
+  const animation = el.animate(opening ? frames : frames.reverse(), { duration: 180, easing: 'ease-out' })
+  animation.onfinish = done
+  animation.oncancel = done
+}
+
+function onOpened() {
+  if (sectionEl.value) showSection(sectionEl.value)
+}
 </script>
 
 <template>
-  <div class="border-b border-gray-200 py-3">
+  <div
+    v-if="bare"
+    class="py-2"
+    :data-sidebar-section="sectionKey"
+  >
+    <h3
+      v-if="bare === 'titled'"
+      class="text-base font-semibold mb-2"
+    >
+      {{ title }}
+    </h3>
+    <slot />
+  </div>
+  <div
+    v-else
+    ref="sectionEl"
+    class="border-b border-line py-3"
+  >
     <button
       type="button"
-      class="flex w-full items-center justify-between gap-2 text-left rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+      class="grid w-full grid-cols-[1fr_auto] items-baseline gap-x-3 text-left"
       :aria-expanded="isExpanded"
-      :aria-controls="`filter-section-${sectionKey}`"
+      :aria-controls="`${uid}-${sectionKey}`"
+      :data-sidebar-section="sectionKey"
       @click="handleToggle"
     >
-      <span class="text-sm font-medium text-gray-900 shrink-0">
+      <span class="font-semibold text-ink">
         {{ title }}
-      </span>
-      <span class="flex items-center gap-2 min-w-0">
-        <span
-          v-if="summary"
-          class="truncate text-xs"
-          :class="summaryMuted ? 'text-gray-500' : 'font-medium text-primary-700'"
-          :title="summary"
-        >
-          {{ summary }}
-        </span>
         <UBadge
           v-if="badge !== undefined && badge !== 0 && badge !== ''"
-          :color="badgeColor || 'primary'"
+          :color="badgeColor || 'neutral'"
           size="sm"
           variant="soft"
+          class="ml-1 align-middle"
         >
           {{ badge }}
         </UBadge>
-        <UIcon
-          :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-          class="h-5 w-5 shrink-0 text-gray-400"
-          aria-hidden="true"
-        />
+      </span>
+      <span class="text-sm text-mute">{{ isExpanded ? 'Close' : 'Change' }}</span>
+      <span
+        v-if="summary"
+        class="col-span-2 mt-0.5 truncate text-sm"
+        :class="summaryMuted ? 'text-mute' : 'text-ink'"
+        :title="summary"
+      >
+        {{ summary }}
       </span>
     </button>
-    <div
-      v-show="isExpanded"
-      :id="`filter-section-${sectionKey}`"
-      class="mt-3"
+    <Transition
+      :css="false"
+      @enter="(el, done) => slide(el as HTMLElement, true, done)"
+      @leave="(el, done) => slide(el as HTMLElement, false, done)"
+      @after-enter="onOpened"
     >
-      <slot />
-    </div>
+      <div
+        v-show="isExpanded"
+        :id="`${uid}-${sectionKey}`"
+        class="pt-3"
+      >
+        <slot />
+      </div>
+    </Transition>
   </div>
 </template>

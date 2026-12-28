@@ -32,7 +32,7 @@ describe('needsAreaRedirect', () => {
   })
 
   it('leaves the step itself, settings and the sign-in pages reachable', () => {
-    for (const path of ['/choose-area', '/settings', '/login', '/register', '/auth/verify', '/forgot-password', '/reset-password', '/unsubscribe', '/privacy', '/contact', '/how-it-works']) {
+    for (const path of ['/choose-area', '/settings', '/account/email', '/account/profile', '/login', '/register', '/auth/verify', '/forgot-password', '/reset-password', '/unsubscribe', '/privacy', '/contact', '/how-it-works']) {
       expect(needsAreaRedirect(path, path)).toBeNull()
     }
   })
@@ -94,6 +94,14 @@ describe('afterAreaChosenPath', () => {
     expect(afterAreaChosenPath('/login?regions=x')).toBe('/')
     expect(afterAreaChosenPath('/choose-area?redirect=%2F%3Fregions%3Dx%26q%3Djazz')).toBe('/?q=jazz')
     expect(afterAreaChosenPath(undefined)).toBe('/')
+  })
+})
+
+describe('the account area without an area chosen', () => {
+  it('leads to the step from the pages that need one', () => {
+    for (const page of ['likes', 'saved', 'calendar', 'added']) {
+      expect(needsAreaRedirect(`/account/${page}`, `/account/${page}`)).toBe(`/choose-area?redirect=%2Faccount%2F${page}`)
+    }
   })
 })
 

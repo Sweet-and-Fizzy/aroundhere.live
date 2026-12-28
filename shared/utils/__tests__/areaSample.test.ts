@@ -19,16 +19,17 @@ describe('areaSampleQuery', () => {
       startDate: '2026-12-23',
       endDate: '2026-12-29',
       limit: '30',
+      musicOnly: 'false',
     })
   })
 
   it('asks for nothing the public list does not already offer', () => {
-    expect(Object.keys(areaSampleQuery('pioneer-valley', now)).sort()).toEqual(['endDate', 'limit', 'regions', 'startDate'])
+    expect(Object.keys(areaSampleQuery('pioneer-valley', now)).sort()).toEqual(['endDate', 'limit', 'musicOnly', 'regions', 'startDate'])
   })
 
-  it('leaves the list on its default of music only, as the email lists music', () => {
+  it('asks for every kind of event, as the email lists them all', () => {
     const query = areaSampleQuery('pioneer-valley', now)
-    expect(query).not.toHaveProperty('musicOnly')
+    expect(query.musicOnly).toBe('false')
     expect(query).not.toHaveProperty('nonMusicOnly')
   })
 

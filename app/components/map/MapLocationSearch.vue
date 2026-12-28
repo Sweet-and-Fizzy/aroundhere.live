@@ -106,25 +106,25 @@ defineExpose({
     <div class="relative">
       <UIcon
         name="i-heroicons-magnifying-glass"
-        class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
+        class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-mute"
       />
       <input
         v-model="searchQuery"
         type="text"
         :placeholder="placeholder || 'Search location...'"
-        class="w-full pl-9 pr-8 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+        class="w-full pl-9 pr-8 py-2 text-sm text-ink bg-paper border border-line rounded-lg placeholder:text-mute"
         @focus="showSearchResults = searchResults.length > 0"
         @blur="hideResults"
       >
       <UIcon
         v-if="isSearching"
         name="i-heroicons-arrow-path"
-        class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"
+        class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-mute animate-spin"
       />
       <button
         v-else-if="searchQuery"
         type="button"
-        class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+        class="absolute right-3 top-1/2 -translate-y-1/2 text-mute hover:text-ink"
         @click="clearSearch"
       >
         <UIcon
@@ -137,18 +137,18 @@ defineExpose({
     <!-- Search results dropdown -->
     <div
       v-if="showSearchResults && searchResults.length > 0"
-      class="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto"
+      class="absolute z-50 w-full mt-1 bg-paper text-ink border border-line rounded-lg shadow-lg max-h-64 overflow-y-auto"
     >
       <button
         v-for="(result, index) in searchResults"
         :key="index"
         type="button"
-        class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-start gap-2"
+        class="w-full px-3 py-2 text-left text-sm hover:bg-soft flex items-start gap-2"
         @mousedown.prevent="selectResult(result)"
       >
         <UIcon
           name="i-heroicons-map-pin"
-          class="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0"
+          class="w-4 h-4 text-mute mt-0.5 flex-shrink-0"
         />
         <span class="line-clamp-2">{{ result.name }}</span>
       </button>

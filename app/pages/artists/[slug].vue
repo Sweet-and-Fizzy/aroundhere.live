@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { artistFacts, artistLinks, elsewhereLine, showsHeading, splitShowsByArea } from '~/lib/artistPage'
 
 const route = useRoute()
 const slug = route.params.slug as string
@@ -12,16 +13,9 @@ interface Artist {
   description?: string | null
   website?: string | null
   socialLinks?: Record<string, string> | null
-  isLocal: boolean
   spotifyId?: string | null
-  spotifyName?: string | null
   spotifyGenres?: string[]
-  spotifyPopularTracks?: Array<{
-    trackId: string
-    name: string
-    uri: string
-    durationMs: number
-  }> | null
+  spotifyPhotoUrl?: string | null
   musicbrainzId?: string | null
   musicbrainzDescription?: string | null
   musicbrainzTags?: string[]
@@ -32,17 +26,18 @@ interface Artist {
       url: string
       excerpt?: string | null
       publishedAt?: string | null
-      source: {
-        name: string
-        slug: string
-      }
+      source: { name: string; slug: string }
     }
   }>
 }
 
+type Show = Event & {
+  venue?: Event['venue'] & { region?: { id: string; slug: string; name: string; timezone: string } | null }
+}
+
 interface ArtistResponse {
   artist: Artist
-  upcomingEvents: Event[]
+  upcomingEvents: Show[]
   pastEventsCount: number
   playsMusic: boolean
 }
@@ -57,58 +52,114 @@ if (error.value) {
 }
 
 const artist = computed(() => data.value?.artist)
-const upcomingEvents = computed(() => data.value?.upcomingEvents ?? [])
-const pastEventsCount = computed(() => data.value?.pastEventsCount ?? 0)
 const playsMusic = computed(() => data.value?.playsMusic ?? true)
 
-// View mode toggle - persist in localStorage
+// The visitor's area's shows, and the rest apart
+const { current: area } = useArea()
+const split = computed(() => splitShowsByArea(data.value?.upcomingEvents ?? [], area.value?.id ?? null))
+const heading = computed(() => showsHeading(split.value.near.length, area.value?.name ?? null))
+const elsewhereOpen = ref(false)
+
+// Posters or a list, remembered across artist pages
 const viewMode = ref<'card' | 'compact'>('card')
 onMounted(() => {
   const saved = localStorage.getItem('artistEventViewMode')
-  if (saved === 'compact' || saved === 'card') {
-    viewMode.value = saved
-  }
+  if (saved === 'compact' || saved === 'card') viewMode.value = saved
 })
-watch(viewMode, (newMode) => {
-  localStorage.setItem('artistEventViewMode', newMode)
+watch(viewMode, (mode) => {
+  localStorage.setItem('artistEventViewMode', mode)
 })
 
 const config = useRuntimeConfig()
+const { loggedIn, user } = useUserSession()
 
-// Combine genres from all sources
-const allGenres = computed(() => {
-  if (!artist.value) return []
-  const genres = new Set<string>()
+// Following. Signed out, the button signs in and comes back here with it done.
+const { requestSignIn } = useSignInAction()
+const { isArtistFavorited, toggleArtist } = useFavorites()
+const togglingFollow = ref(false)
+const following = computed(() => !!artist.value && loggedIn.value && isArtistFavorited(artist.value.id))
+async function handleFollow() {
+  const a = artist.value
+  if (!a) return
+  if (!loggedIn.value) {
+    await requestSignIn({ kind: 'follow-artist', id: a.id, name: a.name, slug: a.slug })
+    return
+  }
+  togglingFollow.value = true
+  try {
+    await toggleArtist({ id: a.id, name: a.name, slug: a.slug })
+  } finally {
+    togglingFollow.value = false
+  }
+}
 
-  // Add main genres
-  artist.value.genres?.forEach((g) => genres.add(g))
-
-  // Add Spotify genres
-  artist.value.spotifyGenres?.forEach((g) => genres.add(g))
-
-  // Add MusicBrainz tags (limit these as they can be many)
-  artist.value.musicbrainzTags?.slice(0, 5).forEach((t) => genres.add(t))
-
-  return Array.from(genres).slice(0, 8)
+const isStaff = computed(() => {
+  const role = user.value?.role as string | undefined
+  return loggedIn.value && (role === 'ADMIN' || role === 'MODERATOR')
 })
 
-// Use MusicBrainz description if available, otherwise our description
-const displayDescription = computed(() => {
-  return artist.value?.musicbrainzDescription || artist.value?.description
+// Where the details sit in the page, so they are read in the order they are
+// seen. Phones until the width is known, which the server cannot know.
+const wide = ref(false)
+let wideQuery: ReturnType<typeof window.matchMedia> | undefined
+function onWidth(e: { matches: boolean }) {
+  wide.value = e.matches
+}
+onMounted(() => {
+  wideQuery = window.matchMedia('(min-width: 64rem)')
+  onWidth(wideQuery)
+  wideQuery.addEventListener('change', onWidth)
+})
+onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWidth))
+
+// Genres from every source, as the old page combined them
+const { getGenreLabel } = useGenreLabels()
+const allGenres = computed(() => {
+  const a = artist.value
+  if (!a) return []
+  return [
+    ...(a.genres ?? []).map(g => getGenreLabel(g)),
+    ...(a.spotifyGenres ?? []),
+    ...(a.musicbrainzTags ?? []).slice(0, 5),
+  ]
+})
+const facts = computed(() => artistFacts(allGenres.value))
+const links = computed(() => artist.value
+  ? artistLinks({ spotifyId: artist.value.spotifyId ?? null, website: artist.value.website ?? null, socialLinks: artist.value.socialLinks ?? null })
+  : [])
+
+// MusicBrainz's description if there is one, otherwise ours
+const description = computed(() => artist.value?.musicbrainzDescription || artist.value?.description || '')
+
+// A long description is cut to a few lines with "More"
+const descriptionEl = ref<HTMLElement | null>(null)
+const descriptionOpen = ref(false)
+const descriptionCut = ref(false)
+onMounted(() => {
+  const el = descriptionEl.value
+  if (el) descriptionCut.value = el.scrollHeight > el.clientHeight + 1
+})
+
+// The photo, until it fails to load. One that failed before the page came
+// alive fired its error unheard, so it is checked once mounted.
+const photo = ref(true)
+const photoUrl = computed(() => (photo.value && artist.value?.spotifyPhotoUrl) || null)
+const photoEl = ref<HTMLImageElement | null>(null)
+onMounted(() => {
+  const img = photoEl.value
+  if (img?.complete && img.naturalWidth === 0) photo.value = false
 })
 
 const seoDescription = computed(() => {
   if (!artist.value) return ''
-  const desc = displayDescription.value?.slice(0, 160)
+  const desc = description.value.slice(0, 160)
   if (desc) return desc
   if (!playsMusic.value) return `See upcoming events with ${artist.value.name}.`
   const genreText = allGenres.value.length > 0 ? `${allGenres.value.slice(0, 3).join(', ')} ` : ''
   return `${artist.value.name} - ${genreText}artist. See upcoming shows, listen to tracks, and more.`
 })
 
-const canonicalUrl = computed(() => {
-  return `${config.public.siteUrl}/artists/${artist.value?.slug}`
-})
+const canonicalUrl = computed(() => `${config.public.siteUrl}/artists/${artist.value?.slug}`)
 
 useSeoMeta({
   title: () => `${artist.value?.name} - Artist`,
@@ -117,7 +168,9 @@ useSeoMeta({
   ogDescription: () => seoDescription.value,
   ogUrl: () => canonicalUrl.value,
   ogType: 'profile',
-  twitterCard: 'summary',
+  ogImage: () => artist.value?.spotifyPhotoUrl || `${config.public.siteUrl}/og-image.png?v=2`,
+  // A photo is square, our own picture is wide
+  twitterCard: () => artist.value?.spotifyPhotoUrl ? 'summary' : 'summary_large_image',
   twitterTitle: () => `${artist.value?.name} - Artist`,
   twitterDescription: () => seoDescription.value,
 })
@@ -141,8 +194,9 @@ useHead({
           '@type': playsMusic.value ? 'MusicGroup' : 'PerformingGroup',
           name: a.name,
           url: canonicalUrl.value,
-          description: displayDescription.value || undefined,
+          description: description.value || undefined,
           genre: allGenres.value.length > 0 ? allGenres.value : undefined,
+          image: a.spotifyPhotoUrl || undefined,
         }
         const sameAs: string[] = []
         if (a.website) sameAs.push(a.website)
@@ -153,9 +207,7 @@ useHead({
             if (url) sameAs.push(url)
           })
         }
-        if (sameAs.length > 0) {
-          jsonLd.sameAs = sameAs
-        }
+        if (sameAs.length > 0) jsonLd.sameAs = sameAs
         return JSON.stringify(jsonLd)
       }),
     },
@@ -164,226 +216,278 @@ useHead({
 </script>
 
 <template>
-  <div v-if="artist">
-    <!-- Header -->
+  <div
+    v-if="artist"
+    class="max-w-6xl mx-auto"
+  >
+    <!-- Only for people who can act on this artist -->
     <div
-      class="relative text-white py-12 -mx-4 sm:-mx-6 lg:-mx-8 -mt-6 px-4 sm:px-6 lg:px-8 mb-8 min-h-[200px] sm:min-h-[240px] flex items-end bg-gradient-to-br from-gray-800 to-gray-900"
+      v-if="isStaff"
+      class="look-on-soft mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md bg-soft px-4 py-2 text-sm"
     >
-      <div class="relative max-w-4xl mx-auto w-full">
-        <div class="flex items-center justify-between mb-4">
-          <BackButton variant="light" />
-        </div>
-        <div class="flex items-center gap-3 mt-2">
-          <h1 class="text-3xl md:text-4xl font-bold drop-shadow-lg">
-            {{ artist.name }}
-          </h1>
-          <FavoriteButton
-            :id="artist.id"
-            type="artist"
-            :name="artist.name"
-            :slug="artist.slug"
-            size="lg"
-          />
-        </div>
-
-        <!-- Badges -->
-        <div class="flex flex-wrap items-center gap-2 mt-3">
-          <UBadge
-            v-if="artist.isLocal"
-            color="primary"
-            variant="solid"
-            size="sm"
-          >
-            Local Artist
-          </UBadge>
-          <UBadge
-            v-for="genre in allGenres.slice(0, 5)"
-            :key="genre"
-            color="neutral"
-            variant="subtle"
-            size="sm"
-          >
-            {{ genre }}
-          </UBadge>
-        </div>
-      </div>
+      <span class="text-mute">Staff</span>
+      <NuxtLink
+        :to="`/admin/artists?q=${encodeURIComponent(artist.name)}`"
+        class="look-link"
+      >
+        Edit
+      </NuxtLink>
     </div>
 
-    <!-- Main Content -->
-    <div class="max-w-4xl mx-auto">
-      <!-- Two-column layout when we have description -->
-      <div
-        v-if="displayDescription"
-        class="grid grid-cols-1 md:grid-cols-3 gap-6"
+    <LinkActionPrompt
+      page="artist"
+      :item="{ id: artist.id, name: artist.name, slug: artist.slug }"
+    />
+
+    <div
+      class="artist-page"
+      :class="{ 'no-picture': !photoUrl }"
+    >
+      <!-- Their photo from Spotify, with the credit Spotify asks for -->
+      <figure
+        v-if="photoUrl"
+        class="artist-picture"
       >
-        <!-- Left Column: About, Spotify, Reviews -->
-        <div class="md:col-span-2 space-y-6">
-          <!-- About Card -->
-          <UCard>
-            <template #header>
-              <h2 class="text-lg font-semibold">
-                About
-              </h2>
-            </template>
-            <div class="text-gray-700 space-y-3">
-              <p
-                v-for="(paragraph, idx) in displayDescription.split('\n').filter(p => p.trim())"
-                :key="idx"
-              >
-                {{ paragraph }}
-              </p>
-            </div>
-          </UCard>
+        <div class="artist-picture-frame look-poster">
+          <img
+            ref="photoEl"
+            :src="photoUrl"
+            :alt="artist.name"
+            @error="photo = false"
+          >
+        </div>
+        <figcaption class="mt-2 text-sm text-mute">
+          <a
+            v-if="artist.spotifyId"
+            :href="`https://open.spotify.com/artist/${artist.spotifyId}`"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="look-link font-normal"
+          >Photo from Spotify</a>
+          <template v-else>
+            Photo from Spotify
+          </template>
+        </figcaption>
+      </figure>
 
-          <!-- Spotify Player (under About) -->
-          <SpotifyPlayerCard
-            :spotify-id="artist.spotifyId"
-            :artist-name="artist.name"
+      <!-- Who they are and what to do -->
+      <div class="artist-about min-w-0 space-y-6">
+        <div>
+          <h1 class="font-display text-4xl font-bold leading-tight text-ink sm:text-5xl">
+            {{ artist.name }}
+          </h1>
+          <p
+            v-if="facts"
+            class="mt-3 text-lg text-ink"
+          >
+            {{ facts }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            color="neutral"
+            :variant="following ? 'outline' : 'solid'"
+            size="lg"
+            :icon="following ? 'i-heroicons-check' : undefined"
+            :loading="togglingFollow"
+            :aria-pressed="following"
+            @click="handleFollow"
+          >
+            {{ following ? 'Following' : 'Follow' }}
+          </UButton>
+          <UButton
+            v-for="link in links"
+            :key="link.label"
+            :to="link.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            color="neutral"
+            variant="outline"
+            size="lg"
+            external
+          >
+            {{ link.label }}
+          </UButton>
+        </div>
+
+        <div v-if="description">
+          <p
+            id="artist-about-text"
+            ref="descriptionEl"
+            class="text-lg leading-relaxed text-ink whitespace-pre-line"
+            :class="{ 'line-clamp-4': !descriptionOpen }"
+          >
+            {{ description }}
+          </p>
+          <button
+            v-if="descriptionCut && !descriptionOpen"
+            type="button"
+            class="look-link mt-2"
+            aria-controls="artist-about-text"
+            aria-expanded="false"
+            @click="descriptionOpen = true"
+          >
+            More
+          </button>
+        </div>
+      </div>
+
+      <!-- Songs, press and the email note: beside the photo on wide screens,
+           after the shows on phones. Phones until the width is known. -->
+      <ArtistDetails
+        v-if="wide"
+        class="artist-details"
+        :artist-name="artist.name"
+        :spotify-id="artist.spotifyId"
+        :reviews="artist.artistReviews ?? []"
+        :show-note="!following"
+        :following="togglingFollow"
+        @follow="handleFollow"
+      />
+
+      <!-- The shows, in the same rows as the home page -->
+      <section
+        class="artist-events"
+        aria-labelledby="artist-events-heading"
+      >
+        <div class="mb-6 flex flex-wrap items-baseline gap-x-5 gap-y-3">
+          <h2
+            id="artist-events-heading"
+            class="font-display text-2xl font-bold text-ink sm:text-3xl"
+          >
+            {{ heading }}
+          </h2>
+          <ViewModeSwitch
+            v-if="split.near.length > 0"
+            v-model="viewMode"
+            class="inline-flex sm:ml-auto"
           />
+        </div>
 
-          <!-- Reviews Card -->
-          <UCard v-if="artist.artistReviews && artist.artistReviews.length > 0">
-            <template #header>
-              <h2 class="text-lg font-semibold">
-                Featured In
-              </h2>
-            </template>
-            <div class="space-y-3">
-              <a
-                v-for="ar in artist.artistReviews"
-                :key="ar.review.id"
-                :href="ar.review.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="block p-3 -mx-3 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <div class="flex items-start gap-3">
-                  <UIcon
-                    name="i-heroicons-newspaper"
-                    class="w-5 h-5 text-gray-400 flex-shrink-0 mt-0.5"
-                  />
-                  <div>
-                    <p class="font-medium text-gray-900 line-clamp-2">
-                      {{ ar.review.title }}
-                    </p>
-                    <p class="text-sm text-gray-500 mt-1">
-                      {{ ar.review.source.name }}
-                      <span v-if="ar.review.publishedAt">
-                        &middot;
-                        {{ new Date(ar.review.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              </a>
-            </div>
-          </UCard>
+        <!-- One artist rarely plays twice a day, so posters go in a grid, each with its day -->
+        <div
+          v-if="split.near.length > 0 && viewMode === 'card'"
+          class="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4"
+        >
+          <PosterCard
+            v-for="e in split.near"
+            :key="e.id"
+            :event="e"
+            :heading-level="3"
+            with-day
+          />
+        </div>
+        <EventList
+          v-else-if="split.near.length > 0"
+          :events="split.near"
+          view-mode="compact"
+          :day-heading-level="3"
+        />
 
-          <!-- Links Card (shows on mobile only) -->
-          <div class="md:hidden">
-            <ArtistLinksCard
-              :website="artist.website"
-              :social-links="artist.socialLinks"
-              :spotify-id="artist.spotifyId"
-              :musicbrainz-id="artist.musicbrainzId"
+        <div
+          v-if="split.elsewhere.length > 0"
+          class="mt-8"
+        >
+          <button
+            type="button"
+            class="look-link"
+            aria-controls="artist-elsewhere"
+            :aria-expanded="elsewhereOpen"
+            @click="elsewhereOpen = !elsewhereOpen"
+          >
+            {{ elsewhereLine(split.elsewhere.length) }}
+          </button>
+          <div
+            v-show="elsewhereOpen"
+            id="artist-elsewhere"
+            class="mt-4"
+          >
+            <p class="mb-4 text-lg text-ink">
+              In {{ split.elsewhereAreas.join(' and ') }}
+            </p>
+            <EventList
+              :events="split.elsewhere"
+              view-mode="compact"
+              :day-heading-level="3"
             />
           </div>
         </div>
+      </section>
 
-        <!-- Right Column: Links only -->
-        <div class="hidden md:block">
-          <ArtistLinksCard
-            :website="artist.website"
-            :social-links="artist.socialLinks"
-            :spotify-id="artist.spotifyId"
-            :musicbrainz-id="artist.musicbrainzId"
-          />
-        </div>
-      </div>
-
-      <!-- Single row layout when no description (Spotify + Links side by side) -->
-      <div
-        v-else
-        class="grid grid-cols-1 sm:grid-cols-2 gap-6"
-      >
-        <SpotifyPlayerCard
-          :spotify-id="artist.spotifyId"
-          :artist-name="artist.name"
-        />
-        <ArtistLinksCard
-          :website="artist.website"
-          :social-links="artist.socialLinks"
-          :spotify-id="artist.spotifyId"
-          :musicbrainz-id="artist.musicbrainzId"
-        />
-      </div>
-
-      <!-- Events Section -->
-      <div class="mt-8">
-        <div class="flex justify-between items-center mb-4">
-          <h2 class="text-xl font-semibold text-gray-900">
-            Upcoming Events ({{ upcomingEvents.length }})
-          </h2>
-
-          <!-- View Toggle Buttons -->
-          <div
-            v-if="upcomingEvents.length > 0"
-            class="flex gap-1 bg-gray-100 rounded-lg p-1"
-            role="group"
-            aria-label="View mode"
-          >
-            <button
-              :class="[
-                'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                viewMode === 'card'
-                  ? 'bg-white shadow-sm text-primary-600'
-                  : 'text-gray-600 hover:text-gray-800'
-              ]"
-              aria-label="Card view"
-              :aria-pressed="viewMode === 'card'"
-              @click="viewMode = 'card'"
-            >
-              <UIcon
-                name="i-heroicons-squares-2x2"
-                class="w-4 h-4 sm:w-5 sm:h-5"
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              :class="[
-                'p-1.5 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500',
-                viewMode === 'compact'
-                  ? 'bg-white shadow-sm text-primary-600'
-                  : 'text-gray-600 hover:text-gray-800'
-              ]"
-              aria-label="Compact view"
-              :aria-pressed="viewMode === 'compact'"
-              @click="viewMode = 'compact'"
-            >
-              <UIcon
-                name="i-heroicons-bars-3"
-                class="w-4 h-4 sm:w-5 sm:h-5"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        </div>
-
-        <EventList
-          :events="upcomingEvents"
-          :view-mode="viewMode"
-        />
-
-        <p
-          v-if="pastEventsCount > 0"
-          class="text-sm text-gray-500 mt-4"
-        >
-          {{ pastEventsCount }} past event{{ pastEventsCount === 1 ? '' : 's' }}
-        </p>
-      </div>
+      <ArtistDetails
+        v-if="!wide"
+        class="artist-details"
+        :artist-name="artist.name"
+        :spotify-id="artist.spotifyId"
+        :reviews="artist.artistReviews ?? []"
+        :show-note="!following"
+        :following="togglingFollow"
+        @follow="handleFollow"
+      />
     </div>
-
-    <BackToTop />
-    <FloatingChatButton always-visible />
   </div>
 </template>
+
+<style scoped>
+/* Phones: who they are, their shows, then songs and press. Wide screens: the
+   photo on the left, who they are and the details on the right, the shows
+   across the page beneath, as on a venue page. */
+.artist-page {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "picture" "about" "events" "details";
+}
+
+.artist-picture { grid-area: picture; margin: 0; }
+.artist-about { grid-area: about; }
+.artist-details { grid-area: details; }
+.artist-events { grid-area: events; }
+
+/* Spotify's artist photos are square and fill the frame */
+.artist-picture-frame {
+  align-items: stretch;
+}
+
+.artist-picture-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* On phones the photo leaves the name in view */
+@media (max-width: 1023px) {
+  .artist-picture { max-width: 20rem; }
+}
+
+@media (min-width: 1024px) {
+  .artist-page {
+    column-gap: 3rem;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "picture about"
+      "picture details"
+      "events events";
+  }
+
+  /* Without a photo, who they are and the details share the page's width */
+  .artist-page.no-picture {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "about details"
+      "events events";
+  }
+
+  .artist-events { margin-top: 1rem; }
+
+  /* Stays in view beside the details, and stops where they end */
+  .artist-picture {
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+}
+</style>

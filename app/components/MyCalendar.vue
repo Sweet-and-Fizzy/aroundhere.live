@@ -28,10 +28,7 @@ async function replaceAddress() {
 
 <template>
   <div class="space-y-3">
-    <h2 class="text-lg font-semibold text-gray-900">
-      Calendar
-    </h2>
-    <p class="text-sm text-gray-700">
+    <p class="text-ink">
       See events at your favorite venues, by your favorite artists, and ones you marked interested or going in your calendar app.
       Anyone with this address can see the calendar.
     </p>
@@ -43,7 +40,7 @@ async function replaceAddress() {
     />
     <div
       v-else-if="status === 'error'"
-      class="text-sm text-gray-500"
+      class="text-sm text-mute"
     >
       The calendar address could not be loaded. Try again later.
     </div>
@@ -53,19 +50,19 @@ async function replaceAddress() {
     >
       <UIcon
         name="i-heroicons-arrow-path"
-        class="w-5 h-5 animate-spin text-gray-400"
+        class="w-5 h-5 animate-spin text-mute"
       />
     </div>
 
     <div
       v-if="links"
-      class="pt-3 border-t border-gray-100 text-sm"
+      class="pt-3 border-t border-line text-sm"
     >
       <div
         v-if="confirming"
         class="space-y-2"
       >
-        <p class="text-gray-700">
+        <p class="text-ink">
           The current address will stop working, and calendars using it will stop updating.
         </p>
         <div class="flex gap-2">
@@ -89,7 +86,7 @@ async function replaceAddress() {
         </div>
         <p
           v-if="failed"
-          class="text-red-600"
+          class="text-danger"
         >
           The address could not be replaced. Try again.
         </p>
@@ -97,7 +94,7 @@ async function replaceAddress() {
       <button
         v-else
         type="button"
-        class="text-gray-600 hover:text-primary-600 underline"
+        class="look-link"
         @click="confirming = true"
       >
         Get a new address

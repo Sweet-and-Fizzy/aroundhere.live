@@ -9,8 +9,8 @@ import {
   mergeFilterQuery,
   parseFiltersFromQuery,
   parseStoredFilters,
+  savedEventsAddress,
   serializeFilters,
-  shareableQuery,
   alongWith,
   mapEmptyReason,
   withTownRemoved,
@@ -61,6 +61,10 @@ describe('toApiFilters', () => {
     expect(toApiFilters(defaultFilterState(), { mapVenueIds: null, favorites: noFavs }))
       .toMatchObject({ musicOnly: false, venueIds: undefined, q: undefined })
   })
+  it('does not send a search of only spaces, which the server refuses', () => {
+    expect(toApiFilters({ ...defaultFilterState(), searchQuery: '  ' }, { mapVenueIds: null, favorites: noFavs }).q).toBeUndefined()
+    expect(toApiFilters({ ...defaultFilterState(), searchQuery: ' jazz ' }, { mapVenueIds: null, favorites: noFavs }).q).toBe('jazz')
+  })
   it('sends every ticked venue beside a map area: the server keeps the ones inside it', () => {
     const state = { ...defaultFilterState(), selectedVenueIds: ['a', 'b'], mapArea: { kind: 'bounds' as const, south: 42, west: -73, north: 43, east: -72 } }
     expect(toApiFilters(state, { mapVenueIds: ['b', 'c'], favorites: noFavs })).toMatchObject({ venueIds: ['a', 'b'], mapBounds: '42,-73,43,-72' })
@@ -72,8 +76,11 @@ describe('toApiFilters', () => {
     expect(api.venueIds).toEqual(['a'])
   })
   it('sends recommended as myEvents', () => {
-    const state = { ...defaultFilterState(), recommended: true, myEvents: 'going' }
+    const state = { ...defaultFilterState(), recommended: true }
     expect(toApiFilters(state, { mapVenueIds: null, favorites: noFavs }).myEvents).toBe('recommended')
+  })
+  it('sends no myEvents without For you', () => {
+    expect(toApiFilters(defaultFilterState(), { mapVenueIds: null, favorites: noFavs }).myEvents).toBeUndefined()
   })
 })
 
@@ -149,7 +156,10 @@ describe('parseFiltersFromQuery', () => {
   it('accepts legacy eventTypes', () => expect(parseFiltersFromQuery({ eventTypes: 'MUSIC,DJ' })?.filters.selectedEventTypes).toEqual(['MUSIC', 'DJ']))
   it('maps ALL_EVENTS to no selection', () => expect(parseFiltersFromQuery({ types: 'ALL_EVENTS' })?.filters.selectedEventTypes).toEqual([]))
   it('drops unknown event types', () => expect(parseFiltersFromQuery({ types: 'MUSIC,BOGUS' })?.filters.selectedEventTypes).toEqual(['MUSIC']))
-  it('reads legacy myEvents=recommended', () => expect(parseFiltersFromQuery({ myEvents: 'recommended' })?.filters).toMatchObject({ recommended: true, myEvents: null }))
+  it('reads legacy myEvents=recommended', () => expect(parseFiltersFromQuery({ myEvents: 'recommended' })?.filters).toMatchObject({ recommended: true }))
+  it('no longer reads saved events as a filter', () => {
+    expect(parseFiltersFromQuery({ myEvents: 'going', date: 'today' })?.filters).toEqual({ datePreset: 'today' })
+  })
   it('reads a custom range', () => {
     const f = parseFiltersFromQuery({ dateStart: '2026-11-02', dateEnd: '2026-11-05' })!.filters
     expect(f.datePreset).toBe('custom')
@@ -195,26 +205,6 @@ describe('filtersToQuery', () => {
 describe('mergeFilterQuery', () => {
   it('keeps unrelated params and replaces filter params', () => {
     expect(mergeFilterQuery('?utm_source=mail&venueIds=a&q=old', { q: 'jazz' })).toBe('utm_source=mail&q=jazz')
-  })
-})
-
-describe('shareableQuery', () => {
-  const venues = [{ id: 'v1', slug: 'iron-horse' }]
-  it('carries the filters that mean the same for anyone', () => {
-    const state = { ...defaultFilterState(), searchQuery: 'jazz', datePreset: 'weekend', selectedRegions: ['pioneer-valley'], selectedVenueIds: ['v1'] }
-    expect(shareableQuery(state, venues)).toEqual({
-      query: { q: 'jazz', date: 'weekend', regions: 'pioneer-valley', venues: 'iron-horse' },
-      leftOutPersonal: false,
-    })
-  })
-  it('leaves out For you and saved-show filters and says so', () => {
-    expect(shareableQuery({ ...defaultFilterState(), recommended: true, datePreset: 'today' }, venues))
-      .toEqual({ query: { date: 'today' }, leftOutPersonal: true })
-    expect(shareableQuery({ ...defaultFilterState(), myEvents: 'going' }, venues))
-      .toEqual({ query: {}, leftOutPersonal: true })
-  })
-  it('says so when an "only from my" switch was on', () => {
-    expect(shareableQuery({ ...defaultFilterState(), filterByFavoriteGenres: true }, venues).leftOutPersonal).toBe(true)
   })
 })
 
@@ -506,10 +496,6 @@ describe('the map area in the address and the saved filters', () => {
     expect(parseSaved(JSON.stringify({ mapArea: { mapBounds: '42.1,-73.5,42.9,-72.1', mapNear: '42.3,-72.6,10' } }))?.mapArea).toBeNull()
     expect(parseSaved(JSON.stringify({ selectedRegions: ['pioneer-valley'] }))?.mapArea).toBeNull()
   })
-
-  it('is in a link to hand to someone else', () => {
-    expect(shareableQuery({ ...defaultFilterState(), mapArea: near, recommended: true }, [])).toEqual({ query: { mapNear: '42.3,-72.6,10' }, leftOutPersonal: true })
-  })
 })
 
 describe('the venues the Where tree shows', () => {
@@ -626,5 +612,32 @@ describe('taking back a place the search picked', () => {
     step(withVenuePicked(state, drake, drakePlaces.cityRegions))
     step(withVenueRemoved(state, 'drake', drakePlaces, brought))
     expect(state.selectedCities).toEqual(['Northampton', 'Amherst'])
+  })
+})
+
+describe('savedEventsAddress', () => {
+  it('sends old saved-events links to the Saved events page, keeping which ones', () => {
+    expect(savedEventsAddress({ myEvents: 'going' })).toBe('/account/saved?show=going')
+    expect(savedEventsAddress({ myEvents: 'interested' })).toBe('/account/saved?show=interested')
+    expect(savedEventsAddress({ myEvents: 'all' })).toBe('/account/saved')
+  })
+
+  it('leaves For you and every other link on the home page', () => {
+    expect(savedEventsAddress({ myEvents: 'recommended' })).toBeNull()
+    expect(savedEventsAddress({ myEvents: 'nonsense' })).toBeNull()
+    for (const inherited of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(savedEventsAddress({ myEvents: inherited })).toBeNull()
+    }
+    expect(savedEventsAddress({ date: 'today' })).toBeNull()
+  })
+})
+
+describe('the filter state', () => {
+  it('has no saved-events filter', () => {
+    expect(defaultFilterState()).not.toHaveProperty('myEvents')
+  })
+
+  it('drops a saved-events filter stored before it moved to its own page', () => {
+    expect(parseStoredFilters(JSON.stringify({ myEvents: 'going', datePreset: 'week' }))).not.toHaveProperty('myEvents')
   })
 })

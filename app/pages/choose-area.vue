@@ -149,7 +149,7 @@ useSeoMeta({
     >
       <UIcon
         name="i-heroicons-arrow-path"
-        class="w-6 h-6 animate-spin text-gray-400"
+        class="w-6 h-6 animate-spin text-mute"
       />
     </div>
 
@@ -158,28 +158,28 @@ useSeoMeta({
       :class="{ hidden: loading }"
       @submit.prevent="save"
     >
-      <section class="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <section class="overflow-hidden rounded-lg border border-line bg-paper">
         <div class="px-4 pt-5 pb-4">
           <h1
             id="choose-area-heading"
-            class="text-2xl font-bold text-gray-900"
+            class="text-2xl font-bold text-ink"
           >
             Choose your area
           </h1>
           <p
             id="choose-area-intro"
-            class="mt-1.5 text-[15px] leading-snug text-gray-600"
+            class="mt-1.5 text-[15px] leading-snug text-mute"
           >
-            This is the area you'll see first. You can still look at events in any area, and change this in settings.
+            This is the area you'll see first. You can still look at events in any area, and change this in your account.
           </p>
         </div>
 
         <div
           v-if="error"
-          class="border-t border-gray-200 bg-red-50 px-4 py-3"
+          class="border-t border-line bg-soft px-4 py-3"
           role="alert"
         >
-          <p class="text-sm font-medium text-red-800">
+          <p class="text-sm font-medium text-danger">
             {{ error }}
           </p>
         </div>
@@ -188,45 +188,49 @@ useSeoMeta({
           role="radiogroup"
           aria-labelledby="choose-area-heading"
           aria-describedby="choose-area-intro"
-          class="divide-y divide-gray-200 border-t border-gray-200"
+          class="divide-y divide-line border-t border-line"
         >
           <label
             v-for="item in visible.shown"
             :key="item.value"
-            class="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2.5 has-[:checked]:bg-primary-50"
+            class="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2.5 has-[:checked]:bg-soft"
           >
             <input
               v-model="selected"
               type="radio"
               name="area"
               :value="item.value"
-              class="h-[18px] w-[18px] shrink-0 accent-primary-600"
+              class="h-[18px] w-[18px] shrink-0 accent-ink"
             >
-            <span class="flex-1 text-base text-gray-900">{{ item.label }}</span>
+            <span class="flex-1 text-base text-ink">{{ item.label }}</span>
             <span
               v-if="item.description"
-              class="text-right text-sm text-gray-500"
+              class="text-right text-sm text-mute"
             >{{ item.description }}</span>
           </label>
-          <button
+          <div
             v-if="visible.more > 0"
-            type="button"
-            class="block min-h-11 w-full px-4 py-2.5 text-left text-[15px] font-medium text-primary-700 hover:underline"
-            @click="showAllAreas = true"
+            class="flex min-h-11 items-center px-4 py-2.5 text-[15px]"
           >
-            Show {{ visible.more }} more areas
-          </button>
+            <button
+              type="button"
+              class="look-link"
+              @click="showAllAreas = true"
+            >
+              Show {{ visible.more }} more areas
+            </button>
+          </div>
         </div>
       </section>
 
       <section
-        class="overflow-hidden rounded-lg border border-gray-200 bg-white"
+        class="overflow-hidden rounded-lg border border-line bg-paper"
         aria-labelledby="choose-area-email-heading"
       >
         <div class="px-4 pt-5 pb-4">
           <h2
             id="choose-area-email-heading"
-            class="text-xl font-bold text-gray-900"
+            class="text-xl font-bold text-ink"
           >
             The Wednesday email
           </h2>
@@ -238,18 +242,18 @@ useSeoMeta({
           />
           <div
             v-if="weeklyEmail && !emailVerified"
-            class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600"
+            class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-mute"
           >
             <span>We'll start once you confirm your email address.{{ confirmLinkSent ? ' We\'ve emailed you a link.' : '' }}</span>
             <span
               v-if="confirmLink === 'sent'"
               role="status"
-              class="font-medium text-gray-900"
+              class="font-medium text-ink"
             >Sent. Check your inbox.</span>
             <button
               v-else
               type="button"
-              class="font-medium text-primary-700 hover:underline disabled:opacity-60"
+              class="look-link disabled:opacity-60"
               :disabled="confirmLink === 'sending'"
               @click="sendConfirmLink"
             >
@@ -258,11 +262,12 @@ useSeoMeta({
             <span
               v-if="confirmLink === 'failed'"
               role="alert"
-              class="text-red-700"
+              class="text-danger"
             >That didn't send. Please try again in a little while.</span>
           </div>
         </div>
         <AreaEmailSample
+          class="border-t border-line"
           :area-slug="selectedArea?.slug ?? null"
           :area-name="selectedArea?.name ?? null"
           :timezone="selectedArea?.timezone ?? null"
@@ -283,13 +288,13 @@ useSeoMeta({
 
         <p
           id="choose-area-small-print"
-          class="mt-3 text-xs leading-snug text-gray-500"
+          class="mt-3 text-xs leading-snug text-mute"
         >
           You can stop the email any time. We don't sell your details or share them with advertisers.
           <NuxtLink
             to="/privacy"
             target="_blank"
-            class="text-primary-600 underline underline-offset-2"
+            class="look-link"
           >
             Privacy
           </NuxtLink>

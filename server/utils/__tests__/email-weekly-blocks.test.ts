@@ -14,15 +14,15 @@ const base = 'https://x.test'
 
 describe('first email intro', () => {
   it('names the region', () => {
-    expect(firstEmailIntro('Western MA')).toContain('live music listings for Western MA, plus picks')
+    expect(firstEmailIntro('Western MA')).toContain('event listings for Western MA, plus picks')
   })
 
   it('falls back to picks wording without a region', () => {
-    expect(firstEmailIntro(null)).toContain('live music picks based on what you like')
+    expect(firstEmailIntro(null)).toContain('we send picks based on what you like')
   })
 
   it('renders as HTML', () => {
-    expect(renderFirstEmailIntro('Western MA')).toContain('Welcome to your AroundHere weekly roundup.')
+    expect(renderFirstEmailIntro('Western MA')).toContain('Welcome to the AroundHere.live Wednesday email.')
   })
 
   it('writes the area name safely into the HTML, and leaves the plain text as it is', () => {
@@ -45,7 +45,7 @@ describe('weeklyRecipientWhere', () => {
             // An area, and outside the cooldown: the weekly email
             {
               region: usable,
-              OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-05T13:00:00Z') } }],
+              OR: [{ lastRecommendationSent: null }, { lastRecommendationSent: { lt: new Date('2026-11-06T13:00:00Z') } }],
             },
             // No usable area, and not yet asked: the request to choose one
             {
@@ -97,7 +97,7 @@ describe('weeklyEmailBlocks', () => {
   })
 
   it('links the plain text interests note', () => {
-    expect(interestsNoteText(false, base)).toContain('https://x.test/interests')
+    expect(interestsNoteText(false, base)).toContain('https://x.test/account/likes')
   })
 
   it('gives a returning user no intro', () => {
@@ -106,12 +106,12 @@ describe('weeklyEmailBlocks', () => {
 
   it('names the area in the first email', () => {
     const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, true, base)
-    expect(intro).toContain('live music listings for Western MA')
+    expect(intro).toContain('event listings for Western MA')
   })
 
   it('leaves the area out of the intro when there are no listings', () => {
     const { intro } = weeklyEmailBlocks({ isFirstEmail: true, areaName: 'Western MA', hasTasteProfile: true }, false, base)
-    expect(intro).toContain('live music picks based on what you like')
+    expect(intro).toContain('we send picks based on what you like')
   })
 })
 

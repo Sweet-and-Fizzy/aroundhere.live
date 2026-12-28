@@ -21,17 +21,17 @@ export default defineNuxtConfig({
     buildAssetsDir: '/_nuxt/',
 
     head: {
-      title: 'AroundHere',
+      title: 'AroundHere.live',
       htmlAttrs: {
         lang: 'en',
       },
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'Discover live music events in Western Massachusetts' },
+        { name: 'description', content: 'Music, comedy, theater and other events at local venues, listed by day.' },
         // Open Graph defaults
         { property: 'og:type', content: 'website' },
-        { property: 'og:site_name', content: 'AroundHere' },
+        { property: 'og:site_name', content: 'AroundHere.live' },
         { property: 'og:locale', content: 'en_US' },
         // Twitter Card defaults
         { name: 'twitter:card', content: 'summary_large_image' },
@@ -44,7 +44,7 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap' },
       ],
       script: [
         {
@@ -68,7 +68,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   runtimeConfig: {
     // Server-only
     databaseUrl: process.env.DATABASE_URL,
-    emailFrom: process.env.EMAIL_FROM || 'AroundHere <whatsup@aroundhere.live>',
+    emailFrom: process.env.EMAIL_FROM || '"AroundHere.live" <whatsup@aroundhere.live>',
     superAdminEmail: process.env.SUPER_ADMIN_EMAIL,
     // Empty-string defaults keep these keys in the built config so Nitro can
     // override them at runtime via NUXT_R2_* env vars (the CI image is built
@@ -101,9 +101,10 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 
   modules: ['@nuxt/ui', '@nuxtjs/mdc', 'nuxt-auth-utils'],
 
-  // Force light mode by default
+  // Follow the device's light or dark setting unless the visitor chooses one
   colorMode: {
-    preference: 'light',
+    preference: 'system',
+    fallback: 'light',
   },
 
   // Nuxt UI configuration
@@ -126,6 +127,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         },
       },
     },
+  },
+
+  routeRules: {
+    // The account area is private and unindexed; see app/pages/account.vue
+    '/account/**': { ssr: false },
   },
 
   // Nitro configuration for production

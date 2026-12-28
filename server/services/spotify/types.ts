@@ -98,6 +98,9 @@ export interface PopularTrack {
 /** Spotify refused the request because of a rate limit or used-up quota */
 export class SpotifyRateLimitError extends Error {}
 
+/** Spotify does not offer this lookup to this app (403 or 404), so the caller uses another */
+export class SpotifyEndpointUnavailableError extends Error {}
+
 /**
  * Spotify is refusing the releases lookup, which has its own small daily
  * allowance, so an artist's songs could not be filled out. Search and other

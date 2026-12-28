@@ -5,6 +5,7 @@
 
 import { spotifyRunIsNews, spotifyMatchSummary } from '../../utils/spotify-match-summary'
 import type { SpotifyMatchRun } from '../../utils/spotify-match-summary'
+import { reportReasonLabel } from '../../../shared/utils/reports'
 
 // Slack Block Kit types for message formatting
 interface SlackBlock {
@@ -555,6 +556,25 @@ export async function notifyChatQualitySample(params: {
 // ============================================================================
 
 /**
+ * Text a visitor wrote, shown in a Slack message as plain text: Slack reads
+ * <...> as links and mentions, so the three characters it gives meaning to
+ * are escaped.
+ */
+function slackPlain(text: string, limit = 200): string {
+  const cut = text.length > limit ? `${text.slice(0, limit)}…` : text
+  return cut.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * A visitor's own words, in a block of their own as plain text, so nothing
+ * in them reads as a link, a mention or a line of the notice above
+ */
+function visitorWords(message?: string | null): SlackBlock[] {
+  if (!message) return []
+  return [{ type: 'section', text: { type: 'plain_text', text: message.slice(0, 2900), emoji: false } }]
+}
+
+/**
  * Notify admins about a new event report
  */
 export async function notifyEventReport(params: {
@@ -566,8 +586,9 @@ export async function notifyEventReport(params: {
 }): Promise<void> {
   const { eventTitle, eventSlug, reason, message, reporterEmail } = params
   const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live'
+  const title = slackPlain(eventTitle)
 
-  const slackMessage = `Flag: ${eventTitle} - ${reason}`
+  const slackMessage = `Flag: ${title} - ${reportReasonLabel('event', reason)}`
 
   const blocks: SlackBlock[] = [
     {
@@ -577,18 +598,55 @@ export async function notifyEventReport(params: {
         text: [
           `*Event Report*`,
           '',
-          `*Event:* <${siteUrl}/events/${eventSlug}|${eventTitle}>`,
-          `*Reason:* ${reason}`,
-          message ? `*Message:* ${message}` : '',
-          reporterEmail ? `*Reporter:* ${reporterEmail}` : '*Reporter:* Anonymous',
+          `*Event:* <${siteUrl}/events/${encodeURIComponent(eventSlug)}|${title}>`,
+          `*Reason:* ${reportReasonLabel('event', reason)}`,
+          reporterEmail ? `*Reporter:* ${slackPlain(reporterEmail)}` : '*Reporter:* Anonymous',
           '',
           `<${siteUrl}/admin/reports|View Reports>`,
         ].filter(Boolean).join('\n'),
       },
     },
+    ...visitorWords(message),
   ]
 
   await sendSlackNotification(slackMessage, blocks)
+}
+
+/**
+ * Notify admins about a visitor's report of a problem with a venue
+ */
+export async function notifyVenueReport(params: {
+  venueName: string
+  venueSlug: string
+  reason: string
+  message?: string | null
+  reporterEmail?: string | null
+}): Promise<void> {
+  const { venueName, venueSlug, reason, message, reporterEmail } = params
+  const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://aroundhere.live'
+  const name = slackPlain(venueName)
+  const why = reportReasonLabel('venue', reason)
+
+  const blocks: SlackBlock[] = [
+    {
+      type: 'section',
+      text: {
+        type: 'mrkdwn',
+        text: [
+          `*Venue Report*`,
+          '',
+          `*Venue:* <${siteUrl}/venues/${encodeURIComponent(venueSlug)}|${name}>`,
+          `*Reason:* ${why}`,
+          reporterEmail ? `*Reporter:* ${slackPlain(reporterEmail)}` : '*Reporter:* Anonymous',
+          '',
+          `<${siteUrl}/admin/reports?kind=venue|View Reports>`,
+        ].filter(Boolean).join('\n'),
+      },
+    },
+    ...visitorWords(message),
+  ]
+
+  await sendSlackNotification(`Flag: ${name} - ${why}`, blocks)
 }
 
 /**

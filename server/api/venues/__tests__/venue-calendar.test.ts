@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const venueFindFirst = vi.fn()
 const eventFindMany = vi.fn()
 
-vi.mock('../../../utils/prisma', () => ({ default: { venue: { findFirst: venueFindFirst }, event: { findMany: eventFindMany } } }))
+vi.mock('../../../utils/prisma', () => ({ default: { venue: { findFirst: venueFindFirst }, event: { findMany: eventFindMany, count: async () => 0 } } }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))

@@ -49,7 +49,7 @@ function confirm() {
       >
         <button
           type="button"
-          class="underline hover:text-gray-700 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-700"
+          class="look-link"
         >
           Change area
         </button>
@@ -57,7 +57,7 @@ function confirm() {
         <template #content>
           <form
             ref="form"
-            class="p-6 space-y-4 text-left text-gray-900"
+            class="p-6 space-y-4 text-left text-ink"
             @submit.prevent="confirm"
           >
             <fieldset class="space-y-1">
@@ -67,13 +67,13 @@ function confirm() {
               <label
                 v-for="option in view.options"
                 :key="option.id"
-                class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-gray-100 has-checked:bg-gray-100 has-checked:font-medium"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-soft has-checked:bg-soft has-checked:font-medium"
               >
                 <input
                   v-model="picked"
                   type="radio"
                   name="area"
-                  class="size-4"
+                  class="size-4 accent-ink"
                   :value="option.id"
                 >
                 {{ option.label }}
@@ -82,14 +82,14 @@ function confirm() {
 
             <p
               v-if="loggedIn"
-              class="text-sm text-gray-600"
+              class="text-sm text-mute"
             >
-              This changes what you see here. Your account's area is in
+              This changes what you see here. To change your account's area, go to
               <NuxtLink
-                to="/settings"
+                to="/account/profile"
                 class="underline"
                 @click="open = false"
-              >settings</NuxtLink>.
+              >your profile</NuxtLink>.
             </p>
 
             <div class="flex justify-end gap-2">

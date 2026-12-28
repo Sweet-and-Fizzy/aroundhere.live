@@ -511,8 +511,8 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
       if (!hasTasteProfile && !hasFavorites) {
         return {
           events: [],
-          message: 'You haven\'t set up your taste profile or added any favorites yet. Visit /interests to tell us what you like, or use the heart icon on events to favorite artists, venues, and genres.',
-          setupUrl: '/interests',
+          message: 'You haven\'t set up your taste profile or added any favorites yet. Visit /account/likes to tell us what you like, or use the heart icon on events to favorite artists, venues, and genres.',
+          setupUrl: '/account/likes',
         }
       }
 
@@ -530,7 +530,8 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
         endDate,
         [], // no exclusions
         limit * 3, // fetch more candidates than needed for scoring
-        [area.id]
+        [area.id],
+        userProfile.favoriteEventTypes
       )
 
       if (candidates.length === 0) {
@@ -543,13 +544,13 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
       // Score events against user's taste profile
       const scored = await scoreEventsForUser(candidates, userProfile)
 
-      // Rank and filter by confidence (use lower threshold for chat - 0.4 instead of 0.6)
-      const ranked = rankRecommendations(scored, 0.4, limit)
+      // The same bar as the picks on the site, so the two agree
+      const ranked = rankRecommendations(scored, undefined, limit)
 
       if (ranked.length === 0) {
         return {
           events: [],
-          message: 'No strong matches found for your taste profile. This can happen if the upcoming events don\'t align with your interests. Try browsing all events or adjusting your preferences.',
+          message: 'Nothing coming up in these dates matches what you like. Try other dates, or browse all events.',
         }
       }
 
