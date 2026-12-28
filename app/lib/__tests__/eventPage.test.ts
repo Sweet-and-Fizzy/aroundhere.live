@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { cameFromList, cardWhen, eventIsOver, priceAndAge, sayTheSame, shortDay, tidyDescription, whenLine } from '../eventPage'
+import { cardWhen, eventIsOver, priceAndAge, sayTheSame, shortDay, tidyDescription, wayBack, whenLine } from '../eventPage'
 
-describe('whether the visitor came from the events list on this site', () => {
-  it('is true for the home page, with or without filters', () => {
-    expect(cameFromList('/')).toBe(true)
-    expect(cameFromList('/?date=weekend&genres=jazz')).toBe(true)
+describe('the way back from an event', () => {
+  const event = {
+    venue: { name: 'Toad\'s Place', slug: 'toads-place' },
+    eventArtists: [{ artist: { name: 'Blizzard Tour', slug: 'blizzard-tour' } }],
+  }
+
+  it('names the page the visitor came from', () => {
+    expect(wayBack('/', event)).toBe('Back to events')
+    expect(wayBack('/?date=weekend&genres=jazz', event)).toBe('Back to events')
+    expect(wayBack('/venues/toads-place', event)).toBe('Back to Toad\'s Place')
+    expect(wayBack('/venues/toads-place?past=1#list', event)).toBe('Back to Toad\'s Place')
+    expect(wayBack('/artists/blizzard-tour', event)).toBe('Back to Blizzard Tour')
+    expect(wayBack('/account/saved', event)).toBe('Back to saved events')
   })
 
-  it('is false for other pages, other sites and a first visit', () => {
-    expect(cameFromList('/venues/iron-horse')).toBe(false)
-    expect(cameFromList('/events/another-show')).toBe(false)
-    expect(cameFromList(null)).toBe(false)
-    expect(cameFromList(undefined)).toBe(false)
+  it('is none for other pages, other sites and a first visit', () => {
+    for (const path of ['/events/another-show', '/venues/iron-horse', '/artists/someone-else', '/venues', null, undefined]) expect(wayBack(path, event)).toBeNull()
+    expect(wayBack('/venues/toads-place', { venue: null })).toBeNull()
+    expect(wayBack('/venues/toads-place', null)).toBeNull()
   })
 })
 
