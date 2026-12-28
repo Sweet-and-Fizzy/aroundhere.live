@@ -77,6 +77,16 @@ describe('a Squarespace events page', () => {
     expect(event!.coverCharge).toBeUndefined()
   })
 
+  it('does not take a gift card for the price, and takes only the price from a sentence', () => {
+    expect(read({ body: '<div class="eventlist-excerpt">Winner gets a $25 gift card to the shop.</div>' })[0]!.coverCharge).toBeUndefined()
+    expect(read({ body: '<div class="eventlist-excerpt">The show starts at 7 PM and the cover is $10.</div>' })[0]!.coverCharge).toBe('$10')
+  })
+
+  it('gives every price in a sentence, and says when it is a donation', () => {
+    expect(read({ body: '<div class="eventlist-excerpt">Tickets are $5 for members and $10 for non-members.</div>' })[0]!.coverCharge).toBe('$5 - $10')
+    expect(read({ body: '<div class="eventlist-excerpt">A suggested donation of $5 is welcome at the door.</div>' })[0]!.coverCharge).toBe('$5 suggested donation')
+  })
+
   it('takes "21+" and "no cover" as they are', () => {
     expect(read({ body: '<div class="eventlist-excerpt">No cover. One drink minimum. 21+</div>' })[0]).toMatchObject({ ageRestriction: 'TWENTY_ONE_PLUS', coverCharge: 'No cover' })
   })

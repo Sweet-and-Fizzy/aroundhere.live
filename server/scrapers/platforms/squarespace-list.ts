@@ -4,6 +4,7 @@ import type { BaseScraper, ScrapedEvent, ScraperConfig, ScraperResult } from '..
 import { statedAge } from '../utils/ages'
 import { isTicketHost, parseUrl } from '../utils/links'
 import { pageLines } from '../utils/page-times'
+import { priceRange } from '../utils/price'
 import { politeFetchText } from '../utils/polite-fetch'
 
 /**
@@ -37,6 +38,8 @@ export interface SquarespaceListOptions extends Pick<SquarespaceListConfig, 'ski
 }
 
 const WINDOW_DAYS = 180
+// Squarespace puts at most this many events on the page
+const PAGE_SIZE = 30
 const CLOCK = /(\d{1,2}):(\d{2})\s*([ap]m)/gi
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 // Stand-in start for a date with no time; startTimeUnknown keeps it from being shown
@@ -52,10 +55,12 @@ function clockTimes(text: string): string[] {
 function findCover(lines: string[]): string | undefined {
   for (const line of lines) {
     if (/\bno cover\b/i.test(line)) return 'No cover'
-    if (!/\$\d/.test(line) || /\bpriz|\bminimum\b/i.test(line)) continue
+    if (!/\$\d/.test(line) || /\bpriz|\bgift card|\bminimum\b/i.test(line)) continue
     const priced = line.split(/\s+[/·]\s+|\s*\|\s*/).filter(part => part.includes('$')).join(' / ').replace(/^[^\w$]+/, '')
-    // A price inside a sentence is given alone
-    return priced.length <= 60 ? priced : priced.match(/\$\d+(?:\.\d{2})?/)?.[0]
+    // Of a sentence, only the prices are given
+    if (priced.length <= 60 && !/\b(?:is|are|starts?)\b/i.test(priced)) return priced
+    const range = priceRange([...priced.matchAll(/\$(\d+(?:\.\d{2})?)/g)].map(match => Number(match[1])))
+    return range && /\bdonation\b/i.test(priced) ? `${range} suggested donation` : range
   }
   return undefined
 }
@@ -140,9 +145,11 @@ export abstract class SquarespaceListScraper implements BaseScraper {
     const errors: string[] = []
     const failedUrls: string[] = []
     let events: ScrapedEvent[] = []
+    let listedThrough: Date | undefined
     try {
       const now = new Date()
-      events = parseSquarespaceList(await politeFetchText(this.config.url), {
+      const html = await politeFetchText(this.config.url)
+      events = parseSquarespaceList(html, {
         ...this.config,
         pageUrl: this.config.url,
         idPrefix: this.config.id,
@@ -150,12 +157,14 @@ export abstract class SquarespaceListScraper implements BaseScraper {
         unread: failedUrls,
         until: new Date(now.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000),
       })
+      // A full page may leave later events out, and those are not canceled
+      if ((html.match(/\beventlist-event--upcoming\b/g) ?? []).length >= PAGE_SIZE) listedThrough = events.at(-1)?.startsAt
       console.log(`[${this.config.name}] Scraped ${events.length} events`)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       errors.push(message)
       console.error(`[${this.config.name}] Scrape error:`, message)
     }
-    return { success: errors.length === 0, events, errors, failedUrls, scrapedAt: new Date(), duration: Date.now() - startTime }
+    return { success: errors.length === 0, events, errors, failedUrls, listedThrough, scrapedAt: new Date(), duration: Date.now() - startTime }
   }
 }
