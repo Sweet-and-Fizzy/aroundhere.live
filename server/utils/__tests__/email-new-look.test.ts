@@ -137,7 +137,7 @@ describe('an event in the weekly email', () => {
   it('shows its picture as a picture, which every mail program can draw', async () => {
     const { html } = await week()
     expect(html).toContain('<img src="https://img.test/a.jpg"')
-    expect(html).not.toContain('background-image')
+    expect(html).not.toContain('background-image: url')
     expect(html).not.toContain('position: absolute')
   })
 
@@ -146,6 +146,20 @@ describe('an event in the weekly email', () => {
     expect(html).not.toContain('src="/uploads')
     expect(html).not.toContain('data:image')
     expect(html).not.toContain("a.jpg')")
+  })
+
+  it('puts big posters on phones for the weekend picks alone', async () => {
+    const pic = { imageUrl: 'https://img.test/a.jpg' }
+    const { html } = await week({ favoriteArtistEvents: [pick(1, pic)], weekendPicks: [pick(2, pic), pick(4)], comingUpPicks: [pick(3, pic)] })
+    const stacked = html.match(/<tr class="poster-row"[^>]*>.*?<\/tr>/gs) ?? []
+    // One with no poster keeps its date beside it
+    expect(stacked).toHaveLength(1)
+    expect(stacked[0]).toContain('Show Number 2')
+    const phone = html.slice(html.indexOf('@media only screen'), html.indexOf('</style>'))
+    // Inside a table laid out as one, a stacked row is squeezed into the date column of a row beside it
+    expect(html.match(/<table class="poster-rows"/g)).toHaveLength(1)
+    expect(phone).toMatch(/\.poster-rows, \.poster-rows tbody[^{]*\{ display: block !important; width: 100% !important; \}/)
+    expect(phone).toMatch(/\.poster-row img \{[^}]*width: auto !important; max-width: 100% !important; max-height: 420px !important/)
   })
 
   it('says why it was picked, except for an artist the person follows', async () => {
@@ -228,7 +242,13 @@ it('shows a dozen shows by followed artists at most, and says how many more', as
   expect(html).toContain('And 3 more.')
 })
 
+it('keeps the bar behind the logo dark where a phone in dark mode turns dark colours light', async () => {
+  const { html } = await week()
+  // Gmail swaps a background colour but leaves a background image alone
+  expect(html).toMatch(/<td class="email-pad" style="background-color: (#[0-9a-f]{6}); background-image: linear-gradient\(\1, \1\);[^"]*">\s*<a [^>]*><img src="[^"]*around-here-logo-email\.png"/)
+})
+
 it('underlines its links for real, since Outlook ignores a line drawn as a border', async () => {
   const { html } = await week()
-  expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/email" style="[^"]*text-decoration: underline[^"]*"><span[^>]*>Change your area<\/span><\/a>/)
+  expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile" style="[^"]*text-decoration: underline[^"]*"><span[^>]*>Change your area<\/span><\/a>/)
 })

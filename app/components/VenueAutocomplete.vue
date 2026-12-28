@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
+
 const emit = defineEmits<{
   'update:venueId': [value: string | null]
   'update:locationName': [value: string]
@@ -6,6 +8,9 @@ const emit = defineEmits<{
   'update:locationLat': [value: number | null]
   'update:locationLng': [value: number | null]
 }>()
+
+const changeButton = ref<HTMLButtonElement | null>(null)
+const searchInput = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
 
 const searchQuery = ref('')
 const venues = ref<Array<{ id: string; name: string; slug: string; city: string | null }>>([])
@@ -51,12 +56,19 @@ function selectVenue(venue: { id: string; name: string }) {
   emit('update:locationAddress', '')
   emit('update:locationLat', null)
   emit('update:locationLng', null)
+  // The button just pressed is gone, so keyboard focus moves to what replaced it
+  nextTick(() => changeButton.value?.focus())
 }
 
 function clearVenue() {
   selectedVenue.value = null
   searchQuery.value = ''
   emit('update:venueId', null)
+}
+
+function changeVenue() {
+  clearVenue()
+  nextTick(() => searchInput.value?.inputRef?.focus())
 }
 
 function toggleCustomLocation() {
@@ -67,116 +79,113 @@ function toggleCustomLocation() {
   emit('update:venueId', null)
 }
 
-function onLocationNameChange() {
-  emit('update:locationName', locationName.value)
-}
-
-function onLocationAddressChange() {
-  emit('update:locationAddress', locationAddress.value)
+function searchInstead() {
+  showCustomLocation.value = false
+  // A place typed and then hidden must not go in with the event
+  locationName.value = ''
+  locationAddress.value = ''
+  emit('update:locationName', '')
+  emit('update:locationAddress', '')
+  clearVenue()
 }
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div>
     <div v-if="!showCustomLocation">
-      <label class="block text-sm font-medium text-gray-700 mb-1">Venue</label>
       <div class="relative">
-        <UInput
-          v-if="!selectedVenue"
-          v-model="searchQuery"
-          placeholder="Search for a venue..."
-          size="sm"
-          icon="i-heroicons-magnifying-glass"
-          @input="onSearchInput"
-        />
-        <div
-          v-else
-          class="flex items-center gap-2"
+        <UFormField
+          label="Venue"
+          required
         >
+          <!-- Enter here must not send the form this sits in -->
           <UInput
-            :model-value="selectedVenue.name"
-            disabled
-            size="sm"
-            class="flex-1"
+            v-if="!selectedVenue"
+            ref="searchInput"
+            v-model="searchQuery"
+            placeholder="Search for a venue"
+            icon="i-heroicons-magnifying-glass"
+            autocomplete="off"
+            @input="onSearchInput"
+            @keydown.enter.prevent
           />
-          <UButton
-            icon="i-heroicons-x-mark"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="clearVenue"
-          />
-        </div>
+          <div
+            v-else
+            class="flex items-center justify-between gap-3 rounded-lg bg-soft px-3 py-2"
+          >
+            <span class="font-semibold">{{ selectedVenue.name }}</span>
+            <button
+              ref="changeButton"
+              type="button"
+              class="look-link look-on-soft text-sm"
+              @click="changeVenue"
+            >
+              Change
+            </button>
+          </div>
+        </UFormField>
 
-        <!-- Search Results Dropdown -->
-        <div
+        <ul
           v-if="venues.length > 0 && !selectedVenue"
-          class="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-48 overflow-auto"
+          class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-line bg-paper py-1 shadow-lg"
+          aria-label="Venues found"
         >
-          <button
+          <li
             v-for="venue in venues"
             :key="venue.id"
-            class="w-full text-left px-3 py-2 hover:bg-gray-50 transition-colors text-sm"
-            @click="selectVenue(venue)"
           >
-            <span class="font-medium">{{ venue.name }}</span>
-            <span
-              v-if="venue.city"
-              class="text-gray-500 ml-1"
-            >, {{ venue.city }}</span>
-          </button>
-        </div>
-
-        <div
-          v-if="searching"
-          class="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg p-3 text-center text-sm text-gray-500"
-        >
-          Searching...
-        </div>
+            <button
+              type="button"
+              class="w-full px-3 py-2 text-left hover:bg-marker hover:text-on-marker"
+              @click="selectVenue(venue)"
+            >
+              <span class="font-semibold">{{ venue.name }}</span>{{ venue.city ? `, ${venue.city}` : '' }}
+            </button>
+          </li>
+        </ul>
       </div>
-
+      <p
+        role="status"
+        class="mt-1 text-sm text-mute"
+      >
+        {{ searching ? 'Searching' : '' }}
+      </p>
       <button
-        class="mt-2 text-sm text-primary-600 hover:text-primary-700"
+        type="button"
+        class="look-link text-sm"
         @click="toggleCustomLocation"
       >
-        I don't see my venue - enter a custom location
+        It's somewhere else
       </button>
     </div>
 
-    <!-- Custom Location Fields -->
     <div
       v-else
-      class="space-y-3"
+      class="space-y-5"
     >
-      <div class="flex items-center justify-between">
-        <label class="block text-sm font-medium text-gray-700">Custom Location</label>
-        <button
-          class="text-sm text-primary-600 hover:text-primary-700"
-          @click="showCustomLocation = false; clearVenue()"
-        >
-          Search venues instead
-        </button>
-      </div>
-
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">Location Name</label>
+      <UFormField
+        label="Name of the place"
+        required
+      >
         <UInput
           v-model="locationName"
-          placeholder="e.g., Community Center, Town Hall..."
-          size="sm"
-          @blur="onLocationNameChange"
+          placeholder="Community center, town hall"
+          @update:model-value="emit('update:locationName', locationName)"
         />
-      </div>
-
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">Address</label>
+      </UFormField>
+      <UFormField label="Address">
         <UInput
           v-model="locationAddress"
-          placeholder="Full street address"
-          size="sm"
-          @blur="onLocationAddressChange"
+          @update:model-value="emit('update:locationAddress', locationAddress)"
         />
-      </div>
+      </UFormField>
+      <button
+        type="button"
+        class="look-link text-sm"
+        @click="searchInstead"
+      >
+        Search for a venue instead
+      </button>
     </div>
   </div>
 </template>

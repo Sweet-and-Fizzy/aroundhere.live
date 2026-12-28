@@ -101,6 +101,22 @@ const showRegionSelector = computed(() => {
   return options > 1
 })
 
+// The menu can't hold an empty value, so every area together has a name of its own
+const ALL_AREAS = 'all'
+const areaOptions = computed(() => [
+  ...(hasGlobalPlaylist.value ? [{ label: 'All areas', value: ALL_AREAS }] : []),
+  ...availableRegions.value.map(r => ({ label: r.name.charAt(0).toUpperCase() + r.name.slice(1), value: r.id })),
+])
+// Named for the playlist that is showing, which may stand in for an area without one
+const shownArea = computed({
+  get: () => playlist.value?.regionId ?? ALL_AREAS,
+  set: (value: string) => { selectedRegionId.value = value === ALL_AREAS ? null : value },
+})
+
+const updatedOn = computed(() => playlist.value?.lastSyncedAt
+  ? new Date(playlist.value.lastSyncedAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  : null)
+
 const embedUrl = computed(() => {
   if (!playlist.value?.playlistId) return ''
   return `https://open.spotify.com/embed/playlist/${playlist.value.playlistId}?utm_source=generator&theme=0`
@@ -140,132 +156,82 @@ useHead({
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto">
-    <header class="mb-8 text-center">
-      <h1 class="text-3xl font-bold text-gray-900 mb-3">
-        Live music playlist
-      </h1>
-      <p class="text-lg text-gray-600 max-w-2xl mx-auto">
-        Songs by artists with shows coming up nearby, updated every day.
-      </p>
-    </header>
+  <div class="mx-auto max-w-3xl py-4 text-ink sm:py-8">
+    <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
+      Live music playlist
+    </h1>
+    <p class="mt-4 text-lg">
+      Songs by artists with shows coming up nearby, updated every day.
+    </p>
 
-    <div v-if="playlist">
-      <!-- Region Selector -->
-      <div
-        v-if="showRegionSelector"
-        class="mb-4 flex justify-center"
-      >
-        <select
-          v-model="selectedRegionId"
-          class="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-        >
-          <option
-            v-if="hasGlobalPlaylist"
-            :value="null"
-          >
-            All areas
-          </option>
-          <option
-            v-for="region in availableRegions"
-            :key="region.id"
-            :value="region.id"
-          >
-            {{ region.name }}
-          </option>
-        </select>
-      </div>
-
-      <!-- Spotify Embed -->
-      <div class="bg-gray-900 rounded-xl overflow-hidden shadow-xl">
-        <iframe
-          v-if="embedUrl"
-          :src="embedUrl"
-          width="100%"
-          height="500"
-          frameborder="0"
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-          class="w-full"
+    <div
+      v-if="playlist"
+      class="mt-6"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <USelect
+          v-if="showRegionSelector"
+          v-model="shownArea"
+          :items="areaOptions"
+          aria-label="Area"
+          class="w-full sm:w-72"
         />
-      </div>
-
-      <!-- Open in Spotify Link -->
-      <div class="mt-4 text-center">
         <a
           :href="spotifyUrl"
           target="_blank"
-          class="inline-flex items-center gap-2 text-[#1DB954] hover:text-[#1ed760] font-medium"
-        >
-          <SpotifyIcon class="w-6 h-6" />
-          Open in Spotify
-        </a>
+          rel="noopener"
+          class="look-link"
+        >Open in Spotify</a>
       </div>
 
-      <!-- Info -->
-      <div class="mt-8 bg-gray-50 rounded-lg p-6">
-        <h2 class="font-semibold text-gray-900 mb-2">
+      <iframe
+        v-if="embedUrl"
+        :src="embedUrl"
+        title="The playlist on Spotify"
+        width="100%"
+        height="500"
+        frameborder="0"
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+        loading="lazy"
+        class="w-full rounded-xl bg-soft"
+      />
+      <!-- The date depends on the visitor's own time zone -->
+      <ClientOnly>
+        <p
+          v-if="updatedOn"
+          class="mt-2 text-sm text-mute"
+        >
+          Last updated {{ updatedOn }}
+        </p>
+      </ClientOnly>
+
+      <section
+        class="mt-10"
+        aria-labelledby="playlist-how"
+      >
+        <h2
+          id="playlist-how"
+          class="text-2xl font-bold"
+        >
           How it works
         </h2>
-        <ul class="text-gray-600 space-y-2">
-          <li class="flex items-start gap-2">
-            <UIcon
-              name="i-heroicons-musical-note"
-              class="w-5 h-5 text-primary-500 mt-0.5"
-            />
-            <span>We find the artists with local shows coming up on Spotify</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <UIcon
-              name="i-heroicons-arrow-path"
-              class="w-5 h-5 text-primary-500 mt-0.5"
-            />
-            <span>Each one gets 2 to 4 songs, more if they're playing soon</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <UIcon
-              name="i-heroicons-calendar"
-              class="w-5 h-5 text-primary-500 mt-0.5"
-            />
-            <span>The soonest shows come first</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <UIcon
-              name="i-heroicons-trash"
-              class="w-5 h-5 text-primary-500 mt-0.5"
-            />
-            <span>Once a show is over, its songs come off the list</span>
-          </li>
+        <ul class="mt-2 list-disc space-y-2 pl-5">
+          <li>We look on Spotify for the artists with local shows coming up.</li>
+          <li>Each one gets 2 to 4 songs, more if they're playing soon.</li>
+          <li>The soonest shows come first.</li>
+          <li>Once a show is over, its songs come off the list.</li>
         </ul>
-      </div>
-
-      <!-- Last sync info -->
-      <div
-        v-if="playlist.lastSyncedAt"
-        class="mt-4 text-center text-sm text-gray-500"
-      >
-        Last updated: {{ new Date(playlist.lastSyncedAt).toLocaleString() }}
-        <span v-if="playlist.region">
-          · {{ playlist.region.name }}
-        </span>
-        <span v-else-if="!selectedRegionId">
-          · All areas
-        </span>
-      </div>
+      </section>
     </div>
 
-    <!-- No playlist configured -->
-    <div
+    <p
       v-else
-      class="text-center py-12"
+      class="mt-6"
     >
-      <UIcon
-        name="i-heroicons-musical-note"
-        class="w-16 h-16 text-gray-300 mx-auto mb-4"
-      />
-      <p class="text-gray-500">
-        There's no playlist here yet.
-      </p>
-    </div>
+      There's no playlist here yet. <NuxtLink
+        to="/"
+        class="look-link"
+      >See what's on</NuxtLink>
+    </p>
   </div>
 </template>

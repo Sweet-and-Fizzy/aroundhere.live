@@ -41,3 +41,15 @@ export function oldAccountAddress(path: string, query: LocationQuery): { path: s
     default: return null
   }
 }
+
+/** What the Wednesday email page says about the area its emails cover. */
+export function emailAreaLine(account: { anyOn: boolean; areaName: string | null; areaGetsMail: boolean }): { text: string; link: string } | null {
+  if (!account.anyOn) return null
+  if (!account.areaName) return { text: 'Your emails start once you\'ve chosen an area.', link: 'Choose your area' }
+  return {
+    text: account.areaGetsMail
+      ? `Your emails cover ${account.areaName}.`
+      : `We aren't sending emails for ${account.areaName} at the moment.`,
+    link: 'Change your area',
+  }
+}

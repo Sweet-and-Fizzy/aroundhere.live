@@ -109,6 +109,8 @@ export function eventRow(event: {
   /** Why it is here */
   note?: string
   status?: 'GOING' | 'INTERESTED'
+  /** On a phone, the picture goes above the details and as wide as it can */
+  bigOnPhone?: boolean
 }): string {
   const url = escapeHtml(event.url)
   const picture = pictureAddress(event.imageUrl)
@@ -124,7 +126,7 @@ export function eventRow(event: {
     ? ` <span style="background-color: ${event.status === 'GOING' ? MARKER : SOFT}; color: ${INK}; font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 3px; white-space: nowrap;">${event.status === 'GOING' ? 'Going' : 'Interested'}</span>`
     : ''
   const line = `border-bottom: 1px solid ${LINE};`
-  return `<tr valign="top">${left ? `<td width="120" style="width: 120px; padding: 14px 0; ${line}">${left}</td>` : ''}`
+  return `<tr${picture && event.bigOnPhone ? ' class="poster-row"' : ''} valign="top">${left ? `<td width="120" style="width: 120px; padding: 14px 0; ${line}">${left}</td>` : ''}`
     + `<td${left ? '' : ' colspan="2"'} style="padding: 14px 0; ${line}">`
     + `<a href="${url}" style="color: ${INK}; font-weight: 700; font-size: 16px; line-height: 1.3; text-decoration: none;">${escapeHtml(event.title)}</a>`
     + `<div style="color: ${MUTE}; font-size: 14px; margin-top: 4px;">${unlinkable(event.when)}${status}</div>`
@@ -133,8 +135,9 @@ export function eventRow(event: {
     + '</td></tr>'
 }
 
-export function eventRows(rows: string[]): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; margin: 0 0 12px 0;">${rows.join('')}</table>`
+/** `bigOnPhone` goes with rows that have it set. */
+export function eventRows(rows: string[], bigOnPhone = false): string {
+  return `<table${bigOnPhone ? ' class="poster-rows"' : ''} role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; margin: 0 0 12px 0;">${rows.join('')}</table>`
 }
 
 /**
@@ -182,6 +185,11 @@ export function emailLayout(options: { baseUrl: string; title: string; content: 
       }
       @media only screen and (max-width: 480px) {
         .email-pad { padding-left: 16px !important; padding-right: 16px !important; }
+        .poster-rows, .poster-rows tbody, .poster-row, .poster-row td { display: block !important; width: 100% !important; }
+        .poster-row td:first-child { padding: 14px 0 0 0 !important; border-bottom: 0 !important; }
+        .poster-row td:last-child { padding: 10px 0 18px 0 !important; }
+        /* As wide as fits, but not taller than most of the screen, nor blown up past its own size */
+        .poster-row img { width: auto !important; max-width: 100% !important; max-height: 420px !important; }
         .listing-table, .listing-table tbody, .listing-table tr { display: block !important; }
         .listing-table tr { padding: 8px 0 !important; border-bottom: 1px solid ${LINE} !important; }
         .listing-table td { display: block !important; width: auto !important; padding: 0 !important; }
@@ -193,7 +201,7 @@ export function emailLayout(options: { baseUrl: string; title: string; content: 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: ${SOFT};"><tr><td align="center">
       <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 600px; text-align: left; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.5;">
-        <tr><td class="email-pad" style="background-color: ${INK}; padding: 18px 32px;">
+        <tr><td class="email-pad" style="background-color: ${INK}; background-image: linear-gradient(${INK}, ${INK}); padding: 18px 32px;">
           <a href="${options.baseUrl}/" style="color: ${PAPER}; font-size: 20px; font-weight: 700; text-decoration: none;"><img src="${options.baseUrl}/around-here-logo-email.png" alt="AroundHere.live" width="231" height="44" style="display: block; border: 0;"></a>
         </td></tr>
         <tr><td class="email-pad" style="background-color: ${PAPER}; padding: 32px;">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT_GROUPS, oldAccountAddress } from '../accountArea'
+import { ACCOUNT_GROUPS, oldAccountAddress, emailAreaLine } from '../accountArea'
 
 describe('the account area', () => {
   it('lists its pages in two groups', () => {
@@ -31,5 +31,25 @@ describe('old addresses', () => {
 
   it('leave other addresses alone', () => {
     expect(oldAccountAddress('/venues', {})).toBeNull()
+  })
+})
+
+describe('emailAreaLine', () => {
+  const account = { anyOn: true, areaName: 'the Berkshires', areaGetsMail: true }
+
+  it('says which area the emails cover', () => {
+    expect(emailAreaLine(account)).toEqual({ text: 'Your emails cover the Berkshires.', link: 'Change your area' })
+  })
+
+  it('asks for an area when there is none', () => {
+    expect(emailAreaLine({ ...account, areaName: null, areaGetsMail: false })).toEqual({ text: 'Your emails start once you\'ve chosen an area.', link: 'Choose your area' })
+  })
+
+  it('does not claim emails for an area that gets none', () => {
+    expect(emailAreaLine({ ...account, areaGetsMail: false })).toEqual({ text: 'We aren\'t sending emails for the Berkshires at the moment.', link: 'Change your area' })
+  })
+
+  it('says nothing about emails that are all switched off', () => {
+    expect(emailAreaLine({ ...account, anyOn: false })).toBeNull()
   })
 })

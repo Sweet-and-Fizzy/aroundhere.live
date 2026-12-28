@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { artistNamed } from '~/lib/artistSearch'
+
 interface Artist {
   id: string
   name: string
@@ -158,6 +160,12 @@ async function doCreateArtist(name: string) {
   }
 }
 
+function addTyped() {
+  const match = artistNamed(searchResults.value, searchQuery.value)
+  if (match) addExistingArtist(match)
+  else createAndAddArtist()
+}
+
 function confirmCreateArtist() {
   doCreateArtist(pendingArtistName.value)
 }
@@ -261,16 +269,6 @@ async function saveArtistName(artistId: string) {
     saving.value = false
   }
 }
-
-function getSpotifyStatusColor(status?: string): string {
-  switch (status) {
-    case 'VERIFIED': return 'text-green-600'
-    case 'AUTO_MATCHED': return 'text-blue-600'
-    case 'NEEDS_REVIEW': return 'text-yellow-600'
-    case 'NO_MATCH': return 'text-gray-400'
-    default: return 'text-purple-600'
-  }
-}
 </script>
 
 <template>
@@ -278,17 +276,20 @@ function getSpotifyStatusColor(status?: string): string {
     <!-- Search/Add Section -->
     <div
       v-if="showSearch"
-      class="bg-gray-50 rounded-lg p-3 space-y-3"
+      class="bg-soft rounded-lg p-3 space-y-3"
     >
       <div class="flex gap-2">
         <div class="relative flex-1">
           <UInput
             v-model="searchQuery"
-            placeholder="Search or create artist..."
+            placeholder="Search for an artist"
             icon="i-heroicons-magnifying-glass"
             size="sm"
+            aria-label="Search for an artist"
+            autocomplete="off"
             @input="onSearchInput"
-            @keyup.enter="searchResults.length && searchResults[0] ? addExistingArtist(searchResults[0]) : createAndAddArtist()"
+            @keydown.enter.prevent
+            @keyup.enter="addTyped"
           />
         </div>
         <UButton
@@ -296,6 +297,7 @@ function getSpotifyStatusColor(status?: string): string {
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
+          aria-label="Stop adding"
           @click="showSearch = false; searchQuery = ''; searchResults = []"
         />
       </div>
@@ -308,7 +310,8 @@ function getSpotifyStatusColor(status?: string): string {
         <button
           v-for="result in searchResults"
           :key="result.id"
-          class="w-full text-left px-3 py-2 rounded-lg hover:bg-white flex items-center justify-between gap-2 transition-colors"
+          type="button"
+          class="w-full text-left px-3 py-2 rounded-lg hover:bg-marker hover:text-on-marker flex items-center justify-between gap-2 transition-colors"
           :disabled="saving"
           @click="addExistingArtist(result)"
         >
@@ -316,19 +319,18 @@ function getSpotifyStatusColor(status?: string): string {
             <div class="font-medium text-sm truncate">
               {{ result.name }}
             </div>
-            <div class="text-xs text-gray-500 flex items-center gap-2">
+            <div class="text-xs flex items-center gap-2">
               <span>{{ result.eventCount }} events</span>
               <span
                 v-if="result.spotifyMatchStatus"
-                :class="getSpotifyStatusColor(result.spotifyMatchStatus)"
               >
-                {{ result.spotifyMatchStatus === 'VERIFIED' ? '✓ Spotify' : result.spotifyMatchStatus === 'AUTO_MATCHED' ? '○ Spotify' : '' }}
+                {{ result.spotifyMatchStatus === 'VERIFIED' ? 'Verified on Spotify' : result.spotifyMatchStatus === 'AUTO_MATCHED' ? 'On Spotify' : '' }}
               </span>
             </div>
           </div>
           <UIcon
             name="i-heroicons-plus"
-            class="w-4 h-4 text-gray-400"
+            class="w-4 h-4"
           />
         </button>
       </div>
@@ -336,10 +338,11 @@ function getSpotifyStatusColor(status?: string): string {
       <!-- Create New Option -->
       <div
         v-if="searchQuery.length >= 2 && !searchResults.some(r => r.name.toLowerCase() === searchQuery.toLowerCase())"
-        class="pt-2 border-t border-gray-200"
+        class="pt-2 border-t border-line"
       >
         <button
-          class="w-full text-left px-3 py-2 rounded-lg hover:bg-white flex items-center justify-between gap-2 transition-colors text-primary-600"
+          type="button"
+          class="w-full text-left px-3 py-2 rounded-lg hover:bg-marker hover:text-on-marker flex items-center justify-between gap-2 transition-colors"
           :disabled="saving"
           @click="createAndAddArtist"
         >
@@ -348,48 +351,48 @@ function getSpotifyStatusColor(status?: string): string {
               name="i-heroicons-plus-circle"
               class="w-4 h-4"
             />
-            <span class="text-sm font-medium">Create "{{ searchQuery }}"</span>
+            <span class="text-sm font-medium">Add "{{ searchQuery }}" as a new artist</span>
           </div>
         </button>
       </div>
 
       <div
         v-if="searching"
-        class="text-center text-sm text-gray-500 py-2"
+        class="text-center text-sm text-mute py-2"
       >
-        Searching...
+        Searching
       </div>
 
       <!-- Duplicate Warning -->
       <div
         v-if="showDuplicateWarning"
-        class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-3"
+        class="mt-3 p-3 bg-paper border-l-4 border-ink rounded-md space-y-3"
       >
-        <div class="text-sm text-amber-800">
-          <strong>Similar artists found!</strong> Did you mean one of these?
+        <div class="text-sm">
+          We already have a name close to that. Did you mean one of these?
         </div>
         <div class="space-y-1">
           <button
             v-for="similar in similarArtists"
             :key="similar.id"
-            class="w-full text-left px-3 py-2 bg-white rounded border hover:bg-amber-50 flex items-center justify-between"
+            type="button"
+            class="w-full text-left px-3 py-2 rounded border border-line hover:bg-marker hover:text-on-marker flex items-center justify-between"
             @click="useSimilarArtist(similar)"
           >
             <div>
               <span class="font-medium text-sm">{{ similar.name }}</span>
-              <span class="text-xs text-gray-500 ml-2">{{ similar.eventCount }} events</span>
+              <span class="text-xs ml-2">{{ similar.eventCount }} events</span>
             </div>
-            <span class="text-xs text-amber-600">{{ Math.round((similar as any).similarity * 100) }}% match</span>
           </button>
         </div>
-        <div class="flex gap-2 pt-2 border-t border-amber-200">
+        <div class="flex gap-2 pt-2 border-t border-line">
           <UButton
             size="xs"
-            color="warning"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             @click="confirmCreateArtist"
           >
-            Create "{{ pendingArtistName }}" anyway
+            No, add "{{ pendingArtistName }}"
           </UButton>
           <UButton
             size="xs"
@@ -411,36 +414,38 @@ function getSpotifyStatusColor(status?: string): string {
       <div
         v-for="(ea, index) in artists"
         :key="ea.id"
-        class="flex items-center gap-2 p-2 bg-gray-50 rounded-lg"
+        class="flex items-center gap-2 p-2 bg-soft rounded-lg"
       >
         <!-- Order Buttons -->
         <div class="flex flex-col gap-0.5">
           <button
-            class="p-0.5 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            type="button"
+            class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker disabled:pointer-events-none disabled:opacity-30"
             :disabled="index === 0 || saving"
-            title="Move up"
+            :aria-label="`Move ${ea.artist.name} up`"
             @click="moveArtist(ea.artistId, 'up')"
           >
             <UIcon
               name="i-heroicons-chevron-up"
-              class="w-3 h-3"
+              class="w-4 h-4"
             />
           </button>
           <button
-            class="p-0.5 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            type="button"
+            class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker disabled:pointer-events-none disabled:opacity-30"
             :disabled="index === artists.length - 1 || saving"
-            title="Move down"
+            :aria-label="`Move ${ea.artist.name} down`"
             @click="moveArtist(ea.artistId, 'down')"
           >
             <UIcon
               name="i-heroicons-chevron-down"
-              class="w-3 h-3"
+              class="w-4 h-4"
             />
           </button>
         </div>
 
         <!-- Order Number -->
-        <span class="w-5 text-xs text-gray-400 font-mono text-center">
+        <span class="w-5 text-sm text-mute text-center">
           {{ index + 1 }}
         </span>
 
@@ -486,14 +491,14 @@ function getSpotifyStatusColor(status?: string): string {
           >
             <NuxtLink
               :to="`/artists/${ea.artist.slug}`"
-              class="font-medium text-sm truncate text-gray-900 hover:text-primary-600 transition-colors"
+              class="look-link look-on-soft truncate"
               @click.stop
             >
               {{ ea.artist.name }}
             </NuxtLink>
             <span
               v-if="index === 0 && artists.length > 1"
-              class="text-[10px] text-gray-500 bg-gray-100 px-1 py-0.5 rounded"
+              class="text-xs text-mute"
             >
               headliner
             </span>
@@ -501,8 +506,9 @@ function getSpotifyStatusColor(status?: string): string {
               v-if="ea.artist.spotifyId"
               :href="`https://open.spotify.com/artist/${ea.artist.spotifyId}`"
               target="_blank"
-              class="text-green-600 hover:text-green-700"
+              class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker"
               title="View on Spotify"
+              :aria-label="`${ea.artist.name} on Spotify`"
               @click.stop
             >
               <UIcon
@@ -512,8 +518,9 @@ function getSpotifyStatusColor(status?: string): string {
             </a>
             <NuxtLink
               :to="`/admin/spotify?search=${encodeURIComponent(ea.artist.name)}`"
-              class="text-gray-400 hover:text-gray-600"
+              class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker"
               title="Edit Spotify link"
+              :aria-label="`Edit the Spotify link for ${ea.artist.name}`"
               @click.stop
             >
               <UIcon
@@ -526,8 +533,7 @@ function getSpotifyStatusColor(status?: string): string {
           <!-- Spotify Status -->
           <div
             v-if="!editingArtistId && (ea.artist.spotifyId || ea.artist.spotifyMatchStatus)"
-            class="text-xs"
-            :class="getSpotifyStatusColor(ea.artist.spotifyMatchStatus)"
+            class="text-xs text-mute"
           >
             {{ ea.artist.spotifyId ? (ea.artist.spotifyMatchStatus === 'VERIFIED' ? 'Verified on Spotify' : 'On Spotify') :
               ea.artist.spotifyMatchStatus === 'NO_MATCH' ? 'Not on Spotify' :
@@ -547,12 +553,14 @@ function getSpotifyStatusColor(status?: string): string {
             variant="ghost"
             icon="i-heroicons-pencil"
             title="Edit name"
+            :aria-label="`Edit the name ${ea.artist.name}`"
             @click="startEditingName(ea)"
           />
           <NuxtLink
             :to="{ path: '/admin/artists', query: { q: ea.artist.name } }"
-            class="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded"
+            class="inline-flex size-7 items-center justify-center rounded hover:bg-marker hover:text-on-marker"
             title="Manage artist"
+            :aria-label="`Manage ${ea.artist.name}`"
           >
             <UIcon
               name="i-heroicons-cog-6-tooth"
@@ -565,6 +573,7 @@ function getSpotifyStatusColor(status?: string): string {
             variant="ghost"
             icon="i-heroicons-trash"
             title="Remove from event"
+            :aria-label="`Remove ${ea.artist.name} from this event`"
             :loading="removingId === ea.artistId"
             @click="removeArtist(ea.artistId)"
           />
@@ -575,7 +584,7 @@ function getSpotifyStatusColor(status?: string): string {
     <!-- Empty State -->
     <div
       v-else-if="!showSearch"
-      class="text-center py-4 text-gray-500 text-sm"
+      class="py-2 text-mute"
     >
       No artists linked to this event.
     </div>
@@ -587,13 +596,12 @@ function getSpotifyStatusColor(status?: string): string {
     >
       <UButton
         size="xs"
-        color="primary"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         icon="i-heroicons-plus"
-        block
         @click="showSearch = true;"
       >
-        Add Artist
+        Add an artist
       </UButton>
     </div>
   </div>

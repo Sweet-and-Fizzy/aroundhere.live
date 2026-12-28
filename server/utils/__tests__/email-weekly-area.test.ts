@@ -115,19 +115,19 @@ describe('the weekly email for an account with an area', () => {
   it('says which area the listings are for and how to change it, in the HTML', async () => {
     const { html } = await sent(withArea)
     expect(html).toContain('Listings for the Pioneer Valley.')
-    expect(html).toContain('<a href="https://x.test/account/email"')
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/email"[^>]*><span[^>]*>Change your area<\/span><\/a>/)
+    expect(html).toContain('<a href="https://x.test/account/profile"')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change your area<\/span><\/a>/)
   })
 
   it('says which area the listings are for and how to change it, in the plain text', async () => {
     const { text } = await sent(withArea)
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/email')
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/profile')
   })
 
   it('says so every week, not only in the first email', async () => {
     const { html, text } = await sent({ ...withArea, isFirstEmail: false })
     expect(html).toContain('Listings for the Pioneer Valley.')
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/email')
+    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/profile')
   })
 
   it('writes an area name safely into the HTML', async () => {

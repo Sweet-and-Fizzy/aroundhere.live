@@ -68,7 +68,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   runtimeConfig: {
     // Server-only
     databaseUrl: process.env.DATABASE_URL,
-    emailFrom: process.env.EMAIL_FROM || 'AroundHere <whatsup@aroundhere.live>',
+    emailFrom: process.env.EMAIL_FROM || '"AroundHere.live" <whatsup@aroundhere.live>',
     superAdminEmail: process.env.SUPER_ADMIN_EMAIL,
     // Empty-string defaults keep these keys in the built config so Nitro can
     // override them at runtime via NUXT_R2_* env vars (the CI image is built

@@ -43,7 +43,7 @@ const form = reactive({
 })
 
 const ageRestrictionOptions = [
-  { label: 'All Ages', value: 'ALL_AGES' },
+  { label: 'All ages', value: 'ALL_AGES' },
   { label: '18+', value: 'EIGHTEEN_PLUS' },
   { label: '21+', value: 'TWENTY_ONE_PLUS' },
 ]
@@ -80,8 +80,8 @@ async function loadSubmission() {
     editReviewStatus.value = data.reviewStatus || null
   } catch (error: any) {
     toast.add({
-      title: 'Error',
-      description: error.data?.message || 'Failed to load submission',
+      title: 'Your event didn\'t load',
+      description: error.data?.message || 'Please try again.',
       color: 'error',
     })
     router.push('/account/added')
@@ -121,8 +121,8 @@ async function handleFileUpload(event: Event) {
     toast.add({ title: 'Image uploaded', color: 'success' })
   } catch (error: any) {
     toast.add({
-      title: 'Upload failed',
-      description: error.data?.message || 'Failed to upload image',
+      title: 'The image didn\'t upload',
+      description: error.data?.message || 'Please try again.',
       color: 'error',
     })
   } finally {
@@ -219,7 +219,7 @@ async function handleSubmit() {
       if (result.events && result.events.length > 1) {
         toast.add({
           title: `${result.events.length} events submitted`,
-          description: `${result.events.length} recurring events have been submitted for review.`,
+          description: 'We will email you when they are approved.',
           color: 'success',
         })
       } else {
@@ -234,8 +234,8 @@ async function handleSubmit() {
     }
   } catch (error: any) {
     toast.add({
-      title: 'Error',
-      description: error.data?.message || 'Failed to submit event',
+      title: isEditMode.value ? 'Your changes didn\'t save' : 'Your event wasn\'t submitted',
+      description: error.data?.message || 'Please try again.',
       color: 'error',
     })
   } finally {
@@ -250,226 +250,175 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-900 mb-2">
-      {{ isEditMode ? 'Edit Submission' : 'Submit an Event' }}
+  <div class="mx-auto max-w-2xl py-4 text-ink sm:py-8">
+    <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
+      {{ isEditMode ? 'Edit your event' : 'Submit an event' }}
     </h1>
-    <p class="text-gray-600 mb-6">
-      {{ isEditMode ? 'Update your event.' : 'Add an event to AroundHere.live.' }}
-    </p>
-
-    <!-- Info banner for new submissions -->
-    <div
+    <p
       v-if="!isEditMode"
-      class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex gap-3"
+      class="mt-3 text-mute"
     >
-      <UIcon
-        name="i-heroicons-information-circle"
-        class="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5"
-      />
-      <div class="text-sm text-blue-800">
-        <p class="font-medium mb-1">
-          How submissions work
-        </p>
-        <p>We check each event before it's listed, usually within 24 hours, and email you when it's approved.</p>
-      </div>
-    </div>
-
-    <!-- Info banner for editing approved events -->
-    <div
-      v-if="isEditMode && editReviewStatus === 'APPROVED'"
-      class="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6 flex gap-3"
+      We check each event before it's listed, usually within 24 hours, and email you when it's approved.
+    </p>
+    <p
+      v-else-if="editReviewStatus === 'APPROVED'"
+      class="mt-4 rounded-md border-l-4 border-ink bg-soft px-4 py-3"
     >
-      <UIcon
-        name="i-heroicons-exclamation-triangle"
-        class="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5"
-      />
-      <div class="text-sm text-amber-800">
-        <p class="font-medium mb-1">
-          Editing a listed event
-        </p>
-        <p>Changes to the description, links or cover charge show right away. If you change the title, date, time or artists, we check it again first.</p>
-      </div>
-    </div>
+      Changes to the description, links or price show right away. If you change the title, date, time or artists, we check it again first.
+    </p>
 
     <div
       v-if="loadingEdit"
-      class="flex justify-center py-12"
-    >
-      <UIcon
-        name="i-heroicons-arrow-path"
-        class="w-6 h-6 animate-spin text-gray-400"
-      />
-    </div>
+      class="mt-8 h-40 animate-pulse rounded-lg bg-soft motion-reduce:animate-none"
+      role="status"
+      aria-label="Loading your event"
+    />
 
     <form
       v-else
-      class="space-y-6"
+      class="mt-8 space-y-10"
       @submit.prevent="handleSubmit"
     >
-      <!-- Event Details -->
-      <UCard>
-        <template #header>
-          <div class="flex items-center gap-2">
-            <UIcon
-              name="i-heroicons-musical-note"
-              class="w-4 h-4 text-gray-500"
-            />
-            <span class="font-semibold">Event Details</span>
-          </div>
-        </template>
+      <section
+        class="space-y-5"
+        aria-labelledby="submit-event"
+      >
+        <h2
+          id="submit-event"
+          class="text-2xl font-bold"
+        >
+          The event
+        </h2>
 
-        <div class="space-y-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">
-              Event Title <span class="text-red-500">*</span>
-            </label>
+        <UFormField
+          label="Title"
+          required
+        >
+          <UInput
+            v-model="form.title"
+            placeholder="Jazz night with The Quartet"
+          />
+        </UFormField>
+
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <UFormField
+            label="Date"
+            required
+            class="col-span-2 sm:col-span-1"
+          >
             <UInput
-              v-model="form.title"
-              placeholder="e.g., Jazz Night with The Quartet"
-              size="sm"
+              v-model="form.date"
+              type="date"
             />
-            <p class="text-xs text-gray-500 mt-1">
-              Include the artist or band name if applicable.
-            </p>
-          </div>
+          </UFormField>
+          <UFormField
+            label="Starts"
+            required
+            class="col-span-2 sm:col-span-1"
+          >
+            <UInput
+              v-model="form.showTime"
+              type="time"
+            />
+          </UFormField>
+          <UFormField label="Doors">
+            <UInput
+              v-model="form.doorsTime"
+              type="time"
+            />
+          </UFormField>
+          <UFormField label="Ends">
+            <UInput
+              v-model="form.endTime"
+              type="time"
+            />
+          </UFormField>
+        </div>
 
-          <!-- Artists -->
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Artists</label>
-            <ArtistSearchInput v-model="form.artists" />
-            <p class="text-xs text-gray-500 mt-1">
-              Add performing artists. The first artist is considered the headliner.
-            </p>
-          </div>
-
-          <!-- Date and Times -->
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">
-                Date <span class="text-red-500">*</span>
-              </label>
-              <UInput
-                v-model="form.date"
-                type="date"
-                size="sm"
-              />
+        <div v-if="!isEditMode">
+          <USwitch
+            v-model="form.repeat.enabled"
+            label="It repeats"
+          />
+          <div
+            v-if="form.repeat.enabled"
+            class="mt-4 space-y-3"
+          >
+            <div class="grid grid-cols-2 gap-4">
+              <UFormField label="How often">
+                <USelect
+                  v-model="form.repeat.frequency"
+                  class="w-full"
+                  :items="[
+                    { label: 'Every week', value: 'weekly' },
+                    { label: 'Every 2 weeks', value: 'biweekly' },
+                  ]"
+                />
+              </UFormField>
+              <UFormField label="How many times">
+                <UInput
+                  v-model.number="form.repeat.count"
+                  type="number"
+                  :min="2"
+                  :max="8"
+                  required
+                />
+              </UFormField>
             </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">
-                Show Time <span class="text-red-500">*</span>
-              </label>
-              <UInput
-                v-model="form.showTime"
-                type="time"
-                size="sm"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Doors Time</label>
-              <UInput
-                v-model="form.doorsTime"
-                type="time"
-                size="sm"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">End Time</label>
-              <UInput
-                v-model="form.endTime"
-                type="time"
-                size="sm"
-              />
-            </div>
-          </div>
-
-          <!-- Recurring Events (only in create mode) -->
-          <div v-if="!isEditMode">
-            <div class="flex items-center gap-3">
-              <USwitch
-                v-model="form.repeat.enabled"
-              />
-              <span class="text-sm font-medium text-gray-700">This is a recurring event</span>
-            </div>
-
-            <div
-              v-if="form.repeat.enabled"
-              class="mt-3 pl-1 space-y-3"
+            <p
+              v-if="recurringDates.length > 0"
+              class="text-sm text-mute"
             >
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1">Frequency</label>
-                  <USelect
-                    v-model="form.repeat.frequency"
-                    size="sm"
-                    :items="[
-                      { label: 'Weekly', value: 'weekly' },
-                      { label: 'Every 2 Weeks', value: 'biweekly' },
-                    ]"
-                  />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1">Number of events</label>
-                  <UInput
-                    v-model.number="form.repeat.count"
-                    type="number"
-                    :min="2"
-                    :max="8"
-                    size="sm"
-                  />
-                </div>
-              </div>
-
-              <div
-                v-if="recurringDates.length > 0"
-                class="text-sm text-gray-600 bg-gray-50 rounded-lg p-3"
-              >
-                This will create <strong>{{ recurringDates.length }} events</strong>:
-                {{ recurringDates.join(', ') }}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
-            <UTextarea
-              v-model="form.description"
-              placeholder="Tell people about this event..."
-              :rows="4"
-              size="sm"
-            />
-            <p class="text-xs text-gray-500 mt-1">
-              Describe the event, performers, genre, or anything attendees should know.
+              This adds {{ recurringDates.length }} events: {{ recurringDates.join(', ') }}.
             </p>
           </div>
         </div>
-      </UCard>
 
-      <!-- Venue / Location -->
-      <UCard>
-        <template #header>
-          <div class="flex items-center gap-2">
-            <UIcon
-              name="i-heroicons-map-pin"
-              class="w-4 h-4 text-gray-500"
-            />
-            <span class="font-semibold">Location <span class="text-red-500">*</span></span>
-          </div>
-        </template>
-
-        <!-- In edit mode, show venue as read-only -->
-        <div v-if="isEditMode && (editVenueName || form.locationName)">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Venue</label>
-          <UInput
-            :model-value="editVenueName || form.locationName"
-            disabled
-            size="sm"
+        <div>
+          <p
+            id="submit-artists"
+            class="mb-1 text-sm font-medium"
+          >
+            Artists
+          </p>
+          <ArtistSearchInput
+            v-model="form.artists"
+            role="group"
+            aria-labelledby="submit-artists"
           />
-          <p class="text-xs text-gray-500 mt-1">
-            Venue cannot be changed after submission. If needed, submit a new event instead.
+          <p class="mt-1 text-sm text-mute">
+            If anyone is performing. Put the headliner first.
           </p>
         </div>
 
+        <UFormField label="Description">
+          <UTextarea
+            v-model="form.description"
+            :rows="4"
+          />
+        </UFormField>
+      </section>
+
+      <section
+        class="space-y-5"
+        aria-labelledby="submit-where"
+      >
+        <h2
+          id="submit-where"
+          class="text-2xl font-bold"
+        >
+          Where it is
+        </h2>
+        <UFormField
+          v-if="isEditMode && (editVenueName || form.locationName)"
+          label="Venue"
+          help="The venue can't be changed. If it moved, submit it as a new event."
+        >
+          <UInput
+            :model-value="editVenueName || form.locationName"
+            disabled
+          />
+        </UFormField>
         <VenueAutocomplete
           v-else
           @update:venue-id="form.venueId = $event"
@@ -478,165 +427,120 @@ useSeoMeta({
           @update:location-lat="form.locationLat = $event"
           @update:location-lng="form.locationLng = $event"
         />
-      </UCard>
+      </section>
 
-      <!-- Links & Media -->
-      <UCard>
-        <template #header>
-          <div class="flex items-center gap-2">
-            <UIcon
-              name="i-heroicons-link"
-              class="w-4 h-4 text-gray-500"
-            />
-            <span class="font-semibold">Links & Media</span>
-          </div>
-        </template>
-
-        <div class="space-y-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Event Page URL</label>
+      <section
+        class="space-y-5"
+        aria-labelledby="submit-more"
+      >
+        <h2
+          id="submit-more"
+          class="text-2xl font-bold"
+        >
+          Tickets, links and a picture
+        </h2>
+        <div class="grid grid-cols-2 gap-4">
+          <UFormField label="Price">
             <UInput
-              v-model="form.sourceUrl"
-              placeholder="https://example.com/events/my-event"
-              type="url"
-              size="sm"
+              v-model="form.coverCharge"
+              placeholder="$10, or Free"
             />
-            <p class="text-xs text-gray-500 mt-1">
-              Link to the official event page, Facebook event, or listing.
-            </p>
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Ticket URL</label>
-            <UInput
-              v-model="form.ticketUrl"
-              placeholder="https://..."
-              type="url"
-              size="sm"
+          </UFormField>
+          <UFormField label="Ages">
+            <USelect
+              v-model="form.ageRestriction"
+              class="w-full"
+              :items="ageRestrictionOptions"
             />
-          </div>
+          </UFormField>
+        </div>
+        <UFormField label="Ticket link">
+          <UInput
+            v-model="form.ticketUrl"
+            type="url"
+            placeholder="https://"
+          />
+        </UFormField>
+        <UFormField
+          label="Event page"
+          help="The venue's or organizer's own page about it, if there is one."
+        >
+          <UInput
+            v-model="form.sourceUrl"
+            type="url"
+            placeholder="https://"
+          />
+        </UFormField>
 
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Event Image</label>
-
-            <!-- Upload button + hidden file input -->
-            <div class="flex items-center gap-3 mb-2">
+        <div>
+          <UFormField
+            label="Picture"
+            help="Paste a link to an image, or upload one up to 5 MB."
+          >
+            <div class="flex flex-wrap gap-2">
+              <UInput
+                v-model="form.imageUrl"
+                type="url"
+                placeholder="https://"
+                class="min-w-0 flex-1 basis-56"
+              />
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-arrow-up-tray"
                 :loading="uploadingImage"
                 @click="fileInputRef?.click()"
               >
-                Upload Image
+                Upload
               </UButton>
-              <span class="text-sm text-gray-500">or paste a URL below</span>
-              <input
-                ref="fileInputRef"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                class="hidden"
-                @change="handleFileUpload"
-              >
             </div>
-
-            <UInput
-              v-model="form.imageUrl"
-              placeholder="https://example.com/image.jpg"
-              type="url"
-              size="sm"
-            />
-            <p class="text-xs text-gray-500 mt-1">
-              Upload an image (max 5MB) or paste an image URL.
-            </p>
-          </div>
-
-          <!-- Image preview -->
-          <div
+          </UFormField>
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            class="hidden"
+            @change="handleFileUpload"
+          >
+          <img
             v-if="form.imageUrl && !imagePreviewError"
-            class="mt-2"
+            :src="form.imageUrl"
+            alt="Your picture"
+            class="mt-3 max-h-48 rounded-lg object-cover"
+            @error="imagePreviewError = true"
           >
-            <p class="text-xs text-gray-500 mb-1">
-              Preview:
-            </p>
-            <img
-              :src="form.imageUrl"
-              alt="Event image preview"
-              class="max-h-48 rounded-lg border border-gray-200 object-cover"
-              @error="imagePreviewError = true"
-            >
-          </div>
-
-          <div
-            v-else-if="form.imageUrl && imagePreviewError"
-            class="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-2 flex gap-2"
+          <p
+            v-else-if="form.imageUrl"
+            role="alert"
+            class="mt-2 text-sm text-danger"
           >
-            <UIcon
-              name="i-heroicons-exclamation-triangle"
-              class="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5"
-            />
-            <div class="text-sm text-amber-800">
-              <p class="font-medium mb-1">
-                This URL doesn't load as an image
-              </p>
-              <p>Paste a direct link to the image file itself (usually ending in .jpg or .png). Links to web pages or Google Drive share pages won't display.</p>
-            </div>
-          </div>
+            That link doesn't open as an image. Use the address of the image itself, which usually ends in .jpg or .png. Google Drive share links don't work.
+          </p>
         </div>
-      </UCard>
+      </section>
 
-      <!-- Additional Details -->
-      <UCard>
-        <template #header>
-          <div class="flex items-center gap-2">
-            <UIcon
-              name="i-heroicons-adjustments-horizontal"
-              class="w-4 h-4 text-gray-500"
-            />
-            <span class="font-semibold">Additional Details</span>
-          </div>
-        </template>
-
-        <div class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Cover Charge</label>
-              <UInput
-                v-model="form.coverCharge"
-                placeholder="e.g., $10, Free, $15-20"
-                size="sm"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Age Restriction</label>
-              <USelect
-                v-model="form.ageRestriction"
-                :items="ageRestrictionOptions.map(o => ({ label: o.label, value: o.value }))"
-                size="sm"
-              />
-            </div>
-          </div>
-        </div>
-      </UCard>
-
-      <!-- Submit Button -->
-      <div class="flex justify-end gap-3">
+      <div class="flex flex-wrap items-center gap-3 border-t border-line pt-6">
+        <UButton
+          type="submit"
+          size="lg"
+          :loading="submitting"
+          :disabled="!isValid"
+        >
+          {{ isEditMode ? 'Save changes' : 'Submit for review' }}
+        </UButton>
         <UButton
           color="neutral"
-          variant="outline"
+          variant="ghost"
+          size="lg"
           :to="isEditMode ? '/account/added' : '/'"
         >
           Cancel
         </UButton>
-        <UButton
-          type="submit"
-          color="primary"
-          :loading="submitting"
-          :disabled="!isValid"
-          icon="i-heroicons-paper-airplane"
+        <p
+          v-if="!isValid"
+          class="w-full text-sm text-mute"
         >
-          {{ isEditMode ? 'Save Changes' : 'Submit for Review' }}
-        </UButton>
+          Add a title, date, start time and place to {{ isEditMode ? 'save' : 'submit' }} it.
+        </p>
       </div>
     </form>
   </div>

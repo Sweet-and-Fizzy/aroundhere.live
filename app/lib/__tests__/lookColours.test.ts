@@ -76,6 +76,21 @@ const NEW_LOOK = [
   'app/components/AboutWeeklyEmail.vue',
   'app/components/AreaEmailSample.vue',
   'app/pages/choose-area.vue',
+  'app/pages/contact.vue',
+  'app/pages/playlist.vue',
+  'app/pages/privacy.vue',
+  'app/pages/login.vue',
+  'app/pages/register.vue',
+  'app/pages/forgot-password.vue',
+  'app/pages/reset-password.vue',
+  'app/pages/events/submit.vue',
+  'app/pages/venues/[slug]/moderate.vue',
+  'app/pages/index.vue',
+  'app/components/AreaSetting.vue',
+  'app/components/VenueAutocomplete.vue',
+  'app/components/ArtistSearchInput.vue',
+  'app/components/EventArtistEditor.vue',
+  'app/components/VenueClaimModal.vue',
 ]
 
 describe('files in the new look', () => {
