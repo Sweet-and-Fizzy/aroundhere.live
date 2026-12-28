@@ -6,7 +6,7 @@ describe('the city scrapers', () => {
   const configs = cityScrapers.map(scraper => scraper.config)
 
   it('are switched off in Boston and New York until each has been tried by hand', () => {
-    const connecticut = ['toads-place', 'college-street-music-hall', 'best-video', 'yale-school-of-music', 'milford-arts-council', 'the-webster', 'black-eyed-sallys', 'arch-street-tavern', 'new-park-brewing', 'sea-tea-comedy-theater', 'hungry-tiger', 'elicit-manchester']
+    const connecticut = ['infinity-hartford', 'infinity-norfolk', 'toads-place', 'college-street-music-hall', 'best-video', 'yale-school-of-music', 'milford-arts-council', 'the-webster', 'black-eyed-sallys', 'arch-street-tavern', 'new-park-brewing', 'sea-tea-comedy-theater', 'hungry-tiger', 'elicit-manchester']
     expect(configs.filter(config => config.enabled).map(config => config.id)).toEqual(connecticut)
   })
 
