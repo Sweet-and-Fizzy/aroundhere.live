@@ -5,7 +5,10 @@
  * so change a value here and the test says whether it still passes.
  */
 
+/* color-scheme: Safari recolours a light page for a dark phone unless the page
+   says "only light" or has a dark look of its own. */
 :root, .light {
+  color-scheme: only light;
   --look-paper: #ffffff;
   --look-ink: #15171c;
   --look-on-ink: #ffffff;
@@ -25,6 +28,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --look-paper: #111317;
   --look-ink: #f1f1ee;
   --look-on-ink: #111317;
@@ -35,6 +39,11 @@
   --look-danger: #ff8a6e;
   --look-header: #111317;
   --look-scrim: #000000b3;
+}
+
+/* The component library gives body a plain "light", which Safari would recolour */
+body {
+  color-scheme: inherit;
 }
 
 /* The yellow marker-pen stroke behind a link or a part of the headline: level

@@ -105,6 +105,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   colorMode: {
     preference: 'system',
     fallback: 'light',
+    // Not the default name: the old site saved "light" under that on every device,
+    // which nobody chose
+    storageKey: 'aroundhere-color-mode',
   },
 
   // Nuxt UI configuration
