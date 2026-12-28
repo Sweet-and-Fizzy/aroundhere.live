@@ -4,6 +4,10 @@
  * fonts and most layout CSS, so styles are written on each element, layout is
  * done with tables, and pictures are plain img tags.
  */
+
+// Mail apps keep showing the picture they saved from an address, so a new picture needs a new name
+export const EMAIL_LOGO = 'around-here-logo-email-003bb8bb.png'
+
 const INK = '#15171c'
 const PAPER = '#ffffff'
 const SOFT = '#f1f2f4'
@@ -202,7 +206,7 @@ export function emailLayout(options: { baseUrl: string; title: string; content: 
       <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 600px; text-align: left; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.5;">
         <tr><td class="email-pad" style="background-color: ${INK}; background-image: linear-gradient(${INK}, ${INK}); padding: 18px 32px;">
-          <a href="${options.baseUrl}/" style="color: ${PAPER}; font-size: 20px; font-weight: 700; text-decoration: none;"><img src="${options.baseUrl}/around-here-logo-email.png" alt="AroundHere.live" width="231" height="44" style="display: block; border: 0;"></a>
+          <a href="${options.baseUrl}/" style="color: ${PAPER}; font-size: 20px; font-weight: 700; text-decoration: none;"><img src="${options.baseUrl}/${EMAIL_LOGO}" alt="AroundHere.live" width="231" height="44" style="display: block; border: 0;"></a>
         </td></tr>
         <tr><td class="email-pad" style="background-color: ${PAPER}; padding: 32px;">
           ${options.content}

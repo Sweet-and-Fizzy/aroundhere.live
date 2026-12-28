@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +15,7 @@ let siteUrl = 'https://x.test'
 vi.stubGlobal('useRuntimeConfig', () => ({ public: { siteUrl }, emailFrom: 'AroundHere <test@x.test>' }))
 
 const mail = await import('../email')
+const { EMAIL_LOGO } = await import('../email-look')
 
 type Message = { html: string; text?: string; subject: string }
 const to = 'someone@example.com'
@@ -83,7 +85,7 @@ describe.each(Object.entries(senders))('the %s email', (_name, run) => {
     expect(html.match(/<h1[ >]/g)).toHaveLength(1)
     expect(html).toMatch(/<title>[^<]+<\/title>/)
     expect(subject).not.toContain('!')
-    expect(html).toContain('src="https://x.test/around-here-logo-email.png"')
+    expect(html).toContain(`src="https://x.test/${EMAIL_LOGO}"`)
     expect(html).toContain('alt="AroundHere.live"')
     expect(html).not.toContain('.svg')
   })
@@ -96,10 +98,15 @@ describe.each(Object.entries(senders))('the %s email', (_name, run) => {
 
 describe('the logo', () => {
   it('is sharp on a phone: at least three times the size it is shown at', () => {
-    const png = readFileSync(resolve(process.cwd(), 'public/around-here-logo-email.png'))
-    const shownAt = Number(/<img[^>]*around-here-logo-email[^>]*height="(\d+)"/.exec(readFileSync(resolve(process.cwd(), 'server/utils/email-look.ts'), 'utf8'))![1])
+    const png = readFileSync(resolve(process.cwd(), 'public', EMAIL_LOGO))
+    const shownAt = Number(/<img[^>]*EMAIL_LOGO[^>]*height="(\d+)"/.exec(readFileSync(resolve(process.cwd(), 'server/utils/email-look.ts'), 'utf8'))![1])
     expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(shownAt * 3)
     expect(png.length).toBeLessThan(60_000)
+  })
+
+  it('has an address of its own, since mail apps go on showing the picture they saved from an address', () => {
+    const png = readFileSync(resolve(process.cwd(), 'public', EMAIL_LOGO))
+    expect(EMAIL_LOGO).toContain(createHash('sha256').update(png).digest('hex').slice(0, 8))
   })
 })
 
@@ -245,7 +252,7 @@ it('shows a dozen shows by followed artists at most, and says how many more', as
 it('keeps the bar behind the logo dark where a phone in dark mode turns dark colours light', async () => {
   const { html } = await week()
   // Gmail swaps a background colour but leaves a background image alone
-  expect(html).toMatch(/<td class="email-pad" style="background-color: (#[0-9a-f]{6}); background-image: linear-gradient\(\1, \1\);[^"]*">\s*<a [^>]*><img src="[^"]*around-here-logo-email\.png"/)
+  expect(html).toMatch(/<td class="email-pad" style="background-color: (#[0-9a-f]{6}); background-image: linear-gradient\(\1, \1\);[^"]*">\s*<a [^>]*><img src="[^"]*around-here-logo-email-\w+\.png"/)
 })
 
 it('underlines its links for real, since Outlook ignores a line drawn as a border', async () => {
