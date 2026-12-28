@@ -20,7 +20,7 @@ export const progressionBrewingConfig: ScraperConfig = {
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',
-  defaultAgeRestriction: 'TWENTY_ONE_PLUS', // Brewery/bar venue
+  defaultAgeRestriction: 'EIGHTEEN_PLUS', // "18+ After 7pm", in its own listings
 }
 
 interface ProgressionDetail {
