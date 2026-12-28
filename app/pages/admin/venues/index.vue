@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { scraperToRun } from '~/lib/venueScraper'
+
 definePageMeta({
   middleware: 'admin',
 })
@@ -8,6 +10,8 @@ const { data: hardcodedData } = await useFetch('/api/agent/hardcoded-scrapers')
 
 const venues = computed(() => response.value?.venues || [])
 const hardcodedScraperSlugs = computed(() => new Set(hardcodedData.value?.slugs || []))
+
+const toRun = (venue: any) => scraperToRun(venue, hardcodedScraperSlugs.value)
 
 function formatDate(date: string | null) {
   if (!date) return 'Never'
@@ -20,6 +24,7 @@ function formatDate(date: string | null) {
 }
 
 function getScraperStatusClass(venue: any) {
+  if (toRun(venue) === 'built-in') return 'bg-soft text-ink'
   if (!venue.scraper) return 'bg-soft text-mute'
   if (!venue.scraper.isActive) return 'bg-soft text-mute'
   if (venue.scraper.consecutiveFailures > 0) return 'bg-paper ring-1 ring-inset ring-danger text-danger'
@@ -28,6 +33,7 @@ function getScraperStatusClass(venue: any) {
 }
 
 function getScraperStatusText(venue: any) {
+  if (toRun(venue) === 'built-in') return 'Built in'
   if (!venue.scraper) return '+ Scraper'
   if (!venue.scraper.isActive) return 'Disabled'
   if (venue.scraper.consecutiveFailures > 0) {
@@ -212,7 +218,7 @@ useSeoMeta({
                   </span>
                 </NuxtLink>
                 <div
-                  v-if="venue.scraper?.lastRunAt"
+                  v-if="venue.scraper?.lastRunAt && toRun(venue) === 'attached'"
                   class="text-xs text-mute mt-1"
                 >
                   {{ formatDate(venue.scraper.lastRunAt) }}
@@ -222,7 +228,7 @@ useSeoMeta({
                 <div class="flex justify-end gap-2">
                   <!-- Run Scraper button (AI-generated scraper) -->
                   <button
-                    v-if="venue.scraper?.id"
+                    v-if="venue.scraper && toRun(venue) === 'attached'"
                     :disabled="isScraperRunning(venue)"
                     class="p-1.5 text-ink rounded hover:bg-marker hover:text-on-marker disabled:opacity-50 disabled:cursor-wait"
                     :title="isScraperRunning(venue) ? 'Running...' : 'Run scraper'"
@@ -235,7 +241,7 @@ useSeoMeta({
                   </button>
                   <!-- Run Scraper button (hardcoded scraper) -->
                   <button
-                    v-else-if="hardcodedScraperSlugs.has(venue.slug)"
+                    v-else-if="toRun(venue) === 'built-in'"
                     :disabled="isScraperRunning(venue)"
                     class="p-1.5 text-ink rounded hover:bg-marker hover:text-on-marker disabled:opacity-50 disabled:cursor-wait"
                     :title="isScraperRunning(venue) ? 'Running...' : 'Run hardcoded scraper'"
