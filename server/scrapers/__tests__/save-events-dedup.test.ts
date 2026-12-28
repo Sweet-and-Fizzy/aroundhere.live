@@ -352,3 +352,22 @@ describe('events whose start time the scraper could not find', () => {
     expect(db.rows[0]).toMatchObject({ startsAt: at(18), startTimeUnknown: false })
   })
 })
+
+describe('links and markup from a venue\'s page', () => {
+  it('are saved only when they are safe to click and show', async () => {
+    const db = createDb()
+    const bad = { ...listing('A Band', at(20)), sourceEventId: 'a', description: '<p>Songs</p><img/onerror=alert(1) src=x>', ticketUrl: 'javascript:alert(1)//evt=1', sourceUrl: 'javascript:alert(2)' }
+    const good = { ...listing('Another Band', at(22)), sourceEventId: 'b', ticketUrl: 'mailto:info@room.test' }
+    for (let run = 0; run < 2; run++) await db.save([bad, good])
+    expect(JSON.stringify(db.rows)).not.toMatch(/javascript:|onerror/)
+    expect(db.rows[1]).toMatchObject({ ticketUrl: 'mailto:info@room.test', sourceUrl: 'https://example.com/calendar' })
+  })
+
+  it('still match a page that failed to load, however its address was written', async () => {
+    const db = createDb()
+    const shows = ['Quartet', 'Orchestra', 'Trio', 'Choir'].map((title, i) => ({ ...listing(title, at(12 + i)), sourceEventId: title, sourceUrl: `//band.example/${title}` }))
+    await db.save(shows)
+    await db.save(shows.slice(0, 3), ['//band.example/Choir'])
+    expect(db.listed()).toHaveLength(4)
+  })
+})

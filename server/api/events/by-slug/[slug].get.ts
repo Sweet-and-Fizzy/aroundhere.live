@@ -1,6 +1,7 @@
 import prisma from '../../../utils/prisma'
 import { regionAccess } from '../../../utils/region-visibility'
 import { isPublicListing } from '../../../utils/event-query'
+import { sanitizeHtml } from '../../../utils/html'
 import { publicEventArtists } from '../../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
@@ -128,6 +129,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...eventData,
+    // Again, as one saved long ago was cleaned less strictly
+    descriptionHtml: eventData.descriptionHtml && sanitizeHtml(eventData.descriptionHtml),
     region,
     eventArtists: publicEventArtists(eventData.eventArtists),
     interestedCount,

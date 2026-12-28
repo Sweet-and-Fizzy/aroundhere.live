@@ -208,7 +208,7 @@ describe('sanitizeHtml', () => {
     })
 
     it('should remove onerror handlers', () => {
-      expect(sanitizeHtml('<img src="x" onerror="alert(1)">')).toBe('<img src="x">')
+      expect(sanitizeHtml('<img src="x" onerror="alert(1)">')).toBe('<img src="x" />')
     })
 
     it('should remove event handlers with double quotes', () => {
@@ -216,7 +216,7 @@ describe('sanitizeHtml', () => {
     })
 
     it('should remove event handlers with single quotes', () => {
-      expect(sanitizeHtml("<a href='#' onclick='bad()'>Link</a>")).toBe("<a href='#'>Link</a>")
+      expect(sanitizeHtml("<a href='#' onclick='bad()'>Link</a>")).toBe('<a href="#">Link</a>')
     })
 
     it('should remove multiple event handlers', () => {
@@ -224,30 +224,68 @@ describe('sanitizeHtml', () => {
     })
   })
 
-  describe('iframe removal with ownDomain', () => {
-    it('should remove iframes with own domain', () => {
-      const html = '<iframe src="https://example.com/page"></iframe>'
-      expect(sanitizeHtml(html, 'example.com')).toBe('')
+  describe('what is kept', () => {
+    it.each([
+      '<img/onerror=alert(1) src=x>',
+      '<svg/onload=alert(2)></svg>',
+      '<a href="javascript:alert(1)">Tickets</a>',
+      '<a href="java\nscript:alert(1)">Tickets</a>',
+      '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+      '<form action="https://evil.example"><input name="password"></form>',
+      '<div style="position:fixed;inset:0" class="fixed inset-0">Over the page</div>',
+      '<object data="https://evil.example"></object><embed src="https://evil.example">',
+    ])('drops what could run or cover the page: %s', (html) => {
+      expect(sanitizeHtml(html)).not.toMatch(/alert|evil|onerror|onload|srcdoc|style=|class=|<form|<input|<svg/)
     })
 
-    it('should keep iframes from other domains', () => {
-      const html = '<iframe src="https://youtube.com/embed/video"></iframe>'
-      expect(sanitizeHtml(html, 'example.com')).toBe(html)
+    it('keeps players from the services venues embed, and no other frame', () => {
+      const player = (src: string) => `<iframe src="${src}" width="560" height="315" allowfullscreen="allowfullscreen"></iframe>`
+      expect(sanitizeHtml(player('https://www.youtube.com/embed/abc'))).toContain('youtube.com/embed/abc')
+      expect(sanitizeHtml(player('//open.spotify.com/embed/album/1'))).toContain('open.spotify.com')
+      expect(sanitizeHtml(player('https://youtube.com.evil.example/embed/abc'))).not.toContain('src')
+      expect(sanitizeHtml(player('https://aroundhere.live/'))).not.toContain('src')
     })
 
-    it('should remove self-closing iframes with own domain', () => {
-      const html = '<iframe src="https://example.com/page" />'
-      expect(sanitizeHtml(html, 'example.com')).toBe('')
-    })
-
-    it('should handle iframes without ownDomain parameter', () => {
-      const html = '<iframe src="https://example.com/page"></iframe>'
+    it('keeps text, headings, lists, links and pictures', () => {
+      const html = '<h2>A Band</h2><ul><li><strong>Doors</strong> 7pm<br /></li></ul><figure><img src="https://a.test/b.jpg" alt="The band" /></figure><p><a href="mailto:a@b.test">Write</a></p>'
       expect(sanitizeHtml(html)).toBe(html)
     })
 
-    it('should handle special characters in domain', () => {
-      const html = '<iframe src="https://example.com/page?a=1&b=2"></iframe>'
-      expect(sanitizeHtml(html, 'example.com')).toBe('')
+    it('shows a player or picture the page would have filled in later', () => {
+      expect(sanitizeHtml('<iframe class="lazyload" data-src="https://www.youtube.com/embed/abc"></iframe>')).toBe('<iframe src="https://www.youtube.com/embed/abc"></iframe>')
+      expect(sanitizeHtml('<img src="data:image/svg+xml,x" data-src="https://a.test/b.jpg">')).toBe('<img src="https://a.test/b.jpg" />')
+      expect(sanitizeHtml('<iframe src="data:image/svg+xml,x" data-src="https://evil.example"></iframe>')).toBe('')
+    })
+
+    it.each([
+      ['a video block keeps its shape', '<div class="video-embed big"><iframe src="https://www.youtube.com/embed/a"></iframe></div>', '<div class="video-embed"><iframe src="https://www.youtube.com/embed/a"></iframe></div>'],
+      ['a picture held back is shown once', '<img data-src="https://a.test/b.jpg"><noscript><img src="https://a.test/b.jpg"></noscript>', '<img src="https://a.test/b.jpg" />'],
+      ['a picture only in noscript is shown', '<noscript><img src="https://a.test/b.jpg"></noscript>', '<img src="https://a.test/b.jpg" />'],
+      ['a player held back behind a blank page', '<iframe src="about:blank" data-src="https://www.youtube.com/embed/a"></iframe>', '<iframe src="https://www.youtube.com/embed/a"></iframe>'],
+      ['hidden text stays hidden', '<div style="color:red; display : none">code <b>x</b></div><p hidden>y</p><svg><title>Arrow</title></svg><p>Text</p>', '<p>Text</p>'],
+      ['text a page fades in is kept', '<p style="backface-visibility:hidden">Doors at 7</p><div style="visibility:hidden">Bio</div><p data-hidden="false">Free</p>', '<p>Doors at 7</p><div>Bio</div><p>Free</p>'],
+      ['hidden text stays hidden in any tag', '<header style="display:none">Menu</header><form style="color:red;display:none">secret</form><font hidden>f</font><p>Text</p>', '<p>Text</p>'],
+      ['a picture in noscript is kept beside another held-back tag', '<div data-src="bg.jpg">a</div><noscript><img src="https://a.test/b.jpg"></noscript>', '<div>a</div><img src="https://a.test/b.jpg" />'],
+      ['text after an unclosed drawing is kept', '<svg viewBox="0 0 1 1"><path d="x"><p>Text</p>', '<p>Text</p>'],
+      ['xmp goes with its text', '<xmp><img src=x></xmp><p>Text</p>', '<p>Text</p>'],
+      ['struck-out text stays struck out', '<del>$30</del> <ins>$20</ins>', '<del>$30</del> <ins>$20</ins>'],
+      ['blocks stay apart', '<address>1 Main St</address><header>Doors 7</header>', '<div>1 Main St</div><div>Doors 7</div>'],
+      ['a list keeps its numbers', '<ol start="5"><li>Five</li></ol>', '<ol start="5"><li>Five</li></ol>'],
+      ['a new tab cannot reach back', '<a href="https://a.test" target="_blank" rel="opener">a</a>', '<a href="https://a.test" target="_blank" rel="noopener noreferrer">a</a>'],
+    ])('%s', (_, html, shown) => {
+      expect(sanitizeHtml(html)).toBe(shown)
+      expect(sanitizeHtml(shown)).toBe(shown)
+    })
+
+    it('reads markup nested without end quickly', () => {
+      const started = Date.now()
+      const shown = sanitizeHtml(`${'<div>'.repeat(200_000)}Songs`)
+      expect(shown.length).toBeLessThan(5_000)
+      expect(Date.now() - started).toBeLessThan(2_000)
+    })
+
+    it('drops the text of a style block', () => {
+      expect(sanitizeHtml('<style>.a{color:red}</style><p>Text</p>')).toBe('<p>Text</p>')
     })
   })
 
@@ -296,11 +334,8 @@ describe('processDescriptions', () => {
     expect(result.descriptionHtml).toBe('<p>Test</p>')
   })
 
-  it('should remove own domain iframes when provided', () => {
-    const result = processDescriptions(
-      '<p>Test</p><iframe src="https://example.com/page"></iframe>',
-      'example.com'
-    )
+  it('should remove frames that are not players', () => {
+    const result = processDescriptions('<p>Test</p><iframe src="https://example.com/page"></iframe>')
     expect(result.description).toBe('Test')
     expect(result.descriptionHtml).toBe('<p>Test</p>')
   })

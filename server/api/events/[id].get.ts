@@ -1,6 +1,7 @@
 import prisma from '../../utils/prisma'
 import { setCacheHeaders } from '../../utils/cache'
 import { regionAccess } from '../../utils/region-visibility'
+import { sanitizeHtml } from '../../utils/html'
 import { publicEventArtists } from '../../utils/artist-public'
 
 export default defineEventHandler(async (event) => {
@@ -53,5 +54,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return { ...eventData, eventArtists: publicEventArtists(eventData.eventArtists) }
+  return {
+    ...eventData,
+    // Again, as one saved long ago was cleaned less strictly
+    descriptionHtml: eventData.descriptionHtml && sanitizeHtml(eventData.descriptionHtml),
+    eventArtists: publicEventArtists(eventData.eventArtists),
+  }
 })

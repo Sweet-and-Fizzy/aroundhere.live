@@ -1,3 +1,4 @@
+import { safeLink } from '../../../shared/utils/safeLink'
 import { prisma } from '../../utils/prisma'
 import { generateSlug, slugify } from '../../utils/html'
 import { createPrismaRegionStore } from '../../services/regions/store'
@@ -205,9 +206,9 @@ export default defineEventHandler(async (event) => {
         endsAt,
         coverCharge: coverCharge?.trim() || null,
         ageRestriction: finalAgeRestriction,
-        ticketUrl: ticketUrl?.trim() || null,
+        ticketUrl: safeLink(ticketUrl) ?? null,
         imageUrl: imageUrl?.trim() || null,
-        sourceUrl: sourceUrl?.trim() || null,
+        sourceUrl: safeLink(sourceUrl) ?? null,
         sourceId: source.id,
         reviewStatus: 'PENDING',
         submittedById: userId,

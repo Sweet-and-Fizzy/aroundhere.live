@@ -3,6 +3,8 @@
  * Consolidated from save-events.ts and dedup.ts
  */
 
+import stripUnlisted from 'sanitize-html'
+
 /**
  * Check if text contains HTML tags
  */
@@ -93,36 +95,87 @@ export function normalizeForComparison(text: string): string {
     .trim()
 }
 
+// Players venues put in their event text
+const PLAYER_HOSTS = [
+  'www.youtube.com', 'youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com',
+  'open.spotify.com', 'w.soundcloud.com', 'bandcamp.com', 'embed.music.apple.com',
+]
+
+/** Pages hold back a picture or player until it is scrolled to, with its address in data-src. */
+function withRealSource(tagName: string, attribs: Record<string, string>) {
+  const later = attribs['data-src']
+  return { tagName, attribs: later && (!attribs.src || /^(?:data|about):/i.test(attribs.src)) ? { ...attribs, src: later } : attribs }
+}
+
+// Tags whose text is dropped with them
+const NOT_SHOWN = ['script', 'style', 'textarea', 'option', 'xmp', 'template']
+
+// Far longer than any venue's text, and short enough to read quickly
+const LONGEST = 100_000
+
+/** Text the venue's page hides, which would show once its styles are gone. */
+function isHidden(attribs: Record<string, string>): boolean {
+  return 'hidden' in attribs || /(?:^|;)\s*display\s*:\s*none/i.test(attribs.style ?? '')
+}
+
 /**
- * Sanitize HTML by removing potentially problematic elements
- * - Remove iframes that could embed our own site (infinite loop)
- * - Remove script tags
- * - Remove event handlers
+ * A venue's markup with only what its text needs: formatting, links, pictures
+ * and players. Scripts, styles, forms, classes and anything not listed go; the
+ * text inside them stays, except a script's or style's own.
  */
-export function sanitizeHtml(html: string, ownDomain?: string): string {
-  let sanitized = html
-    // Remove script tags
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    // Remove event handlers (onclick, onerror, etc.)
-    .replace(/\s+on\w+\s*=\s*["'][^"']*["']/gi, '')
-    .replace(/\s+on\w+\s*=\s*[^\s>]*/gi, '')
-
-  // Remove iframes that reference our own domain to prevent infinite embedding
-  if (ownDomain) {
-    const domainPattern = new RegExp(
-      `<iframe[^>]*\\ssrc=["'][^"']*${ownDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^"']*["'][^>]*>.*?</iframe>`,
-      'gi'
-    )
-    sanitized = sanitized.replace(domainPattern, '')
-    // Also handle self-closing iframes
-    const selfClosingPattern = new RegExp(
-      `<iframe[^>]*\\ssrc=["'][^"']*${ownDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^"']*["'][^>]*/?>`,
-      'gi'
-    )
-    sanitized = sanitized.replace(selfClosingPattern, '')
-  }
-
-  return sanitized
+export function sanitizeHtml(html: string): string {
+  const asBlock = (_: string, attribs: Record<string, string>) => ({ tagName: 'div', attribs })
+  const notShown = [
+    ...NOT_SHOWN,
+    // One left open would take the rest of the text with it
+    ...(/<\/svg/i.test(html) ? ['svg'] : []),
+    // A page that holds its pictures back repeats them in noscript
+    ...(/<(?:img|iframe)\s[^<>]*\bdata-src=/i.test(html) ? ['noscript'] : []),
+  ]
+  return stripUnlisted(html.slice(0, LONGEST), {
+    allowedTags: [
+      'p', 'div', 'span', 'section', 'article', 'br', 'wbr', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'ins', 'small', 'sub', 'sup', 'mark',
+      'blockquote', 'pre', 'code', 'time', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+      'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption',
+      'a', 'img', 'figure', 'figcaption', 'picture', 'source', 'iframe',
+    ],
+    allowedAttributes: {
+      // Set below on what the page hides, and dropped with it
+      '*': ['data-hidden'],
+      a: ['href', 'title', 'target', 'rel'],
+      img: ['src', 'srcset', 'sizes', 'alt', 'title', 'width', 'height', 'loading'],
+      source: ['srcset', 'sizes', 'media', 'type'],
+      iframe: ['src', 'title', 'width', 'height', 'allowfullscreen', 'loading'],
+      ol: ['start'],
+      time: ['datetime'],
+      th: ['colspan', 'rowspan'],
+      td: ['colspan', 'rowspan'],
+    },
+    // Our own mark, which gives a Squarespace video its shape on the event page
+    allowedClasses: { div: ['video-embed'] },
+    allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+    allowedSchemesByTag: { img: ['http', 'https', 'data'] },
+    allowedIframeHostnames: PLAYER_HOSTS,
+    nonTextTags: notShown,
+    transformTags: {
+      'img': withRealSource,
+      'iframe': withRealSource,
+      'a': (tagName, attribs) => ({ tagName, attribs: attribs.target ? { ...attribs, rel: 'noopener noreferrer' } : attribs }),
+      'address': asBlock,
+      'header': asBlock,
+      'footer': asBlock,
+      'main': asBlock,
+      'center': asBlock,
+      '*': (tagName, { 'data-hidden': _, ...attribs }) => isHidden(attribs)
+        ? { tagName: notShown.includes(tagName) ? tagName : 'div', attribs: { 'data-hidden': '' } }
+        : { tagName, attribs },
+    },
+    // A frame from anywhere else would be left as an empty box
+    exclusiveFilter: frame => 'data-hidden' in frame.attribs || (frame.tag === 'iframe' && !frame.attribs.src),
+    // Far deeper than any venue's page
+    nestingLimit: 100,
+  })
 }
 
 /**
@@ -130,8 +183,7 @@ export function sanitizeHtml(html: string, ownDomain?: string): string {
  * and create a clean plain text version for description.
  */
 export function processDescriptions(
-  description?: string | null,
-  ownDomain?: string
+  description?: string | null
 ): { description: string | null; descriptionHtml: string | null } {
   if (!description) {
     return { description: null, descriptionHtml: null }
@@ -143,7 +195,7 @@ export function processDescriptions(
   if (containsHtml(description)) {
     return {
       description: cleanDescription,
-      descriptionHtml: sanitizeHtml(description, ownDomain),
+      descriptionHtml: sanitizeHtml(description),
     }
   }
 

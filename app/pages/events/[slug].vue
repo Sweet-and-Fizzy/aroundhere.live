@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { safeLink } from '~~/shared/utils/safeLink'
 import { nextTick } from 'vue'
 import type { Event } from '~/composables/useEvents'
 import { DEFAULT_EVENT_DURATION_MS, cameFromList, eventIsOver, priceAndAge, sayTheSame, tidyDescription, whenLine as whenParts } from '~/lib/eventPage'
@@ -450,10 +451,12 @@ const whenLine = computed(() => {
 })
 
 // Where the visitor can read more: the site the details came from
+const sourceLink = computed(() => safeLink(event.value?.sourceUrl))
+const ticketLink = computed(() => safeLink(event.value?.ticketUrl))
 const sourceHost = computed(() => {
-  if (!event.value?.sourceUrl) return ''
+  if (!sourceLink.value) return ''
   try {
-    return new URL(event.value.sourceUrl).hostname.replace(/^www\./, '')
+    return new URL(sourceLink.value).hostname.replace(/^www\./, '')
   }
   catch {
     return ''
@@ -587,14 +590,14 @@ useHead({
         }
 
         // Add ticket/offer information
-        if (e.ticketUrl || e.coverCharge) {
+        if (ticketLink.value || e.coverCharge) {
           const offer: Record<string, unknown> = {
             '@type': 'Offer',
             availability: 'https://schema.org/InStock',
           }
 
-          if (e.ticketUrl) {
-            offer.url = e.ticketUrl
+          if (ticketLink.value) {
+            offer.url = ticketLink.value
           }
 
           if (e.coverCharge) {
@@ -618,7 +621,7 @@ useHead({
           jsonLd.organizer = {
             '@type': 'Organization',
             name: e.source.name,
-            url: e.sourceUrl || undefined,
+            url: sourceLink.value,
           }
         }
 
@@ -876,8 +879,8 @@ useHead({
           <div class="flex flex-wrap items-center gap-2">
             <template v-if="!event.isCancelled">
               <UButton
-                v-if="event.ticketUrl"
-                :to="event.ticketUrl"
+                v-if="ticketLink"
+                :to="ticketLink"
                 target="_blank"
                 rel="noopener noreferrer"
                 color="neutral"
@@ -1048,7 +1051,7 @@ useHead({
           <p class="text-sm text-mute">
             <template v-if="sourceHost">
               Details from <a
-                :href="event.sourceUrl!"
+                :href="sourceLink"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="look-link"

@@ -64,3 +64,10 @@ describe('whether an event page offers a calendar file', () => {
     expect((await handler({})).region).toEqual({ id: 'r1', name: 'Pioneer Valley', slug: 'pioneer-valley', timezone: 'America/New_York' })
   })
 })
+
+describe('the text of an event page', () => {
+  it('is cleaned again when shown, for one saved long ago', async () => {
+    findFirst.mockResolvedValue(row({ descriptionHtml: '<p>Songs</p><img/onerror=alert(1) src=x>' }))
+    expect((await handler({}) as Page & { descriptionHtml: string }).descriptionHtml).toBe('<p>Songs</p><img src="x" />')
+  })
+})

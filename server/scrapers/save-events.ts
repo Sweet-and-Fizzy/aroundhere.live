@@ -13,6 +13,7 @@ import {
   generateSlug,
   normalizeForComparison,
 } from '../utils/html'
+import { safeLink } from '../../shared/utils/safeLink'
 import { cleanScrapedDescription } from './utils/sanitize'
 import { checkEventDate } from './utils/event-date'
 import { isClosureNotice, titleWithoutStatus } from './utils/closure-notice'
@@ -57,12 +58,15 @@ export type SaveEventResult = 'created' | 'updated' | 'skipped'
  */
 export async function saveEvent(
   prisma: PrismaClient,
-  scrapedEvent: ScrapedEvent,
+  listing: ScrapedEvent,
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
   defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
   scrapedStarts?: ReadonlyMap<string, Date>
 ): Promise<SaveEventResult> {
+  // Links come from the venue's page, so only ones that are safe to click are kept
+  const scrapedEvent: ScrapedEvent = { ...listing, ticketUrl: safeLink(listing.ticketUrl), sourceUrl: safeLink(listing.sourceUrl) ?? '' }
+
   // Auto-generate sourceEventId from sourceUrl if not provided
   // This is critical for the cancellation logic to work properly
   const sourceEventId = scrapedEvent.sourceEventId || scrapedEvent.sourceUrl || null
@@ -333,7 +337,9 @@ export async function markMissingEventsAsCanceled(
     },
     select: { id: true, title: true, startsAt: true, sourceUrl: true },
   })
-  const missingEvents = unseenEvents.filter(e => !e.sourceUrl || !failedUrls.includes(e.sourceUrl))
+  // Written as they were saved
+  const failedPages = new Set(failedUrls.map(url => safeLink(url) ?? url))
+  const missingEvents = unseenEvents.filter(e => !e.sourceUrl || !failedPages.has(e.sourceUrl))
 
   if (missingEvents.length === 0) {
     return 0
