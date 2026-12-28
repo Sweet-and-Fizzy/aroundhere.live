@@ -86,15 +86,15 @@ useSeoMeta({
   <div class="px-4 py-8 max-w-6xl mx-auto">
     <div class="flex justify-between items-center mb-6">
       <h1 class="text-3xl font-bold">
-        Cancelled Events
+        Cancelled events
       </h1>
-      <span class="text-sm text-gray-500">
+      <span class="text-sm text-mute">
         {{ filteredTotal }} of {{ total }} event{{ total === 1 ? '' : 's' }}
       </span>
     </div>
 
     <!-- Search and Sort Controls -->
-    <div class="bg-white rounded-lg shadow p-4 mb-4">
+    <div class="border border-line rounded-lg p-4 mb-4">
       <div class="flex flex-col sm:flex-row gap-4">
         <div class="flex-1">
           <UInput
@@ -111,43 +111,43 @@ useSeoMeta({
           variant="outline"
           @click="toggleSort"
         >
-          Date: {{ sortOrder === 'desc' ? 'Newest First' : 'Oldest First' }}
+          Date: {{ sortOrder === 'desc' ? 'Newest first' : 'Oldest first' }}
         </UButton>
       </div>
     </div>
 
     <div
       v-if="events.length === 0"
-      class="bg-white rounded-lg shadow p-8 text-center text-gray-500"
+      class="border border-line rounded-lg p-8 text-center text-mute"
     >
       {{ searchQuery ? 'No cancelled events match your search' : 'No cancelled events found' }}
     </div>
 
     <div
       v-else
-      class="bg-white rounded-lg shadow overflow-hidden"
+      class="border border-line rounded-lg overflow-x-auto"
     >
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
+      <table class="min-w-full divide-y divide-line">
+        <thead class="bg-soft">
           <tr>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Event
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Venue
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Date
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Source
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Actions
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
+        <tbody class="bg-paper divide-y divide-line">
           <tr
             v-for="event in events"
             :key="event.id"
@@ -155,30 +155,30 @@ useSeoMeta({
             <td class="px-6 py-4">
               <NuxtLink
                 :to="`/events/${event.slug}`"
-                class="text-primary-600 hover:text-primary-900 font-medium"
+                class="look-link"
               >
                 {{ event.title }}
               </NuxtLink>
             </td>
-            <td class="px-6 py-4 text-sm text-gray-900">
+            <td class="px-6 py-4 text-sm text-ink">
               {{ event.venue?.name || 'N/A' }}
               <div
                 v-if="event.venue?.city"
-                class="text-xs text-gray-500"
+                class="text-xs text-mute"
               >
                 {{ event.venue.city }}, {{ event.venue.state }}
               </div>
             </td>
-            <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">
+            <td class="px-6 py-4 text-sm text-ink whitespace-nowrap">
               {{ formatDate(event.startsAt) }}
             </td>
-            <td class="px-6 py-4 text-sm text-gray-500">
+            <td class="px-6 py-4 text-sm text-mute">
               {{ event.source?.name || 'N/A' }}
             </td>
             <td class="px-6 py-4 text-sm">
               <UButton
-                color="success"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 size="xs"
                 :loading="restoring === event.id"
                 @click="restoreEvent(event.id)"

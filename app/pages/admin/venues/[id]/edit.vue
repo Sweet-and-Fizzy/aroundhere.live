@@ -161,19 +161,19 @@ useSeoMeta({
     <div class="mb-6">
       <NuxtLink
         to="/admin/venues"
-        class="text-primary-600 hover:underline"
+        class="look-link"
       >
-        &larr; Back to Venues
+        &larr; Back to venues
       </NuxtLink>
     </div>
 
     <h1 class="text-3xl font-bold mb-6">
-      Edit Venue
+      Edit venue
     </h1>
 
     <div
       v-if="error"
-      class="bg-red-50 text-red-700 p-4 rounded-lg mb-6"
+      class="bg-soft text-danger p-4 rounded-lg mb-6 look-on-soft"
     >
       Failed to load venue: {{ error.message }}
     </div>
@@ -185,72 +185,72 @@ useSeoMeta({
     >
       <div
         v-if="saveError"
-        class="bg-red-50 text-red-700 p-4 rounded-lg"
+        class="bg-soft text-danger p-4 rounded-lg look-on-soft"
       >
         {{ saveError }}
       </div>
 
       <div class="grid grid-cols-2 gap-4">
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+          <label class="block text-sm font-medium text-ink mb-1">Name *</label>
           <input
             v-model="form.name"
             type="text"
             required
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Slug</label>
+          <label class="block text-sm font-medium text-ink mb-1">Slug</label>
           <input
             v-model="form.slug"
             type="text"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
+          <label class="block text-sm font-medium text-ink mb-1">Address</label>
           <input
             v-model="form.address"
             type="text"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">City</label>
+          <label class="block text-sm font-medium text-ink mb-1">City</label>
           <input
             v-model="form.city"
             type="text"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">State</label>
+          <label class="block text-sm font-medium text-ink mb-1">State</label>
           <input
             v-model="form.state"
             type="text"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Postal Code</label>
+          <label class="block text-sm font-medium text-ink mb-1">Postal code</label>
           <input
             v-model="form.postalCode"
             type="text"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Venue Type</label>
+          <label class="block text-sm font-medium text-ink mb-1">Venue type</label>
           <select
             v-model="form.venueType"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
             <option
               v-for="type in venueTypes"
@@ -263,66 +263,66 @@ useSeoMeta({
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Website</label>
+          <label class="block text-sm font-medium text-ink mb-1">Website</label>
           <input
             v-model="form.website"
             type="url"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+          <label class="block text-sm font-medium text-ink mb-1">Phone</label>
           <input
             v-model="form.phone"
             type="tel"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+          <label class="block text-sm font-medium text-ink mb-1">Email</label>
           <input
             v-model="form.email"
             type="email"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Capacity</label>
+          <label class="block text-sm font-medium text-ink mb-1">Capacity</label>
           <input
             v-model="form.capacity"
             type="number"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <label class="block text-sm font-medium text-ink mb-1">Description</label>
           <textarea
             v-model="form.description"
             rows="3"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           />
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Accessibility Information</label>
-          <p class="text-xs text-gray-500 mb-2">
+          <label class="block text-sm font-medium text-ink mb-1">Accessibility information</label>
+          <p class="text-xs text-mute mb-2">
             Details about wheelchair access, parking, elevators, accessible restrooms, etc.
           </p>
           <textarea
             v-model="form.accessibilityInfo"
             rows="3"
             placeholder="e.g., Wheelchair accessible entrance, accessible restrooms, parking available"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           />
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Logo</label>
-          <p class="text-xs text-gray-500 mb-2">
+          <label class="block text-sm font-medium text-ink mb-1">Logo</label>
+          <p class="text-xs text-mute mb-2">
             Square image used in venue lists
           </p>
           <div class="flex items-center gap-2 mb-2">
@@ -336,7 +336,7 @@ useSeoMeta({
             >
               Upload
             </UButton>
-            <span class="text-sm text-gray-500">or paste a URL</span>
+            <span class="text-sm text-mute">or paste a URL</span>
             <input
               ref="logoFileRef"
               type="file"
@@ -349,19 +349,19 @@ useSeoMeta({
             v-model="form.logoUrl"
             type="url"
             placeholder="https://..."
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 mb-2"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg mb-2"
           >
           <img
             v-if="form.logoUrl"
             :src="form.logoUrl"
             alt="Logo preview"
-            class="w-24 h-24 object-contain bg-gray-100 rounded border"
+            class="w-24 h-24 object-contain bg-soft rounded border border-line"
           >
         </div>
 
         <div class="col-span-2">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Banner Image</label>
-          <p class="text-xs text-gray-500 mb-2">
+          <label class="block text-sm font-medium text-ink mb-1">Banner image</label>
+          <p class="text-xs text-mute mb-2">
             Wide hero image for the venue page header
           </p>
           <div class="flex items-center gap-2 mb-2">
@@ -375,7 +375,7 @@ useSeoMeta({
             >
               Upload
             </UButton>
-            <span class="text-sm text-gray-500">or paste a URL</span>
+            <span class="text-sm text-mute">or paste a URL</span>
             <input
               ref="bannerFileRef"
               type="file"
@@ -388,40 +388,40 @@ useSeoMeta({
             v-model="form.imageUrl"
             type="url"
             placeholder="https://..."
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 mb-2"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg mb-2"
           >
           <img
             v-if="form.imageUrl"
             :src="form.imageUrl"
             alt="Banner preview"
-            class="w-full max-w-md h-32 object-cover bg-gray-100 rounded border"
+            class="w-full max-w-md h-32 object-cover bg-soft rounded border border-line"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Latitude</label>
+          <label class="block text-sm font-medium text-ink mb-1">Latitude</label>
           <input
             v-model="form.latitude"
             type="number"
             step="any"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Longitude</label>
+          <label class="block text-sm font-medium text-ink mb-1">Longitude</label>
           <input
             v-model="form.longitude"
             type="number"
             step="any"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg"
           >
         </div>
 
         <div class="col-span-2">
           <button
             type="button"
-            class="text-sm text-primary-600 hover:underline"
+            class="text-sm look-link"
             @click="geocode"
           >
             Geocode from address
@@ -433,24 +433,25 @@ useSeoMeta({
             <input
               v-model="form.isActive"
               type="checkbox"
-              class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              class="rounded border-line text-ink"
             >
-            <span class="text-sm font-medium text-gray-700">Active</span>
+            <span class="text-sm font-medium text-ink">Active</span>
           </label>
         </div>
       </div>
 
       <div class="flex gap-4">
-        <button
+        <UButton
           type="submit"
           :disabled="saving"
-          class="bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 disabled:opacity-50"
+          color="primary"
+          size="md"
         >
-          {{ saving ? 'Saving...' : 'Save Changes' }}
-        </button>
+          {{ saving ? 'Saving...' : 'Save changes' }}
+        </UButton>
         <NuxtLink
           to="/admin/venues"
-          class="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+          class="px-6 py-2 border border-line rounded-lg hover:bg-soft"
         >
           Cancel
         </NuxtLink>

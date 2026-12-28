@@ -96,7 +96,7 @@ useSeoMeta({ title: 'Admin - Reports' })
 
     <div
       v-if="reports.length === 0"
-      class="text-center py-12 text-gray-500"
+      class="text-center py-12 text-mute"
     >
       No {{ statusFilter.toLowerCase() }} {{ kind }} reports
     </div>
@@ -114,12 +114,12 @@ useSeoMeta({ title: 'Admin - Reports' })
             <div class="flex items-center gap-2 mb-1">
               <NuxtLink
                 :to="subject(report).to"
-                class="font-medium text-primary-600 hover:text-primary-700 truncate"
+                class="look-link truncate"
               >
                 {{ subject(report).name }}
               </NuxtLink>
               <UBadge
-                color="warning"
+                color="neutral"
                 variant="soft"
                 size="sm"
               >
@@ -128,11 +128,11 @@ useSeoMeta({ title: 'Admin - Reports' })
             </div>
             <p
               v-if="report.message"
-              class="text-sm text-gray-600 mb-2"
+              class="text-sm text-mute mb-2"
             >
               {{ report.message }}
             </p>
-            <div class="text-xs text-gray-500 flex gap-3">
+            <div class="text-xs text-mute flex gap-3">
               <span>{{ report.user?.email || 'Anonymous' }}</span>
               <span>{{ formatDate(report.createdAt) }}</span>
             </div>
@@ -143,8 +143,8 @@ useSeoMeta({ title: 'Admin - Reports' })
             class="flex items-center gap-2 flex-shrink-0"
           >
             <UButton
-              color="success"
-              variant="soft"
+              color="primary"
+              variant="solid"
               size="xs"
               :loading="actioningId === report.id"
               @click="updateReport(report.id, 'RESOLVED', kindOf(report))"
@@ -169,7 +169,7 @@ useSeoMeta({ title: 'Admin - Reports' })
       v-if="pagination && pagination.hasMore"
       class="mt-6 text-center"
     >
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-mute">
         Showing {{ reports.length }} of {{ pagination.total }}
       </p>
     </div>

@@ -7,7 +7,7 @@ definePageMeta({
 
 const route = useRoute()
 const toast = useToast()
-const { getGenreLabel, getGenreBadgeClasses } = useGenreLabels()
+const { getGenreLabel } = useGenreLabels()
 
 // Search and pagination state - initialize from URL query
 const searchQuery = ref((route.query.q as string) || '')
@@ -87,34 +87,6 @@ async function saveArtist() {
     })
   } finally {
     saving.value = false
-  }
-}
-
-function getSpotifyStatusIcon(status: string) {
-  switch (status) {
-    case 'VERIFIED':
-      return 'i-heroicons-check-badge'
-    case 'MATCHED':
-      return 'i-heroicons-check-circle'
-    case 'NOT_FOUND':
-      return 'i-heroicons-x-circle'
-    case 'PENDING':
-    default:
-      return 'i-heroicons-clock'
-  }
-}
-
-function getSpotifyStatusIconClass(status: string) {
-  switch (status) {
-    case 'VERIFIED':
-      return 'text-green-600'
-    case 'MATCHED':
-      return 'text-blue-500'
-    case 'NOT_FOUND':
-      return 'text-gray-400'
-    case 'PENDING':
-    default:
-      return 'text-yellow-500'
   }
 }
 
@@ -414,7 +386,7 @@ async function clearMusicBrainzMatch() {
   }
 }
 
-function getMusicBrainzStatusIcon(status: string) {
+function getMatchStatusIcon(status: string) {
   switch (status) {
     case 'VERIFIED':
       return 'i-heroicons-check-badge'
@@ -430,20 +402,8 @@ function getMusicBrainzStatusIcon(status: string) {
   }
 }
 
-function getMusicBrainzStatusIconClass(status: string) {
-  switch (status) {
-    case 'VERIFIED':
-      return 'text-green-600'
-    case 'AUTO_MATCHED':
-      return 'text-blue-500'
-    case 'NEEDS_REVIEW':
-      return 'text-amber-500'
-    case 'NO_MATCH':
-      return 'text-gray-400'
-    case 'PENDING':
-    default:
-      return 'text-yellow-500'
-  }
+function getMatchStatusIconClass(status: string) {
+  return status === 'VERIFIED' || status === 'AUTO_MATCHED' ? 'text-ink' : 'text-mute'
 }
 
 // Duplicates detection
@@ -505,14 +465,14 @@ useSeoMeta({
       </h1>
       <div class="flex items-center gap-4">
         <UButton
-          color="warning"
+          color="neutral"
           variant="soft"
           icon="i-heroicons-document-duplicate"
           @click="findDuplicates"
         >
-          Find Duplicates
+          Find duplicates
         </UButton>
-        <div class="text-sm text-gray-500">
+        <div class="text-sm text-mute">
           {{ pagination.total }} total artists
         </div>
       </div>
@@ -553,7 +513,7 @@ useSeoMeta({
           <UIcon
             v-else
             name="i-heroicons-chevron-down"
-            class="w-4 h-4 text-gray-400"
+            class="w-4 h-4 text-mute"
           />
         </template>
       </USelectMenu>
@@ -566,55 +526,54 @@ useSeoMeta({
     >
       <UIcon
         name="i-heroicons-arrow-path"
-        class="w-8 h-8 animate-spin text-gray-400"
+        class="w-8 h-8 animate-spin text-mute"
       />
     </div>
 
     <!-- Artists table -->
     <div
       v-else
-      class="bg-white rounded-lg shadow overflow-hidden"
+      class="border border-line rounded-lg overflow-hidden"
     >
       <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
+        <table class="min-w-full divide-y divide-line">
+          <thead class="bg-soft">
             <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 Name
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 Genres
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 Events
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 Favorites
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 Spotify
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
                 MusicBrainz
               </th>
-              <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-right text-mute text-sm font-semibold">
                 Actions
               </th>
             </tr>
           </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
+          <tbody class="bg-paper divide-y divide-line">
             <tr
               v-for="artist in artists"
               :key="artist.id"
-              class="hover:bg-gray-50"
             >
               <td class="px-6 py-4">
-                <div class="font-medium text-gray-900">
+                <div class="font-medium text-ink">
                   {{ artist.name }}
                 </div>
                 <span
                   v-if="artist.isLocal"
-                  class="px-1.5 py-0.5 text-xs font-medium bg-purple-100 text-purple-700 rounded"
+                  class="px-1.5 py-0.5 text-xs font-medium bg-soft text-ink rounded"
                 >
                   Local
                 </span>
@@ -627,7 +586,7 @@ useSeoMeta({
                     v-for="evt in artist.recentEvents"
                     :key="evt.id"
                     :to="`/events/${evt.slug}`"
-                    class="block text-xs text-primary-600 hover:text-primary-800 hover:underline truncate max-w-xs"
+                    class="block text-xs look-link truncate max-w-xs"
                     :title="`${evt.title} at ${evt.venueName || 'TBA'}`"
                     target="_blank"
                   >
@@ -640,59 +599,58 @@ useSeoMeta({
                   <span
                     v-for="genre in artist.genres.slice(0, 3)"
                     :key="genre"
-                    class="px-1.5 py-0.5 text-xs font-medium rounded"
-                    :class="getGenreBadgeClasses(genre)"
+                    class="px-1.5 py-0.5 text-xs font-medium rounded bg-soft"
                   >
                     {{ getGenreLabel(genre) }}
                   </span>
                   <span
                     v-if="artist.genres.length > 3"
-                    class="text-xs text-gray-500"
+                    class="text-xs text-mute"
                   >
                     +{{ artist.genres.length - 3 }}
                   </span>
                   <span
                     v-if="artist.genres.length === 0"
-                    class="text-xs text-gray-400"
+                    class="text-xs text-mute"
                   >
                     No genres
                   </span>
                 </div>
               </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-ink">
                 {{ artist.eventCount }}
               </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-ink">
                 {{ artist.favoriteCount }}
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <button
-                  class="flex items-center gap-2 hover:bg-gray-100 rounded px-2 py-1 -mx-2 -my-1 transition-colors"
+                  class="flex items-center gap-2 hover:bg-soft rounded px-2 py-1 -mx-2 -my-1 transition-colors"
                   title="Click to edit Spotify match"
                   @click="openSpotifyModal(artist)"
                 >
                   <UIcon
-                    :name="getSpotifyStatusIcon(artist.spotifyMatchStatus)"
+                    :name="getMatchStatusIcon(artist.spotifyMatchStatus)"
                     class="w-4 h-4 flex-shrink-0"
-                    :class="getSpotifyStatusIconClass(artist.spotifyMatchStatus)"
+                    :class="getMatchStatusIconClass(artist.spotifyMatchStatus)"
                   />
                   <span
                     v-if="artist.spotifyName"
-                    class="text-sm text-gray-700 truncate max-w-32"
+                    class="text-sm text-ink truncate max-w-32"
                     :title="artist.spotifyName"
                   >
                     {{ artist.spotifyName }}
                   </span>
                   <span
                     v-else-if="artist.spotifyId"
-                    class="text-xs text-gray-400 truncate max-w-24"
+                    class="text-xs text-mute truncate max-w-24"
                     :title="`ID: ${artist.spotifyId}`"
                   >
                     {{ artist.spotifyId.slice(0, 8) }}...
                   </span>
                   <span
                     v-else
-                    class="text-xs text-gray-400"
+                    class="text-xs text-mute"
                   >
                     {{ artist.spotifyMatchStatus === 'NO_MATCH' ? 'Not on Spotify' : 'Click to match' }}
                   </span>
@@ -700,25 +658,25 @@ useSeoMeta({
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <button
-                  class="flex items-center gap-2 hover:bg-gray-100 rounded px-2 py-1 -mx-2 -my-1 transition-colors"
+                  class="flex items-center gap-2 hover:bg-soft rounded px-2 py-1 -mx-2 -my-1 transition-colors"
                   :title="artist.musicbrainzMatchNote || 'Click to edit MusicBrainz match'"
                   @click="openMusicBrainzModal(artist)"
                 >
                   <UIcon
-                    :name="getMusicBrainzStatusIcon(artist.musicbrainzMatchStatus)"
+                    :name="getMatchStatusIcon(artist.musicbrainzMatchStatus)"
                     class="w-4 h-4 flex-shrink-0"
-                    :class="getMusicBrainzStatusIconClass(artist.musicbrainzMatchStatus)"
+                    :class="getMatchStatusIconClass(artist.musicbrainzMatchStatus)"
                   />
                   <span
                     v-if="artist.musicbrainzId"
-                    class="text-xs text-gray-400 truncate max-w-20"
+                    class="text-xs text-mute truncate max-w-20"
                     :title="`MBID: ${artist.musicbrainzId}`"
                   >
                     {{ artist.musicbrainzMatchConfidence ? `${Math.round(artist.musicbrainzMatchConfidence * 100)}%` : 'Matched' }}
                   </span>
                   <span
                     v-else
-                    class="text-xs text-gray-400"
+                    class="text-xs text-mute"
                   >
                     {{ artist.musicbrainzMatchStatus === 'NO_MATCH' ? 'No match' : 'Click to match' }}
                   </span>
@@ -727,7 +685,7 @@ useSeoMeta({
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <div class="flex justify-end gap-2">
                   <button
-                    class="p-1.5 text-primary-600 hover:text-primary-800 hover:bg-primary-50 rounded"
+                    class="p-1.5 text-ink rounded hover:bg-marker hover:text-on-marker"
                     title="Edit artist"
                     @click="openEditModal(artist)"
                   >
@@ -737,7 +695,7 @@ useSeoMeta({
                     />
                   </button>
                   <button
-                    class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded"
+                    class="p-1.5 text-ink rounded hover:bg-marker hover:text-on-marker"
                     title="Merge into another artist"
                     @click="openMergeModal(artist)"
                   >
@@ -750,7 +708,7 @@ useSeoMeta({
                     v-if="artist.spotifyId"
                     :href="`https://open.spotify.com/artist/${artist.spotifyId}`"
                     target="_blank"
-                    class="p-1.5 text-green-600 hover:text-green-800 hover:bg-green-50 rounded"
+                    class="p-1.5 text-ink rounded hover:bg-marker hover:text-on-marker"
                     title="View on Spotify"
                   >
                     <UIcon
@@ -759,7 +717,7 @@ useSeoMeta({
                     />
                   </a>
                   <button
-                    class="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded"
+                    class="p-1.5 text-danger rounded hover:bg-danger hover:text-paper"
                     title="Delete artist"
                     @click="deleteArtist(artist)"
                   >
@@ -774,7 +732,7 @@ useSeoMeta({
             <tr v-if="artists.length === 0">
               <td
                 colspan="7"
-                class="px-6 py-8 text-center text-gray-500"
+                class="px-6 py-8 text-center text-mute"
               >
                 {{ searchQuery ? 'No artists found matching your search.' : 'No artists found.' }}
               </td>
@@ -786,9 +744,9 @@ useSeoMeta({
       <!-- Pagination -->
       <div
         v-if="pagination.totalPages > 1"
-        class="bg-gray-50 px-6 py-3 flex items-center justify-between border-t border-gray-200"
+        class="bg-soft px-6 py-3 flex items-center justify-between border-t border-line"
       >
-        <div class="text-sm text-gray-500">
+        <div class="text-sm text-mute">
           Showing {{ (pagination.page - 1) * limit + 1 }} to {{ Math.min(pagination.page * limit, pagination.total) }} of {{ pagination.total }}
         </div>
         <div class="flex gap-2">
@@ -815,14 +773,14 @@ useSeoMeta({
     <!-- Edit Modal -->
     <UModal
       :open="!!editingArtist"
-      @close="closeEditModal"
+      @update:open="(open: boolean) => { if (!open) closeEditModal() }"
     >
       <template #content>
         <UCard>
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="text-lg font-semibold">
-                Edit Artist
+                Edit artist
               </h3>
               <UButton
                 color="neutral"
@@ -835,7 +793,7 @@ useSeoMeta({
 
           <div class="space-y-4">
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+              <label class="block text-sm font-medium text-ink mb-1">Name</label>
               <UInput
                 v-model="editForm.name"
                 placeholder="Artist name"
@@ -844,7 +802,7 @@ useSeoMeta({
 
             <div class="flex items-center gap-2">
               <USwitch v-model="editForm.isLocal" />
-              <span class="text-sm text-gray-700">Local artist</span>
+              <span class="text-sm text-ink">Local artist</span>
             </div>
           </div>
 
@@ -873,7 +831,7 @@ useSeoMeta({
     <!-- Spotify Search Modal -->
     <UModal
       :open="showSpotifyModal"
-      @close="closeSpotifyModal"
+      @update:open="(open: boolean) => { if (!open) closeSpotifyModal() }"
     >
       <template #content>
         <UCard>
@@ -883,7 +841,7 @@ useSeoMeta({
                 <h3 class="text-lg font-semibold">
                   Match to Spotify
                 </h3>
-                <p class="text-sm text-gray-500">
+                <p class="text-sm text-mute">
                   {{ spotifySearchArtist?.name }}
                 </p>
               </div>
@@ -916,19 +874,19 @@ useSeoMeta({
             <!-- Current Match -->
             <div
               v-if="spotifySearchArtist?.spotifyId"
-              class="p-3 bg-green-50 rounded-lg"
+              class="p-3 bg-soft rounded-lg look-on-soft"
             >
-              <div class="text-xs text-green-700 font-medium mb-1">
+              <div class="text-xs text-ink font-medium mb-1">
                 Current match
               </div>
               <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-green-800">
+                <span class="text-sm font-medium text-ink">
                   {{ spotifySearchArtist.spotifyName || spotifySearchArtist.spotifyId }}
                 </span>
                 <a
                   :href="`https://open.spotify.com/artist/${spotifySearchArtist.spotifyId}`"
                   target="_blank"
-                  class="text-green-600 hover:text-green-800"
+                  class="text-ink"
                 >
                   <UIcon
                     name="i-heroicons-arrow-top-right-on-square"
@@ -942,7 +900,7 @@ useSeoMeta({
             <div class="max-h-80 overflow-y-auto space-y-2">
               <div
                 v-if="spotifySearchResults.length === 0 && !spotifySearching"
-                class="text-center text-gray-500 py-6"
+                class="text-center text-mute py-6"
               >
                 No results. Try a different search.
               </div>
@@ -951,8 +909,8 @@ useSeoMeta({
                 v-for="result in spotifySearchResults"
                 :key="result.id"
                 :disabled="spotifySaving"
-                class="w-full text-left p-3 border rounded-lg hover:bg-gray-50 disabled:opacity-50 flex items-center gap-3 transition-colors"
-                :class="{ 'border-green-500 bg-green-50': spotifySearchArtist?.spotifyId === result.id }"
+                class="w-full text-left p-3 border rounded-lg hover:bg-soft disabled:opacity-50 flex items-center gap-3 transition-colors"
+                :class="spotifySearchArtist?.spotifyId === result.id ? 'border-ink bg-soft look-on-soft' : 'border-line'"
                 @click="selectSpotifyMatch(result.id)"
               >
                 <img
@@ -963,20 +921,20 @@ useSeoMeta({
                 >
                 <div
                   v-else
-                  class="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center"
+                  class="w-10 h-10 rounded-full bg-soft flex items-center justify-center"
                 >
                   <UIcon
                     name="i-heroicons-user"
-                    class="w-5 h-5 text-gray-400"
+                    class="w-5 h-5 text-mute"
                   />
                 </div>
                 <div class="flex-1 min-w-0">
-                  <div class="font-medium text-gray-900 text-sm">
+                  <div class="font-medium text-ink text-sm">
                     {{ result.name }}
                   </div>
                   <div
                     v-if="result.genres?.length"
-                    class="text-xs text-gray-500 truncate"
+                    class="text-xs text-mute truncate"
                   >
                     {{ result.genres.slice(0, 3).join(', ') }}
                   </div>
@@ -1003,7 +961,7 @@ useSeoMeta({
     <!-- Merge Modal -->
     <UModal
       :open="showMergeModal"
-      @close="closeMergeModal"
+      @update:open="(open: boolean) => { if (!open) closeMergeModal() }"
     >
       <template #content>
         <UCard>
@@ -1011,9 +969,9 @@ useSeoMeta({
             <div class="flex items-center justify-between">
               <div>
                 <h3 class="text-lg font-semibold">
-                  Merge Artist
+                  Merge artist
                 </h3>
-                <p class="text-sm text-gray-500">
+                <p class="text-sm text-mute">
                   Merge "{{ mergeSourceArtist?.name }}" into another artist
                 </p>
               </div>
@@ -1027,7 +985,7 @@ useSeoMeta({
           </template>
 
           <div class="space-y-4">
-            <div class="p-3 bg-amber-50 rounded-lg text-sm text-amber-800">
+            <div class="p-3 bg-soft rounded-lg text-sm text-ink look-on-soft">
               <strong>{{ mergeSourceArtist?.name }}</strong> will be deleted.
               All {{ mergeSourceArtist?.eventCount || 0 }} event(s) and
               {{ mergeSourceArtist?.favoriteCount || 0 }} favorite(s) will be moved to the target artist.
@@ -1053,7 +1011,7 @@ useSeoMeta({
             <div class="max-h-64 overflow-y-auto space-y-2">
               <div
                 v-if="mergeSearchResults.length === 0 && mergeSearchQuery.length >= 2 && !mergeSearching"
-                class="text-center text-gray-500 py-4"
+                class="text-center text-mute py-4"
               >
                 No artists found
               </div>
@@ -1062,24 +1020,24 @@ useSeoMeta({
                 v-for="target in mergeSearchResults"
                 :key="target.id"
                 :disabled="merging"
-                class="w-full text-left p-3 border rounded-lg hover:bg-gray-50 disabled:opacity-50 flex items-center justify-between gap-3 transition-colors"
+                class="w-full text-left p-3 border border-line rounded-lg hover:bg-soft disabled:opacity-50 flex items-center justify-between gap-3 transition-colors"
                 @click="mergeIntoArtist(target)"
               >
                 <div class="min-w-0">
-                  <div class="font-medium text-gray-900">
+                  <div class="font-medium text-ink">
                     {{ target.name }}
                   </div>
-                  <div class="text-xs text-gray-500">
+                  <div class="text-xs text-mute">
                     {{ target.eventCount }} events · {{ target.favoriteCount }} favorites
                     <span
                       v-if="target.spotifyName"
-                      class="text-green-600"
+                      class="text-ink"
                     >· Spotify: {{ target.spotifyName }}</span>
                   </div>
                 </div>
                 <UIcon
                   name="i-heroicons-arrow-right"
-                  class="w-5 h-5 text-gray-400 flex-shrink-0"
+                  class="w-5 h-5 text-mute flex-shrink-0"
                 />
               </button>
             </div>
@@ -1091,7 +1049,7 @@ useSeoMeta({
     <!-- Duplicates Modal -->
     <UModal
       :open="showDuplicatesModal"
-      @close="showDuplicatesModal = false"
+      @update:open="(open: boolean) => { if (!open) showDuplicatesModal = false }"
     >
       <template #content>
         <UCard class="max-w-2xl">
@@ -1099,9 +1057,9 @@ useSeoMeta({
             <div class="flex items-center justify-between">
               <div>
                 <h3 class="text-lg font-semibold">
-                  Potential Duplicates
+                  Potential duplicates
                 </h3>
-                <p class="text-sm text-gray-500">
+                <p class="text-sm text-mute">
                   Artists with similar names (80%+ match)
                 </p>
               </div>
@@ -1121,13 +1079,13 @@ useSeoMeta({
             >
               <UIcon
                 name="i-heroicons-arrow-path"
-                class="w-6 h-6 animate-spin text-gray-400"
+                class="w-6 h-6 animate-spin text-mute"
               />
             </div>
 
             <div
               v-else-if="duplicates.length === 0"
-              class="text-center text-gray-500 py-8"
+              class="text-center text-mute py-8"
             >
               No potential duplicates found
             </div>
@@ -1135,10 +1093,10 @@ useSeoMeta({
             <div
               v-for="pair in duplicates"
               :key="`${pair.artist1.id}-${pair.artist2.id}`"
-              class="p-3 border rounded-lg"
+              class="p-3 border border-line rounded-lg"
             >
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs text-gray-500">
+                <span class="text-xs text-mute">
                   {{ Math.round(pair.similarity * 100) }}% similar
                 </span>
               </div>
@@ -1147,45 +1105,49 @@ useSeoMeta({
                   <div class="font-medium text-sm truncate">
                     {{ pair.artist1.name }}
                   </div>
-                  <div class="text-xs text-gray-500">
+                  <div class="text-xs text-mute">
                     {{ pair.artist1.eventCount }} events
                     <span
                       v-if="pair.artist1.spotifyId"
-                      class="text-green-600"
+                      class="text-ink"
                     >· Spotify</span>
                   </div>
                 </div>
                 <div class="flex gap-1">
-                  <button
-                    class="p-1 text-xs bg-primary-100 text-primary-700 rounded hover:bg-primary-200"
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
                     title="Keep this, merge other into it"
                     @click="quickMerge(pair, true)"
                   >
                     Keep
-                  </button>
+                  </UButton>
                 </div>
                 <UIcon
                   name="i-heroicons-arrows-right-left"
-                  class="w-4 h-4 text-gray-400 flex-shrink-0"
+                  class="w-4 h-4 text-mute flex-shrink-0"
                 />
                 <div class="flex gap-1">
-                  <button
-                    class="p-1 text-xs bg-primary-100 text-primary-700 rounded hover:bg-primary-200"
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
                     title="Keep this, merge other into it"
                     @click="quickMerge(pair, false)"
                   >
                     Keep
-                  </button>
+                  </UButton>
                 </div>
                 <div class="flex-1 min-w-0 text-right">
                   <div class="font-medium text-sm truncate">
                     {{ pair.artist2.name }}
                   </div>
-                  <div class="text-xs text-gray-500">
+                  <div class="text-xs text-mute">
                     {{ pair.artist2.eventCount }} events
                     <span
                       v-if="pair.artist2.spotifyId"
-                      class="text-green-600"
+                      class="text-ink"
                     >· Spotify</span>
                   </div>
                 </div>
@@ -1199,7 +1161,7 @@ useSeoMeta({
     <!-- MusicBrainz Search Modal -->
     <UModal
       :open="showMusicBrainzModal"
-      @close="closeMusicBrainzModal"
+      @update:open="(open: boolean) => { if (!open) closeMusicBrainzModal() }"
     >
       <template #content>
         <UCard>
@@ -1209,7 +1171,7 @@ useSeoMeta({
                 <h3 class="text-lg font-semibold">
                   Match to MusicBrainz
                 </h3>
-                <p class="text-sm text-gray-500">
+                <p class="text-sm text-mute">
                   {{ musicBrainzSearchArtist?.name }}
                 </p>
               </div>
@@ -1242,19 +1204,19 @@ useSeoMeta({
             <!-- Current Match -->
             <div
               v-if="musicBrainzSearchArtist?.musicbrainzId"
-              class="p-3 bg-orange-50 rounded-lg"
+              class="p-3 bg-soft rounded-lg look-on-soft"
             >
-              <div class="text-xs text-orange-700 font-medium mb-1">
+              <div class="text-xs text-ink font-medium mb-1">
                 Current match ({{ Math.round((musicBrainzSearchArtist.musicbrainzMatchConfidence || 0) * 100) }}% confidence)
               </div>
               <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-orange-800 truncate">
+                <span class="text-sm font-medium text-ink truncate">
                   {{ musicBrainzSearchArtist.musicbrainzName || musicBrainzSearchArtist.musicbrainzId }}
                 </span>
                 <a
                   :href="`https://musicbrainz.org/artist/${musicBrainzSearchArtist.musicbrainzId}`"
                   target="_blank"
-                  class="text-orange-600 hover:text-orange-800"
+                  class="text-ink"
                 >
                   <UIcon
                     name="i-heroicons-arrow-top-right-on-square"
@@ -1264,7 +1226,7 @@ useSeoMeta({
               </div>
               <p
                 v-if="musicBrainzSearchArtist.musicbrainzMatchNote"
-                class="mt-1 text-xs text-orange-700"
+                class="mt-1 text-xs text-ink"
               >
                 {{ musicBrainzSearchArtist.musicbrainzMatchNote }}
               </p>
@@ -1275,7 +1237,7 @@ useSeoMeta({
                 <span
                   v-for="tag in musicBrainzSearchArtist.musicbrainzTags.slice(0, 5)"
                   :key="tag"
-                  class="px-1.5 py-0.5 text-xs bg-orange-100 text-orange-700 rounded"
+                  class="px-1.5 py-0.5 text-xs bg-soft text-ink rounded"
                 >
                   {{ tag }}
                 </span>
@@ -1286,7 +1248,7 @@ useSeoMeta({
             <div class="max-h-80 overflow-y-auto space-y-2">
               <div
                 v-if="musicBrainzSearchResults.length === 0 && !musicBrainzSearching"
-                class="text-center text-gray-500 py-6"
+                class="text-center text-mute py-6"
               >
                 No results. Try a different search.
               </div>
@@ -1295,25 +1257,25 @@ useSeoMeta({
                 v-for="result in musicBrainzSearchResults"
                 :key="result.id"
                 :disabled="musicBrainzSaving"
-                class="w-full text-left p-3 border rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                :class="{ 'border-orange-500 bg-orange-50': musicBrainzSearchArtist?.musicbrainzId === result.id }"
+                class="w-full text-left p-3 border rounded-lg hover:bg-soft disabled:opacity-50 transition-colors"
+                :class="musicBrainzSearchArtist?.musicbrainzId === result.id ? 'border-ink bg-soft look-on-soft' : 'border-line'"
                 @click="selectMusicBrainzMatch(result.id)"
               >
                 <div class="flex items-center justify-between">
-                  <div class="font-medium text-gray-900 text-sm">
+                  <div class="font-medium text-ink text-sm">
                     {{ result.name }}
                     <span
                       v-if="result.disambiguation"
-                      class="text-gray-500 font-normal"
+                      class="text-mute font-normal"
                     >
                       ({{ result.disambiguation }})
                     </span>
                   </div>
-                  <span class="text-xs text-gray-400">
+                  <span class="text-xs text-mute">
                     {{ result.score }}%
                   </span>
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-mute mt-1">
                   <span v-if="result.type">{{ result.type }}</span>
                   <span v-if="result.type && result.country"> · </span>
                   <span v-if="result.country">{{ result.country }}</span>
@@ -1325,7 +1287,7 @@ useSeoMeta({
                   <span
                     v-for="tag in result.tags"
                     :key="tag"
-                    class="px-1 py-0.5 text-xs bg-gray-100 text-gray-600 rounded"
+                    class="px-1 py-0.5 text-xs bg-soft text-mute rounded"
                   >
                     {{ tag }}
                   </span>

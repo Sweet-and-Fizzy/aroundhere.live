@@ -5,11 +5,7 @@ import { countLegacyColourClasses } from '../legacyColours'
 
 // The old look hard-coded Tailwind's palette (text-gray-900, bg-blue-600, bg-white)
 // all over the pages. The new look uses named colours (text-ink, bg-paper) that
-// follow light and dark. This ceiling is how many old classes are left: it may
-// only go down. When a PR restyles a page, lower it to the count the failure
-// message would show (set it to 0 once to see the number); the last cleanup PR
-// takes it to zero.
-const CEILING = 916
+// follow light and dark, and nothing is left of the old ones.
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -34,10 +30,10 @@ describe('countLegacyColourClasses', () => {
 })
 
 describe('old colour classes left in the app', () => {
-  it('never go up', () => {
+  it('are none', () => {
     const total = sourceFiles(resolve(process.cwd(), 'app'))
       .reduce((sum, file) => sum + countLegacyColourClasses(readFileSync(file, 'utf8')), 0)
 
-    expect(total, 'new code should use the named colours in app/assets/css/look.css').toBeLessThanOrEqual(CEILING)
+    expect(total, 'new code should use the named colours in app/assets/css/look.css').toBe(0)
   })
 })

@@ -289,7 +289,7 @@ useHead({
       </aside>
 
       <!-- Main Content -->
-      <main class="flex-1 min-w-0">
+      <div class="flex-1 min-w-0">
         <PhoneFilterBar
           ref="phoneBar"
           v-model:view-mode="viewMode"
@@ -390,7 +390,7 @@ useHead({
             class="look-link"
           >whatsup@aroundhere.live</a>.
         </p>
-      </main>
+      </div>
     </div>
   </div>
 </template>

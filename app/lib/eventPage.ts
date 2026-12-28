@@ -29,7 +29,7 @@ export function sayTheSame(summary: string | null | undefined, description: stri
   return b.includes(a)
 }
 
-const AGES: Record<string, string> = {
+export const AGES: Record<string, string> = {
   ALL_AGES: 'All ages',
   EIGHTEEN_PLUS: '18+',
   TWENTY_ONE_PLUS: '21+',

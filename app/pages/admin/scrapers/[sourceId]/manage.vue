@@ -143,7 +143,7 @@ async function testPreview() {
     testResults.value = data
     if (data.success && data.eventCount !== undefined) {
       toast.add({
-        title: 'Test Complete',
+        title: 'Test complete',
         description: `Found ${data.eventCount} events in ${(data.executionTime / 1000).toFixed(1)}s`,
         color: 'success',
       })
@@ -530,51 +530,19 @@ const artistsWithEvents = computed(() => {
     .map(([artist, events]) => ({ artist, events }))
     .sort((a, b) => a.artist.localeCompare(b.artist))
 })
-
-// Adapt scraped event to EventCard format
-function adaptEventForCard(event: any, index: number) {
-  return {
-    id: `preview-${index}`,
-    title: event.title || 'Untitled Event',
-    slug: `preview-${index}`,
-    description: event.description,
-    imageUrl: event.imageUrl,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    doorsAt: event.doorsAt,
-    coverCharge: event.coverCharge,
-    ageRestriction: event.ageRestriction || 'ALL_AGES',
-    ticketUrl: event.ticketUrl,
-    sourceUrl: event.sourceUrl,
-    genres: event.genres || [],
-    venue: {
-      id: sourceId,
-      name: source.value?.name || 'Unknown Venue',
-      slug: sourceId,
-    },
-    eventArtists: (event.artists || []).map((artist: string, i: number) => ({
-      artist: {
-        id: `artist-${i}`,
-        name: artist,
-        slug: `artist-${i}`,
-      },
-      order: i,
-    })),
-  }
-}
 </script>
 
 <template>
   <div class="space-y-6">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold">
-          Scraper Management
+          Scraper management
         </h1>
         <p
           v-if="source"
-          class="text-gray-600"
+          class="text-mute"
         >
           {{ source.name }}
         </p>
@@ -583,7 +551,7 @@ function adaptEventForCard(event: any, index: number) {
           :href="source.website"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-sm text-primary-600 hover:text-primary-700 flex items-center gap-1 mt-1"
+          class="text-sm look-link flex items-center gap-1 mt-1"
         >
           {{ source.website }}
           <UIcon
@@ -592,25 +560,24 @@ function adaptEventForCard(event: any, index: number) {
           />
         </a>
       </div>
-      <div class="flex items-center gap-4">
+      <div class="flex flex-wrap items-center gap-4">
         <!-- Scraper Mode Selector -->
         <div
           v-if="source?.hasGeneratedCode || source?.hasHardcodedScraper"
           class="flex items-center gap-2"
         >
-          <span class="text-sm text-gray-600">Mode:</span>
-          <USelectMenu
+          <span class="text-sm text-mute">Mode:</span>
+          <USelect
+            aria-label="Which scraper to use"
             :model-value="scraperMode"
-            :options="[
-              { label: 'Auto', value: 'auto', description: 'Use AI-generated if available' },
-              { label: 'Hardcoded', value: 'hardcoded', description: 'Use hardcoded scraper' },
-              { label: 'AI Generated', value: 'ai-generated', description: 'Use AI-generated code' },
+            :items="[
+              { label: 'Automatic', value: 'auto' },
+              { label: 'From the codebase', value: 'hardcoded' },
+              { label: 'Generated', value: 'ai-generated' },
             ]"
-            value-attribute="value"
-            option-attribute="label"
             :loading="savingMode"
             size="sm"
-            class="w-40"
+            class="w-48"
             @update:model-value="(val) => updateScraperMode(String(val))"
           />
         </div>
@@ -620,7 +587,7 @@ function adaptEventForCard(event: any, index: number) {
           size="sm"
           icon="i-heroicons-arrow-left"
         >
-          Back to Scrapers
+          Back to scrapers
         </UButton>
       </div>
     </div>
@@ -634,15 +601,15 @@ function adaptEventForCard(event: any, index: number) {
 
     <div
       v-else
-      class="grid grid-cols-4 gap-6"
+      class="grid gap-6 lg:grid-cols-4"
     >
       <!-- Sidebar: AI Assistant, Save, and Versions -->
-      <div class="col-span-1 space-y-4">
+      <div class="min-w-0 space-y-4">
         <!-- AI Assistant Card -->
         <UCard>
           <template #header>
             <h3 class="font-semibold text-sm">
-              AI Assistant
+              AI assistant
             </h3>
           </template>
 
@@ -650,26 +617,26 @@ function adaptEventForCard(event: any, index: number) {
             <!-- Progress indicator with spinner and icons -->
             <div
               v-if="aiProgress"
-              class="p-3 rounded-lg bg-blue-50 border border-blue-200"
+              class="p-3 rounded-lg bg-soft border border-line look-on-soft"
             >
               <div class="flex items-start gap-2">
                 <UIcon
                   v-if="generatingWithAI"
                   name="i-heroicons-arrow-path"
-                  class="w-4 h-4 text-blue-600 animate-spin flex-shrink-0 mt-0.5"
+                  class="w-4 h-4 text-ink animate-spin flex-shrink-0 mt-0.5"
                 />
                 <UIcon
                   v-else-if="aiProgress.startsWith('✓')"
                   name="i-heroicons-check-circle"
-                  class="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5"
+                  class="w-4 h-4 text-ink flex-shrink-0 mt-0.5"
                 />
                 <UIcon
                   v-else-if="aiProgress.startsWith('✗') || aiProgress.toLowerCase().includes('failed')"
                   name="i-heroicons-x-circle"
-                  class="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5"
+                  class="w-4 h-4 text-danger flex-shrink-0 mt-0.5"
                 />
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm text-blue-800 whitespace-pre-wrap">
+                  <p class="text-sm text-ink whitespace-pre-wrap">
                     {{ aiProgress }}
                   </p>
                 </div>
@@ -701,7 +668,7 @@ function adaptEventForCard(event: any, index: number) {
                 {{ generatingWithAI ? 'Generating...' : 'Improve with AI' }}
               </UButton>
 
-              <p class="text-xs text-gray-500">
+              <p class="text-xs text-mute">
                 AI will use the current code and test results to generate an improved version
               </p>
             </div>
@@ -713,7 +680,7 @@ function adaptEventForCard(event: any, index: number) {
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="font-semibold text-sm">
-                Save New Version
+                Save new version
               </h3>
               <UBadge
                 v-if="hasChanges"
@@ -746,11 +713,11 @@ function adaptEventForCard(event: any, index: number) {
                 :disabled="!newVersionDescription.trim() || !hasChanges"
                 @click="saveVersion"
               >
-                Save as New Version
+                Save as new version
               </UButton>
               <p
                 v-if="!hasChanges"
-                class="text-xs text-gray-500 text-center"
+                class="text-xs text-mute text-center"
               >
                 Make changes to enable saving
               </p>
@@ -768,7 +735,7 @@ function adaptEventForCard(event: any, index: number) {
 
           <div
             v-if="versions.length === 0"
-            class="text-center py-8 text-gray-500"
+            class="text-center py-8 text-mute"
           >
             <p class="text-sm">
               No versions yet
@@ -787,8 +754,8 @@ function adaptEventForCard(event: any, index: number) {
               :key="version.id"
               class="p-3 rounded border cursor-pointer transition-colors"
               :class="{
-                'border-primary-500 bg-primary-50': selectedVersionId === version.id,
-                'border-gray-200 hover:border-gray-300': selectedVersionId !== version.id,
+                'border-ink bg-soft': selectedVersionId === version.id,
+                'border-line hover:border-ink': selectedVersionId !== version.id,
               }"
               @click="loadVersion(version.id)"
             >
@@ -802,10 +769,10 @@ function adaptEventForCard(event: any, index: number) {
                   Active
                 </UBadge>
               </div>
-              <p class="text-xs text-gray-600 mt-1">
+              <p class="text-xs text-mute mt-1">
                 {{ version.description || 'No description' }}
               </p>
-              <p class="text-xs text-gray-500 mt-1">
+              <p class="text-xs text-mute mt-1">
                 {{ new Date(version.createdAt).toLocaleDateString() }}
               </p>
               <div
@@ -838,23 +805,23 @@ function adaptEventForCard(event: any, index: number) {
       </div>
 
       <!-- Main: Code Editor -->
-      <div class="col-span-3 space-y-4">
+      <div class="min-w-0 space-y-4 lg:col-span-3">
         <!-- Empty State -->
         <UCard v-if="versions.length === 0">
           <div class="text-center py-16">
             <h3 class="text-lg font-semibold mb-2">
-              No Scraper Versions Yet
+              No scraper versions yet
             </h3>
-            <p class="text-gray-600 mb-6">
+            <p class="text-mute mb-6">
               Get started by generating a scraper with AI
             </p>
             <UButton
               color="primary"
               size="lg"
               icon="i-heroicons-sparkles"
-              :to="`/admin/agent/generate?url=${encodeURIComponent(source?.website || '')}`"
+              to="/admin/scrapers"
             >
-              Generate Scraper with AI
+              Generate scraper with AI
             </UButton>
           </div>
         </UCard>
@@ -864,7 +831,7 @@ function adaptEventForCard(event: any, index: number) {
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="font-semibold">
-                Code Editor
+                Code editor
               </h3>
               <UBadge
                 v-if="hasChanges"
@@ -907,7 +874,7 @@ function adaptEventForCard(event: any, index: number) {
           </div>
           <div
             v-else
-            class="text-center py-12 text-gray-500"
+            class="text-center py-12 text-mute"
           >
             <p>{{ selectedVersionId ? 'Loading code...' : 'Select a version to view its code' }}</p>
           </div>
@@ -919,7 +886,7 @@ function adaptEventForCard(event: any, index: number) {
                 :disabled="!code"
                 @click="testPreview"
               >
-                Test Preview
+                Test preview
               </UButton>
               <UButton
                 v-if="testResults"
@@ -928,7 +895,7 @@ function adaptEventForCard(event: any, index: number) {
                 color="neutral"
                 @click="testResults = null;"
               >
-                Clear Results
+                Clear results
               </UButton>
             </div>
           </template>
@@ -938,7 +905,7 @@ function adaptEventForCard(event: any, index: number) {
         <UCard v-if="testResults">
           <template #header>
             <h3 class="font-semibold">
-              Test Results
+              Test results
             </h3>
           </template>
 
@@ -948,8 +915,8 @@ function adaptEventForCard(event: any, index: number) {
               class="space-y-2"
             >
               <div class="flex items-center gap-4 text-sm">
-                <span><strong>Events Found:</strong> {{ testResults.eventCount }}</span>
-                <span><strong>Execution Time:</strong> {{ (testResults.executionTime / 1000).toFixed(1) }}s</span>
+                <span><strong>Events found:</strong> {{ testResults.eventCount }}</span>
+                <span><strong>Time taken:</strong> {{ (testResults.executionTime / 1000).toFixed(1) }}s</span>
                 <span v-if="testResults.fieldsAnalysis"><strong>Completeness:</strong> {{ (testResults.fieldsAnalysis.completenessScore * 100).toFixed(0) }}%</span>
               </div>
 
@@ -963,7 +930,7 @@ function adaptEventForCard(event: any, index: number) {
                     :key="field.field"
                     class="text-xs"
                   >
-                    <span :class="field.percentage === 100 ? 'text-green-600' : 'text-orange-600'">
+                    <span :class="field.percentage === 100 ? 'text-ink' : 'text-ink'">
                       {{ field.field }}: {{ field.percentage.toFixed(0) }}%
                     </span>
                   </div>
@@ -980,19 +947,19 @@ function adaptEventForCard(event: any, index: number) {
                     :key="artist"
                     class="text-sm"
                   >
-                    <div class="font-medium text-gray-900 dark:text-gray-100">
+                    <div class="font-medium text-ink">
                       {{ artist }}
                     </div>
                     <div class="ml-4 mt-1 space-y-1">
                       <div
                         v-for="(event, idx) in events"
                         :key="idx"
-                        class="text-xs text-gray-600 dark:text-gray-400"
+                        class="text-xs text-mute"
                       >
                         → {{ event.title }}
                         <span
                           v-if="event.startsAt"
-                          class="text-gray-500 dark:text-gray-500"
+                          class="text-mute"
                         >
                           ({{ new Date(event.startsAt).toLocaleDateString() }})
                         </span>
@@ -1004,13 +971,13 @@ function adaptEventForCard(event: any, index: number) {
 
               <div v-if="testResults.events && testResults.events.length > 0">
                 <p class="text-sm font-medium mb-3">
-                  Preview (showing first 3 of {{ testResults.events.length }} events):
+                  The first {{ Math.min(3, testResults.events.length) }} of {{ testResults.events.length }}:
                 </p>
                 <div class="space-y-4">
-                  <EventCard
+                  <ScrapedEventPreview
                     v-for="(event, i) in testResults.events.slice(0, 3)"
                     :key="i"
-                    :event="adaptEventForCard(event, i)"
+                    :event="event"
                   />
                 </div>
               </div>
@@ -1018,10 +985,10 @@ function adaptEventForCard(event: any, index: number) {
 
             <div
               v-else
-              class="text-red-600"
+              class="text-danger"
             >
               <p class="font-medium">
-                Test Failed
+                Test failed
               </p>
               <p class="text-sm">
                 {{ testResults.error }}
@@ -1037,22 +1004,22 @@ function adaptEventForCard(event: any, index: number) {
   <ClientOnly>
     <div
       v-if="showDiffModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--look-scrim)]"
       @click.self="closeDiffModal"
     >
-      <div class="bg-white rounded-lg shadow-xl w-full max-w-7xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div class="bg-paper rounded-lg shadow-xl w-full max-w-7xl max-h-[90vh] overflow-hidden flex flex-col">
         <!-- Header -->
-        <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-          <h3 class="text-lg font-semibold text-gray-900">
-            Compare Versions
+        <div class="flex items-center justify-between px-6 py-4 border-b border-line">
+          <h3 class="text-lg font-semibold text-ink">
+            Compare versions
           </h3>
           <button
-            class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            class="p-2 hover:bg-soft rounded-lg transition-colors"
             @click="closeDiffModal"
           >
             <UIcon
               name="i-heroicons-x-mark"
-              class="w-5 h-5 text-gray-500"
+              class="w-5 h-5 text-mute"
             />
           </button>
         </div>
@@ -1064,12 +1031,12 @@ function adaptEventForCard(event: any, index: number) {
         >
           <div class="flex gap-4 text-sm mb-4">
             <div class="flex-1">
-              <p class="font-medium text-gray-700">
+              <p class="font-medium text-ink">
                 Original (v{{ versions.find(v => v.id === diffOriginalVersionId)?.versionNumber }})
               </p>
             </div>
             <div class="flex-1">
-              <p class="font-medium text-gray-700">
+              <p class="font-medium text-ink">
                 Modified (v{{ versions.find(v => v.id === diffModifiedVersionId)?.versionNumber }})
               </p>
             </div>
@@ -1093,13 +1060,13 @@ function adaptEventForCard(event: any, index: number) {
         </div>
         <div
           v-else
-          class="flex-1 flex items-center justify-center text-gray-500"
+          class="flex-1 flex items-center justify-center text-mute"
         >
           <p>Loading comparison...</p>
         </div>
 
         <!-- Footer -->
-        <div class="flex justify-end gap-3 px-6 py-4 border-t border-gray-200">
+        <div class="flex justify-end gap-3 px-6 py-4 border-t border-line">
           <UButton
             variant="outline"
             @click="closeDiffModal"

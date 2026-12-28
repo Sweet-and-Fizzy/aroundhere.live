@@ -19,6 +19,7 @@
   --look-focus: #069a0f;
   --look-danger: #b3260a;
   --look-header: #15171c;
+  --look-on-header: #ffffff;
   /* Dims the page behind a dialog: a colour with its opacity */
   --look-scrim: #15171c80;
 }
@@ -64,6 +65,7 @@
   --color-focus: var(--look-focus);
   --color-danger: var(--look-danger);
   --color-header: var(--look-header);
+  --color-on-header: var(--look-on-header);
 }
 
 /* The component library takes its colours from the same names. */
@@ -224,7 +226,7 @@ h1, h2, h3 {
 /* A link in the dark header: a yellow line grows under it on hover and stays
    under the page you are on. */
 .look-nav {
-  color: #ffffff;
+  color: var(--look-on-header);
   font-weight: 600;
   padding-bottom: 3px;
   border-radius: 2px;

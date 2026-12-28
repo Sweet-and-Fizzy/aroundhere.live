@@ -32,53 +32,53 @@ useSeoMeta({
   <div class="px-4 py-8 max-w-6xl mx-auto">
     <div class="flex justify-between items-center mb-2">
       <h1 class="text-3xl font-bold">
-        Held Events
+        Held events
       </h1>
-      <span class="text-sm text-gray-500">
+      <span class="text-sm text-mute">
         {{ total }} event{{ total === 1 ? '' : 's' }}
       </span>
     </div>
-    <p class="text-sm text-gray-600 mb-6">
+    <p class="text-sm text-mute mb-6">
       Upcoming listings from venue calendars that are hidden from the public until someone reviews them.
       Open one and press "Show this event" to put it back.
     </p>
 
     <p
       v-if="total > events.length"
-      class="text-sm text-gray-600 mb-4"
+      class="text-sm text-mute mb-4"
     >
       Showing the first {{ events.length }} of {{ total }}, soonest first.
     </p>
 
     <div
       v-if="events.length === 0"
-      class="bg-white rounded-lg shadow p-8 text-center text-gray-500"
+      class="border border-line rounded-lg p-8 text-center text-mute"
     >
       No held events
     </div>
 
     <div
       v-else
-      class="bg-white rounded-lg shadow overflow-hidden"
+      class="border border-line rounded-lg overflow-x-auto"
     >
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
+      <table class="min-w-full divide-y divide-line">
+        <thead class="bg-soft">
           <tr>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Event
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Venue
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Date
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th class="px-6 py-3 text-left text-mute text-sm font-semibold">
               Why it is held
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
+        <tbody class="bg-paper divide-y divide-line">
           <tr
             v-for="event in events"
             :key="event.id"
@@ -86,18 +86,18 @@ useSeoMeta({
             <td class="px-6 py-4">
               <NuxtLink
                 :to="`/events/${event.slug}`"
-                class="text-primary-600 hover:text-primary-900 font-medium"
+                class="look-link"
               >
                 {{ event.title }}
               </NuxtLink>
             </td>
-            <td class="px-6 py-4 text-sm text-gray-900">
+            <td class="px-6 py-4 text-sm text-ink">
               {{ event.venue?.name || 'N/A' }}
             </td>
-            <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">
+            <td class="px-6 py-4 text-sm text-ink whitespace-nowrap">
               {{ formatDate(event.startsAt) }}
             </td>
-            <td class="px-6 py-4 text-sm text-gray-500">
+            <td class="px-6 py-4 text-sm text-mute">
               {{ REASONS[event.reason] }}
             </td>
           </tr>

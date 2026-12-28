@@ -42,7 +42,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
 <template>
   <div class="px-4 py-8 max-w-4xl mx-auto">
     <h1 class="text-3xl font-bold mb-6">
-      Event Submissions
+      Event submissions
     </h1>
 
     <!-- Status Filter -->
@@ -61,7 +61,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
 
     <div
       v-if="submissions.length === 0"
-      class="text-center py-12 text-gray-500"
+      class="text-center py-12 text-mute"
     >
       No {{ statusFilter.toLowerCase() }} submissions
     </div>
@@ -79,7 +79,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
             <div class="flex items-center gap-2 mb-1">
               <NuxtLink
                 :to="`/events/${submission.slug}`"
-                class="font-medium text-primary-600 hover:text-primary-700 truncate"
+                class="look-link truncate"
               >
                 {{ submission.title }}
               </NuxtLink>
@@ -91,12 +91,12 @@ useSeoMeta({ title: 'Admin - Submissions' })
                 {{ submission.reviewStatus }}
               </UBadge>
             </div>
-            <div class="text-sm text-gray-600 mb-1">
+            <div class="text-sm text-mute mb-1">
               <span v-if="eventLocationName(submission)">{{ eventLocationName(submission) }}</span>
               <span class="mx-2">-</span>
               <span>{{ formatDate(submission.startsAt) }}</span>
             </div>
-            <div class="text-xs text-gray-500 flex gap-3">
+            <div class="text-xs text-mute flex gap-3">
               <span>By: {{ submission.submittedBy?.email || 'Unknown' }}</span>
               <span>Submitted: {{ formatDate(submission.createdAt) }}</span>
             </div>
@@ -105,8 +105,8 @@ useSeoMeta({ title: 'Admin - Submissions' })
           <div class="flex items-center gap-2 flex-shrink-0">
             <template v-if="statusFilter === 'PENDING'">
               <UButton
-                color="success"
-                variant="soft"
+                color="primary"
+                variant="solid"
                 size="xs"
                 :loading="actioningId === submission.id"
                 @click="handleAction(submission.id, 'approve')"
@@ -115,7 +115,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
               </UButton>
               <UButton
                 color="error"
-                variant="soft"
+                variant="outline"
                 size="xs"
                 :loading="actioningId === submission.id"
                 @click="handleAction(submission.id, 'reject')"
@@ -125,7 +125,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
             </template>
             <UButton
               v-if="statusFilter === 'APPROVED'"
-              color="warning"
+              color="neutral"
               variant="soft"
               size="xs"
               :loading="actioningId === submission.id"
@@ -152,7 +152,7 @@ useSeoMeta({ title: 'Admin - Submissions' })
       v-if="pagination && pagination.hasMore"
       class="mt-6 text-center"
     >
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-mute">
         Showing {{ submissions.length }} of {{ pagination.total }}
       </p>
     </div>
