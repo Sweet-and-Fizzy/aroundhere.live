@@ -1,5 +1,5 @@
 import { PlaywrightScraper } from '../base'
-import type { ScrapedEvent, ScraperConfig } from '../types'
+import type { AgeRestriction, ScrapedEvent, ScraperConfig } from '../types'
 
 export interface EventbriteScraperConfig extends ScraperConfig {
   organizerId: string
@@ -71,12 +71,15 @@ export function formatOffersPrice(offers: unknown): string | undefined {
   return `$${min}-$${max}`
 }
 
+// The whole page is searched, so not "$16+ fees", "16+ vendors" or "under 16 and over 65"
+const AGES_SIXTEEN_UP = /\bages?\s*16\s*\+|(?<![$.\d])\b16\+(?=[ \t]*(?:$|[^\w\s]|\n|(?:only|show|event|to|with|welcome)\b))|\bsixteen\s*\+|(?<!under\s)(?<![$.\d])\b16\s*(?:and|&)\s*(?:over|up)\b/i
+
 /**
  * Detect an age restriction mention in page text. Exported for testing.
  */
 export function parseAgeRestrictionFromText(
   text: string
-): 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS' | undefined {
+): AgeRestriction | undefined {
   if (/\b21\+|\btwenty[- ]?one\s*\+|21\s*and\s*over|ages?\s*21/i.test(text)) {
     return 'TWENTY_ONE_PLUS'
   }
@@ -85,6 +88,10 @@ export function parseAgeRestrictionFromText(
   }
   if (/\ball\s*ages/i.test(text)) {
     return 'ALL_AGES'
+  }
+  // After all ages: those pages often have a rule for "ages 16 and under"
+  if (AGES_SIXTEEN_UP.test(text)) {
+    return 'SIXTEEN_PLUS'
   }
   return undefined
 }

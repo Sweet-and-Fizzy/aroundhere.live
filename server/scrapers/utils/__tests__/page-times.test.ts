@@ -17,6 +17,9 @@ describe('findStartTime', () => {
     ['a show time with no am or pm', ['Doors: 7 | Show: 8:30'], '20:30'],
     ['a range across noon', ['Brunch from 11-1pm'], '11:00'],
     ['doors when nothing else is given', ['Doors at 6:30 PM', 'Bar & Kitchen open 5PM'], '18:30'],
+    // Line from a zincbar.com event description
+    ['the first of two showtimes', ['Showtimes: 7:30 PM & 9:30 PM | Tickets: $35 at the door'], '19:30'],
+    ['a show time written as one word', ['Showtime: 8pm'], '20:00'],
   ])('reads %s', (_, lines, expected) => {
     const time = findStartTime(lines)
     expect(time && `${String(time.hours).padStart(2, '0')}:${String(time.minutes).padStart(2, '0')}`).toBe(expected)

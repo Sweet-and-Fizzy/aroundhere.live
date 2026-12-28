@@ -11,7 +11,8 @@ const TIME = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d%])`
 const RANGE_END = String.raw`(?:\s*(?:-|–|—|to|until)\s*${TIME})?`
 const FROM = '(?:starts?|begins?|opens?)?\\s*(?:at|from|[@:|])?\\s*'
 
-const SHOW = new RegExp(String.raw`\b(?:show|music)\s*${FROM}${TIME}${RANGE_END}`, 'i')
+// "Show 8pm", "Showtime: 8pm", "Showtimes: 7:30 PM & 9:30 PM" (the first set)
+const SHOW = new RegExp(String.raw`\b(?:show(?:\s*times?)?|music)\s*${FROM}${TIME}${RANGE_END}`, 'i')
 const DOORS = new RegExp(String.raw`\bdoors?\s*${FROM}${TIME}${RANGE_END}`, 'i')
 const IN_A_SENTENCE = new RegExp(String.raw`\b(?:at|from)\s+${TIME}${RANGE_END}`, 'i')
 const BAR_HOURS = /\b(bar|kitchen|box office)\b/i

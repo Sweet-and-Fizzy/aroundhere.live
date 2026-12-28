@@ -4,7 +4,7 @@
  */
 
 import type { PrismaClient, Prisma } from '@prisma/client'
-import type { ScrapedEvent } from './types'
+import type { AgeRestriction, ScrapedEvent } from './types'
 import { findDuplicate, isSeparateListing, localDay, mergeEventData } from './dedup'
 import {
   decodeHtmlEntities,
@@ -36,10 +36,14 @@ function generateCompositeKey(venueId: string, event: ScrapedEvent): string {
 /**
  * Times to write over a saved event. A missing end or door time keeps the saved
  * one, unless the start moved: the old times belong to the old start. When the
- * scraper found no start time, every saved time stays.
+ * scraper found no start time, every saved time stays, unless the event is now
+ * on another day and the scraper is sure of the date.
  */
 function updatedTimes(scraped: ScrapedEvent, savedStart?: Date) {
-  if (scraped.startTimeUnknown) return {}
+  if (scraped.startTimeUnknown) {
+    const sameDay = !scraped.dateIsLocal || !savedStart || localDay(savedStart).startOfDay.getTime() === localDay(scraped.startsAt).startOfDay.getTime()
+    return sameDay ? {} : { startsAt: scraped.startsAt, startTimeUnknown: true, endsAt: null, doorsAt: null }
+  }
   const unknown = savedStart?.getTime() === scraped.startsAt.getTime() ? undefined : null
   return {
     startsAt: scraped.startsAt,
@@ -60,7 +64,7 @@ export async function saveEvent(
   scrapedEvent: ScrapedEvent,
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
+  defaultAgeRestriction?: AgeRestriction,
   scrapedStarts?: ReadonlyMap<string, Date>
 ): Promise<SaveEventResult> {
   // Auto-generate sourceEventId from sourceUrl if not provided
@@ -368,7 +372,7 @@ export async function saveScrapedEvents(
   events: ScrapedEvent[],
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
+  defaultAgeRestriction?: AgeRestriction,
   failedUrls: string[] = []
 ): Promise<{
   saved: number

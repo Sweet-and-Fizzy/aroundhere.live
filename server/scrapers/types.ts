@@ -1,3 +1,7 @@
+// The database's AgeRestriction values, in order. A test checks them against the schema.
+export const AGE_RESTRICTIONS = ['ALL_AGES', 'SIXTEEN_PLUS', 'EIGHTEEN_PLUS', 'TWENTY_ONE_PLUS'] as const
+export type AgeRestriction = (typeof AGE_RESTRICTIONS)[number]
+
 // Scraper types and interfaces
 
 export interface ScrapedEvent {
@@ -7,10 +11,13 @@ export interface ScrapedEvent {
   // The source gives a date but no time, so startsAt holds a guess. A saved time is
   // kept, and a new event is listed without one. Build sourceEventId from the date.
   startTimeUnknown?: boolean
+  // The date is the venue's own, not one read from a UTC time, so a saved event on
+  // another day has moved even when no time is given
+  dateIsLocal?: true
   endsAt?: Date
   doorsAt?: Date
   coverCharge?: string
-  ageRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS'
+  ageRestriction?: AgeRestriction
   ticketUrl?: string
   sourceUrl: string
   sourceEventId?: string
@@ -42,7 +49,7 @@ export interface ScraperConfig {
   category: SourceCategory // For dedup priority
   priority: number // Lower = higher priority (venue=10, ticketing=20, artist=30)
   timezone: string // IANA timezone (e.g., 'America/New_York')
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS' // Venue default
+  defaultAgeRestriction?: AgeRestriction // Venue default
 }
 
 export interface ScraperResult {

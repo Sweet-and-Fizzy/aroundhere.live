@@ -351,4 +351,22 @@ describe('events whose start time the scraper could not find', () => {
     expect(db.rows).toHaveLength(1)
     expect(db.rows[0]).toMatchObject({ startsAt: at(18), startTimeUnknown: false })
   })
+
+  it('keeps the saved day when the scraper may only know the UTC date, as at Haze', async () => {
+    const db = createDb()
+    await db.save([{ ...listing('Karaoke', at(21)), sourceEventId: 'haze-karaoke' }])
+    const nextDay = new Date(at(18).getTime() + 24 * 60 * 60 * 1000)
+    await db.save([{ ...listing('Karaoke', nextDay), sourceEventId: 'haze-karaoke', startTimeUnknown: true }])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: at(21), startTimeUnknown: false })
+  })
+
+  it('moves a saved event to its new day even when the new listing gives no time', async () => {
+    const db = createDb()
+    await db.save([{ ...listing('Elew Trio', at(15), at(17)), sourceEventId: 'elew' }])
+    const later = new Date(at(20).getTime() + 5 * 24 * 60 * 60 * 1000)
+    await db.save([{ ...listing('Elew Trio', later), sourceEventId: 'elew', startTimeUnknown: true, dateIsLocal: true }])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: later, startTimeUnknown: true, endsAt: null, doorsAt: null })
+  })
 })

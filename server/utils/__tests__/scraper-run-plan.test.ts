@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { orderForRun, runWithinLimit } from '../scraper-run-plan'
+import { onSchedule, orderForRun, runWithinLimit } from '../scraper-run-plan'
 
 const job = (name: string, isPublic: boolean, lastRunAt: string | null) => ({ name, isPublic, lastRunAt: lastRunAt ? new Date(lastRunAt) : null })
 
@@ -64,5 +64,13 @@ describe('runWithinLimit', () => {
     }
     await expect(runWithinLimit([job('A', true, null), job('B', true, null)], run, { startedAt: 0, limitMs: 1000, now: () => 0 }))
       .rejects.toThrow('database gone')
+  })
+})
+
+describe('onSchedule', () => {
+  it('leaves out scrapers that are switched off', () => {
+    const on = { config: { name: 'Iron Horse', enabled: true } }
+    const off = { config: { name: 'Royale', enabled: false } }
+    expect(onSchedule([on, off])).toEqual([on])
   })
 })

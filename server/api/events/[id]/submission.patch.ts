@@ -2,6 +2,7 @@ import { prisma } from '../../../utils/prisma'
 import { slugify } from '../../../utils/html'
 import { fromZonedTime } from 'date-fns-tz'
 import { parseEndsAt } from '../../../utils/event-times'
+import { AGE_RESTRICTIONS } from '../../../scrapers/types'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -68,7 +69,7 @@ export default defineEventHandler(async (event) => {
   const doorsAt = doorsTime ? fromZonedTime(`${date}T${doorsTime}:00`, timezone) : null
   const endsAt = parseEndsAt(date, showTime, endTime, timezone)
 
-  const validAgeRestrictions = ['ALL_AGES', 'EIGHTEEN_PLUS', 'TWENTY_ONE_PLUS']
+  const validAgeRestrictions: readonly string[] = AGE_RESTRICTIONS
   const finalAgeRestriction = ageRestriction && validAgeRestrictions.includes(ageRestriction)
     ? ageRestriction
     : undefined // don't change if invalid

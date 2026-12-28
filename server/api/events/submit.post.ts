@@ -14,6 +14,7 @@ import { sendEventSubmissionAdminEmail, sendVenueModeratorSubmissionEmail } from
 import { fromZonedTime } from 'date-fns-tz'
 import { addDays } from 'date-fns'
 import { regionAccess } from '../../utils/region-visibility'
+import { AGE_RESTRICTIONS } from '../../scrapers/types'
 
 async function linkArtistsToEvent(eventId: string, artistEntries: Array<{ id?: string; name: string }>) {
   for (let i = 0; i < artistEntries.length; i++) {
@@ -150,7 +151,7 @@ export default defineEventHandler(async (event) => {
   const source = await getOrCreateCommunitySource(prisma)
 
   // Validate age restriction
-  const validAgeRestrictions = ['ALL_AGES', 'EIGHTEEN_PLUS', 'TWENTY_ONE_PLUS']
+  const validAgeRestrictions: readonly string[] = AGE_RESTRICTIONS
   const finalAgeRestriction = ageRestriction && validAgeRestrictions.includes(ageRestriction)
     ? ageRestriction
     : 'ALL_AGES'

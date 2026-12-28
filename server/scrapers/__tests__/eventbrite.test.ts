@@ -55,6 +55,29 @@ describe('parseAgeRestrictionFromText', () => {
 
   it('detects 18 and over', () => {
     expect(parseAgeRestrictionFromText('18 and over welcome')).toBe('EIGHTEEN_PLUS')
+    expect(parseAgeRestrictionFromText('This show is 16+')).toBe('SIXTEEN_PLUS')
+    expect(parseAgeRestrictionFromText('16 and over')).toBe('SIXTEEN_PLUS')
+  })
+
+  it.each([
+    'All ages welcome. Ages 16 and under must be accompanied by an adult',
+    'Free for ages 16 and under. All ages!',
+    'Under 16 and over 65 free. All ages show',
+  ])('does not take a rule about 16 year olds for a limit: %s', (text) => {
+    expect(parseAgeRestrictionFromText(text)).toBe('ALL_AGES')
+  })
+
+  it.each([
+    'Ages 16 and under half price',
+    'Free for kids under 16 and over 65',
+    'Tickets $16+ fees',
+    '16+ vendors',
+  ])('says nothing when 16 is only mentioned: %s', (text) => {
+    expect(parseAgeRestrictionFromText(text)).toBeUndefined()
+  })
+
+  it.each(['Ages 16 & up', 'ages 16 and up', '16+ only', 'Ages 16+ Doors 7', '16+, doors at 7', '16+ show'])('reads %s as 16+', (text) => {
+    expect(parseAgeRestrictionFromText(text)).toBe('SIXTEEN_PLUS')
   })
 
   it('detects all ages', () => {

@@ -21,7 +21,7 @@ import type { BaseScraper, ScrapedEvent } from '../../scrapers/types'
 // Import hardcoded scrapers
 import { scrapeFreakscene } from '../../scrapers/reviews/freakscene'
 import { notifyNewReviews, notifyUnclassifiedEvents, notifyScraperFailure, sendSlackNotification } from '../../services/notifications'
-import { orderForRun, runWithinLimit, SCRAPER_RUN_LIMIT_MS, type RunCandidate } from '../../utils/scraper-run-plan'
+import { onSchedule, orderForRun, runWithinLimit, SCRAPER_RUN_LIMIT_MS, type RunCandidate } from '../../utils/scraper-run-plan'
 import { IronHorseScraper } from '../../scrapers/venues/iron-horse'
 import { TheDrakeScraper } from '../../scrapers/venues/the-drake'
 import { NewCityBreweryScraper } from '../../scrapers/venues/new-city-brewery'
@@ -37,6 +37,7 @@ import { FameScraper } from '../../scrapers/venues/fame'
 import { DailyOperationScraper } from '../../scrapers/venues/daily-operation'
 import { TheHeavyCultureCoopScraper } from '../../scrapers/venues/the-heavy-culture-coop'
 import { QuonkScraper } from '../../scrapers/venues/quonk'
+import { cityScrapers } from '../../scrapers/city-scrapers'
 import { DoubleEdgeTheatreScraper } from '../../scrapers/venues/double-edge-theatre'
 
 interface ScraperResult {
@@ -149,6 +150,7 @@ export default defineEventHandler(async (event) => {
     new TheHeavyCultureCoopScraper(),
     new DoubleEdgeTheatreScraper(),
     new QuonkScraper(),
+    ...cityScrapers,
   ]
 
   const runHardcoded = async (scraper: typeof hardcodedScrapers[number]) => {
@@ -299,7 +301,7 @@ export default defineEventHandler(async (event) => {
 
   // Public regions first, and nothing started once the time is used
   const jobs: ScraperJob[] = []
-  for (const scraper of hardcodedScrapers) {
+  for (const scraper of onSchedule(hardcodedScrapers)) {
     const [source, venue] = await Promise.all([
       prisma.source.findUnique({ where: { slug: scraper.config.id }, select: { lastRunAt: true } }),
       prisma.venue.findUnique({ where: { slug: scraper.config.venueSlug }, select: { region: { select: { isPublic: true } } } }),
