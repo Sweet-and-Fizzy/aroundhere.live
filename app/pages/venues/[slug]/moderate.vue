@@ -7,7 +7,13 @@ const route = useRoute()
 const toast = useToast()
 const slug = route.params.slug as string
 
+const STATUSES = [
+  { value: 'PENDING', label: 'Waiting for review', empty: 'Nothing is waiting for review.' },
+  { value: 'APPROVED', label: 'Approved', empty: 'No events approved yet.' },
+  { value: 'REJECTED', label: 'Rejected', empty: 'No events rejected.' },
+]
 const statusFilter = ref('PENDING')
+const emptyText = computed(() => STATUSES.find(s => s.value === statusFilter.value)?.empty)
 const actioningId = ref<string | null>(null)
 
 // First fetch the venue to get its ID
@@ -34,10 +40,10 @@ async function handleAction(eventId: string, action: 'approve' | 'reject') {
       method: 'PATCH',
       body: { action },
     })
-    toast.add({ title: `Event ${action}d`, color: 'success' })
+    toast.add({ title: action === 'approve' ? 'Event approved' : 'Event rejected', color: 'success' })
     refresh()
   } catch (error: any) {
-    toast.add({ title: 'Error', description: error.data?.message || `Failed to ${action}`, color: 'error' })
+    toast.add({ title: 'That didn\'t save', description: error.data?.message || 'Please try again.', color: 'error' })
   } finally {
     actioningId.value = null
   }
@@ -47,96 +53,86 @@ function formatDate(date: string) {
   return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-useSeoMeta({ title: () => `Moderate - ${venue.value?.name || ''}` })
+useSeoMeta({ title: () => `Events sent in for ${venue.value?.name || 'this venue'} - AroundHere.live` })
 </script>
 
 <template>
-  <div class="px-4 py-8 max-w-4xl mx-auto">
-    <div class="flex items-center gap-3 mb-6">
+  <div class="mx-auto max-w-3xl py-4 text-ink sm:py-8">
+    <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
+      Events sent in for {{ venue?.name }}
+    </h1>
+    <p class="mt-2">
       <NuxtLink
         :to="`/venues/${slug}`"
-        class="text-primary-600 hover:text-primary-700"
-      >
-        <UIcon
-          name="i-heroicons-arrow-left"
-          class="w-5 h-5"
-        />
-      </NuxtLink>
-      <h1 class="text-3xl font-bold">
-        Moderate: {{ venue?.name }}
-      </h1>
-    </div>
+        class="look-link"
+      >Back to the venue</NuxtLink>
+    </p>
 
-    <!-- Status Filter -->
-    <div class="flex gap-2 mb-6">
+    <div
+      class="mt-6 flex flex-wrap gap-2"
+      role="group"
+      aria-label="Which events to show"
+    >
       <UButton
-        v-for="status in ['PENDING', 'APPROVED', 'REJECTED']"
-        :key="status"
-        :color="statusFilter === status ? 'primary' : 'neutral'"
-        :variant="statusFilter === status ? 'solid' : 'outline'"
-        size="sm"
-        @click="statusFilter = status;"
+        v-for="status in STATUSES"
+        :key="status.value"
+        color="neutral"
+        :variant="statusFilter === status.value ? 'solid' : 'outline'"
+        :aria-pressed="statusFilter === status.value"
+        @click="statusFilter = status.value"
       >
-        {{ status.charAt(0) + status.slice(1).toLowerCase() }}
+        {{ status.label }}
       </UButton>
     </div>
 
-    <div
+    <p
       v-if="submissions.length === 0"
-      class="text-center py-12 text-gray-500"
+      class="mt-6 text-mute"
     >
-      No {{ statusFilter.toLowerCase() }} submissions
-    </div>
-
-    <div
+      {{ emptyText }}
+    </p>
+    <ul
       v-else
-      class="space-y-4"
+      class="mt-6 divide-y divide-line border-y border-line"
     >
-      <UCard
+      <li
         v-for="submission in submissions"
         :key="submission.id"
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3"
       >
-        <div class="flex flex-col sm:flex-row sm:items-start gap-4">
-          <div class="flex-1 min-w-0">
-            <NuxtLink
-              :to="`/events/${submission.slug}`"
-              class="font-medium text-primary-600 hover:text-primary-700 truncate block"
-            >
-              {{ submission.title }}
-            </NuxtLink>
-            <div class="text-sm text-gray-600 mt-1">
-              {{ formatDate(submission.startsAt) }}
-            </div>
-            <div class="text-xs text-gray-500 mt-0.5">
-              By: {{ submission.submittedBy?.email || 'Unknown' }}
-            </div>
-          </div>
-
-          <div
-            v-if="statusFilter === 'PENDING'"
-            class="flex items-center gap-2 flex-shrink-0"
-          >
-            <UButton
-              color="success"
-              variant="soft"
-              size="xs"
-              :loading="actioningId === submission.id"
-              @click="handleAction(submission.id, 'approve')"
-            >
-              Approve
-            </UButton>
-            <UButton
-              color="error"
-              variant="soft"
-              size="xs"
-              :loading="actioningId === submission.id"
-              @click="handleAction(submission.id, 'reject')"
-            >
-              Reject
-            </UButton>
-          </div>
+        <div class="min-w-0">
+          <NuxtLink
+            :to="`/events/${submission.slug}`"
+            class="look-link"
+          >{{ submission.title }}</NuxtLink>
+          <p class="break-words text-sm text-mute">
+            {{ formatDate(submission.startsAt) }}, sent in by {{ submission.submittedBy?.email || 'someone unknown' }}
+          </p>
         </div>
-      </UCard>
-    </div>
+        <div
+          v-if="statusFilter === 'PENDING'"
+          class="flex gap-2"
+        >
+          <UButton
+            size="sm"
+            :aria-label="`Approve ${submission.title}`"
+            :loading="actioningId === submission.id"
+            @click="handleAction(submission.id, 'approve')"
+          >
+            Approve
+          </UButton>
+          <UButton
+            color="error"
+            variant="outline"
+            size="sm"
+            :aria-label="`Reject ${submission.title}`"
+            :loading="actioningId === submission.id"
+            @click="handleAction(submission.id, 'reject')"
+          >
+            Reject
+          </UButton>
+        </div>
+      </li>
+    </ul>
   </div>
 </template>

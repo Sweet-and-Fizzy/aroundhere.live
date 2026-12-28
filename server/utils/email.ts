@@ -53,7 +53,7 @@ const MAX_WEEKLY_BYTES = 100_000
 function mailSetup(): { from: string; baseUrl: string } {
   const config = useRuntimeConfig()
   return {
-    from: config.emailFrom || 'AroundHere <whatsup@aroundhere.live>',
+    from: config.emailFrom || '"AroundHere.live" <whatsup@aroundhere.live>',
     baseUrl: config.public.siteUrl || 'https://aroundhere.live',
   }
 }
@@ -496,8 +496,8 @@ export async function sendRecommendationEmail(
   const totalListingEvents = fullWeekendListings?.reduce((sum, day) => sum + day.events.length, 0) || 0
   const totalAttendance = upcomingAttendanceEvents?.length || 0
 
-  const picks = (title: string, about: string, items: RecommendationEvent[], sayWhy: boolean, more = 0) => items.length > 0
-    ? sectionHeading(title) + note(about) + eventRows(items.map(item => pickRow(item, baseUrl, sayWhy))) + (more > 0 ? note(`And ${more} more.`) : '') + SECTION_GAP
+  const picks = (title: string, about: string, items: RecommendationEvent[], sayWhy: boolean, { more = 0, bigOnPhone = false } = {}) => items.length > 0
+    ? sectionHeading(title) + note(about) + eventRows(items.map(item => pickRow(item, baseUrl, sayWhy, bigOnPhone)), bigOnPhone) + (more > 0 ? note(`And ${more} more.`) : '') + SECTION_GAP
     : ''
   const blocks = weeklyEmailBlocks(data, totalListingEvents > 0, baseUrl)
 
@@ -557,8 +557,8 @@ export async function sendRecommendationEmail(
           + paragraph(introText)
           + SECTION_GAP
           + renderSavedEvents(upcomingAttendanceEvents || [], baseUrl)
-          + picks(SECTIONS.artists.title, SECTIONS.artists.about, favoriteArtistEvents.slice(0, ARTIST_SHOWS_SHOWN), false, favoriteArtistEvents.length - ARTIST_SHOWS_SHOWN)
-          + picks(SECTIONS.weekend.title, SECTIONS.weekend.about, weekendPicks, true)
+          + picks(SECTIONS.artists.title, SECTIONS.artists.about, favoriteArtistEvents.slice(0, ARTIST_SHOWS_SHOWN), false, { more: favoriteArtistEvents.length - ARTIST_SHOWS_SHOWN })
+          + picks(SECTIONS.weekend.title, SECTIONS.weekend.about, weekendPicks, true, { bigOnPhone: true })
           + picks(SECTIONS.later.title, SECTIONS.later.about, comingUpPicks, true)
           + blocks.interestsNote
           + SECTION_GAP
@@ -623,13 +623,14 @@ function whenAndWhere(event: RecommendationEvent['event'] | UpcomingAttendanceEv
   }
 }
 
-function pickRow({ event, explanation }: RecommendationEvent, baseUrl: string, sayWhy: boolean): string {
+function pickRow({ event, explanation }: RecommendationEvent, baseUrl: string, sayWhy: boolean, bigOnPhone: boolean): string {
   return eventRow({
     url: `${baseUrl}/events/${event.slug}`,
     title: event.title,
     imageUrl: event.imageUrl,
     ...whenAndWhere(event),
     note: sayWhy ? explanation : undefined,
+    bigOnPhone,
   })
 }
 

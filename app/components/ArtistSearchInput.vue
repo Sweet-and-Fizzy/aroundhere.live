@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { artistNamed } from '~/lib/artistSearch'
+
 interface ArtistEntry {
   id?: string
   name: string
@@ -112,6 +114,12 @@ function doAddNewArtist(name: string) {
   pendingArtistName.value = ''
 }
 
+function addTyped() {
+  const match = artistNamed(searchResults.value, searchQuery.value)
+  if (match) addExistingArtist(match)
+  else createNewArtist()
+}
+
 function confirmCreateArtist() {
   doAddNewArtist(pendingArtistName.value)
 }
@@ -157,48 +165,48 @@ function moveArtist(index: number, direction: 'up' | 'down') {
       <div
         v-for="(artist, index) in modelValue"
         :key="artist.id || artist.name"
-        class="flex items-center gap-2 p-2 bg-gray-50 rounded-lg"
+        class="flex items-center gap-2 p-2 bg-soft rounded-lg"
       >
         <!-- Order Buttons -->
         <div class="flex flex-col gap-0.5">
           <button
             type="button"
-            class="p-0.5 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker disabled:pointer-events-none disabled:opacity-30"
             :disabled="index === 0"
-            title="Move up"
+            :aria-label="`Move ${artist.name} up`"
             @click="moveArtist(index, 'up')"
           >
             <UIcon
               name="i-heroicons-chevron-up"
-              class="w-3 h-3"
+              class="w-4 h-4"
             />
           </button>
           <button
             type="button"
-            class="p-0.5 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            class="inline-flex size-6 items-center justify-center rounded hover:bg-marker hover:text-on-marker disabled:pointer-events-none disabled:opacity-30"
             :disabled="index === modelValue.length - 1"
-            title="Move down"
+            :aria-label="`Move ${artist.name} down`"
             @click="moveArtist(index, 'down')"
           >
             <UIcon
               name="i-heroicons-chevron-down"
-              class="w-3 h-3"
+              class="w-4 h-4"
             />
           </button>
         </div>
 
         <!-- Artist Info -->
         <div class="flex-1 min-w-0 flex items-center gap-2">
-          <span class="text-sm font-medium text-gray-900 truncate">{{ artist.name }}</span>
+          <span class="font-semibold truncate">{{ artist.name }}</span>
           <span
             v-if="index === 0 && modelValue.length > 1"
-            class="text-[10px] text-gray-500 bg-gray-100 px-1 py-0.5 rounded"
+            class="text-xs text-mute"
           >
             headliner
           </span>
           <span
             v-if="!artist.id"
-            class="text-[10px] text-blue-600 bg-blue-50 px-1 py-0.5 rounded"
+            class="text-xs text-mute"
           >
             new
           </span>
@@ -207,8 +215,8 @@ function moveArtist(index: number, direction: 'up' | 'down') {
         <!-- Remove Button -->
         <button
           type="button"
-          class="p-1 text-gray-400 hover:text-red-500 transition-colors"
-          title="Remove artist"
+          class="inline-flex size-7 items-center justify-center rounded hover:bg-marker hover:text-on-marker"
+          :aria-label="`Remove ${artist.name}`"
           @click="removeArtist(index)"
         >
           <UIcon
@@ -222,23 +230,27 @@ function moveArtist(index: number, direction: 'up' | 'down') {
     <!-- Search/Add Section -->
     <div
       v-if="showSearch"
-      class="bg-gray-50 rounded-lg p-3 space-y-3"
+      class="bg-soft rounded-lg p-3 space-y-3"
     >
       <div class="flex gap-2">
         <div class="relative flex-1">
           <UInput
             v-model="searchQuery"
-            placeholder="Search or create artist..."
+            placeholder="Search for an artist"
             icon="i-heroicons-magnifying-glass"
             size="sm"
+            aria-label="Search for an artist"
+            autocomplete="off"
             @input="onSearchInput"
-            @keyup.enter="searchResults.length && searchResults[0] ? addExistingArtist(searchResults[0]) : createNewArtist()"
+            @keydown.enter.prevent
+            @keyup.enter="addTyped"
           />
         </div>
         <UButton
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
+          aria-label="Stop adding"
           @click="showSearch = false; searchQuery = ''; searchResults = []; showDuplicateWarning = false"
         />
       </div>
@@ -252,7 +264,7 @@ function moveArtist(index: number, direction: 'up' | 'down') {
           v-for="result in searchResults"
           :key="result.id"
           type="button"
-          class="w-full text-left px-3 py-2 rounded-lg hover:bg-white flex items-center justify-between gap-2 transition-colors"
+          class="w-full text-left px-3 py-2 rounded-lg hover:bg-marker hover:text-on-marker flex items-center justify-between gap-2 transition-colors"
           @click="addExistingArtist(result)"
         >
           <div class="min-w-0">
@@ -261,14 +273,14 @@ function moveArtist(index: number, direction: 'up' | 'down') {
             </div>
             <div
               v-if="result.eventCount"
-              class="text-xs text-gray-500"
+              class="text-xs"
             >
               {{ result.eventCount }} events
             </div>
           </div>
           <UIcon
             name="i-heroicons-plus"
-            class="w-4 h-4 text-gray-400"
+            class="w-4 h-4"
           />
         </button>
       </div>
@@ -276,59 +288,58 @@ function moveArtist(index: number, direction: 'up' | 'down') {
       <!-- Create New Option -->
       <div
         v-if="searchQuery.length >= 2 && !searchResults.some(r => r.name.toLowerCase() === searchQuery.toLowerCase())"
-        class="pt-2 border-t border-gray-200"
+        class="pt-2 border-t border-line"
       >
         <button
           type="button"
-          class="w-full text-left px-3 py-2 rounded-lg hover:bg-white flex items-center gap-2 transition-colors text-primary-600"
+          class="w-full text-left px-3 py-2 rounded-lg hover:bg-marker hover:text-on-marker flex items-center gap-2 transition-colors"
           @click="createNewArtist"
         >
           <UIcon
             name="i-heroicons-plus-circle"
             class="w-4 h-4"
           />
-          <span class="text-sm font-medium">Create "{{ searchQuery }}"</span>
+          <span class="text-sm font-medium">Add "{{ searchQuery }}" as a new artist</span>
         </button>
       </div>
 
       <div
         v-if="searching"
-        class="text-center text-sm text-gray-500 py-2"
+        class="text-center text-sm text-mute py-2"
       >
-        Searching...
+        Searching
       </div>
 
       <!-- Duplicate Warning -->
       <div
         v-if="showDuplicateWarning"
-        class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-3"
+        class="mt-3 p-3 bg-paper border-l-4 border-ink rounded-md space-y-3"
       >
-        <div class="text-sm text-amber-800">
-          <strong>Similar artists found!</strong> Did you mean one of these?
+        <div class="text-sm">
+          We already have a name close to that. Did you mean one of these?
         </div>
         <div class="space-y-1">
           <button
             v-for="similar in similarArtists"
             :key="similar.id"
             type="button"
-            class="w-full text-left px-3 py-2 bg-white rounded border hover:bg-amber-50 flex items-center justify-between"
+            class="w-full text-left px-3 py-2 rounded border border-line hover:bg-marker hover:text-on-marker flex items-center justify-between"
             @click="useSimilarArtist(similar)"
           >
             <div>
               <span class="font-medium text-sm">{{ similar.name }}</span>
-              <span class="text-xs text-gray-500 ml-2">{{ similar.eventCount }} events</span>
+              <span class="text-xs ml-2">{{ similar.eventCount }} events</span>
             </div>
-            <span class="text-xs text-amber-600">{{ Math.round(similar.similarity * 100) }}% match</span>
           </button>
         </div>
-        <div class="flex gap-2 pt-2 border-t border-amber-200">
+        <div class="flex gap-2 pt-2 border-t border-line">
           <UButton
             size="xs"
-            color="warning"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             @click="confirmCreateArtist"
           >
-            Create "{{ pendingArtistName }}" anyway
+            No, add "{{ pendingArtistName }}"
           </UButton>
           <UButton
             size="xs"
@@ -346,12 +357,12 @@ function moveArtist(index: number, direction: 'up' | 'down') {
     <div v-if="!showSearch">
       <UButton
         size="sm"
-        color="primary"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         icon="i-heroicons-plus"
         @click="showSearch = true;"
       >
-        Add Artist
+        Add an artist
       </UButton>
     </div>
   </div>

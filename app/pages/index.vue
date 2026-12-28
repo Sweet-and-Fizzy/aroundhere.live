@@ -318,15 +318,12 @@ useHead({
           <!-- Hint when no results but there are results without filters -->
           <div
             v-if="isSearching && events.length === 0 && searchTotalCount > 0 && !loading"
-            class="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 px-3 py-2 rounded-md"
+            class="look-on-soft flex flex-wrap items-center gap-x-2 rounded-md bg-soft px-3 py-2 text-sm"
           >
-            <UIcon
-              name="i-heroicons-exclamation-triangle"
-              class="w-4 h-4"
-            />
             <span>No results with current filters, but {{ searchTotalCount }} found in all events.</span>
             <button
-              class="font-medium underline"
+              type="button"
+              class="look-link"
               @click="searchAllEvents"
             >
               Clear filters
@@ -335,15 +332,12 @@ useHead({
           <!-- Hint when there ARE results but more exist outside filters -->
           <div
             v-else-if="isSearching && moreResultsOutsideFilters > 0 && !loading"
-            class="flex items-center gap-2 text-sm text-gray-600"
+            class="flex flex-wrap items-center gap-x-2 text-sm text-mute"
           >
-            <UIcon
-              name="i-heroicons-information-circle"
-              class="w-4 h-4"
-            />
             <span>{{ moreResultsOutsideFilters }} more result{{ moreResultsOutsideFilters !== 1 ? 's' : '' }} outside current filters</span>
             <button
-              class="text-primary-600 hover:text-primary-700 font-medium underline"
+              type="button"
+              class="look-link"
               @click="searchAllEvents"
             >
               Search all events

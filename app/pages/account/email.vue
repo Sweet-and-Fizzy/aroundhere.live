@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
 import { settingSaver, type SettingSaver } from '~/lib/accountSettings'
+import { emailAreaLine } from '~/lib/accountArea'
 
 useSeoMeta({ title: 'Wednesday email - AroundHere.live' })
 
 interface EmailSettings {
   enableRecommendations: boolean
   notifyFavoriteArtists: boolean
-  regionId: string | undefined
 }
 
 const { preferences, failed, refresh, save } = useAccountPreferences()
-const { followAccountArea } = useArea()
-const { markChosen } = useAccountArea()
 const toast = useToast()
 
 const saver = shallowRef<SettingSaver<EmailSettings> | null>(null)
@@ -21,7 +19,6 @@ watch(preferences, (p) => {
   const now: EmailSettings = {
     enableRecommendations: p.enableRecommendations,
     notifyFavoriteArtists: p.notifyFavoriteArtists,
-    regionId: p.regionId ?? undefined,
   }
   if (saver.value) saver.value.accept(now)
   else saver.value = settingSaver(now, save)
@@ -38,17 +35,11 @@ async function change<K extends keyof EmailSettings>(field: K, value: EmailSetti
   return ok
 }
 
-const areas = computed(() => (preferences.value?.availableRegions ?? [])
-  .map(r => ({ label: r.name.charAt(0).toUpperCase() + r.name.slice(1), value: r.id }))
-  .sort((a, b) => a.label.localeCompare(b.label)))
-
-async function changeArea(regionId: string) {
-  const area = preferences.value?.availableRegions.find(r => r.id === regionId)
-  if (!await change('regionId', regionId, 'your area')) return
-  // The account has an area now, and it is the one this device opens on
-  markChosen()
-  if (area) followAccountArea(area.slug)
-}
+const areaLine = computed(() => saver.value && preferences.value && emailAreaLine({
+  anyOn: saver.value.values.enableRecommendations || saver.value.values.notifyFavoriteArtists,
+  areaName: preferences.value.region?.name ?? null,
+  areaGetsMail: preferences.value.areaGetsMail,
+}))
 </script>
 
 <template>
@@ -69,7 +60,7 @@ async function changeArea(regionId: string) {
       <AccountSection
         heading="The Wednesday email"
         heading-id="weekly-email"
-        about="Picks for you and what's on in your area that week, every Wednesday."
+        about="Picks for you and what's on that week, every Wednesday."
         :state="saver.states.enableRecommendations"
         beside
       >
@@ -79,23 +70,6 @@ async function changeArea(regionId: string) {
           aria-describedby="weekly-email-about"
           class="mt-1"
           @update:model-value="change('enableRecommendations', $event, 'the Wednesday email')"
-        />
-      </AccountSection>
-
-      <AccountSection
-        heading="Your area"
-        heading-id="your-area"
-        about="The area you see first, and the one your emails cover. You can still look at events in any area."
-        :state="saver.states.regionId"
-      >
-        <USelect
-          :model-value="saver.values.regionId"
-          :items="areas"
-          placeholder="Choose your area"
-          aria-labelledby="your-area"
-          aria-describedby="your-area-about"
-          class="w-full sm:w-72"
-          @update:model-value="changeArea($event as string)"
         />
       </AccountSection>
 
@@ -114,6 +88,16 @@ async function changeArea(regionId: string) {
           @update:model-value="change('notifyFavoriteArtists', $event, 'artist alerts')"
         />
       </AccountSection>
+
+      <p
+        v-if="areaLine"
+        class="border-t border-line pt-6"
+      >
+        {{ areaLine.text }} <NuxtLink
+          to="/account/profile"
+          class="look-link"
+        >{{ areaLine.link }}</NuxtLink>
+      </p>
     </div>
   </div>
 </template>

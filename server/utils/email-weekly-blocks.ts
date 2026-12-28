@@ -81,11 +81,11 @@ export function areaPromptUrl(baseUrl: string): string {
 // An account with an area is told which one each week, and where to change it.
 // `areaName` is the area as written in a sentence ("the Pioneer Valley").
 export function renderAreaNote(areaName: string, baseUrl: string): string {
-  return note(`Listings for ${escapeHtml(areaName)}. ${link(`${baseUrl}/account/email`, 'Change your area')}`)
+  return note(`Listings for ${escapeHtml(areaName)}. ${link(`${baseUrl}/account/profile`, 'Change your area')}`)
 }
 
 export function areaNoteText(areaName: string, baseUrl: string): string {
-  return `Listings for ${areaName}. Change your area: ${baseUrl}/account/email`
+  return `Listings for ${areaName}. Change your area: ${baseUrl}/account/profile`
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {

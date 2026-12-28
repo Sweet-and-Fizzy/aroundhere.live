@@ -134,6 +134,8 @@ async function signOut() {
         </form>
       </AccountSection>
 
+      <AreaSetting />
+
       <AccountSection
         heading="Email address"
         heading-id="profile-email"
