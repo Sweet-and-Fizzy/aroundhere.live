@@ -2,14 +2,28 @@
  * Rules for the event page that are worth testing on their own.
  */
 
+interface CameFrom {
+  venue?: { name: string, slug: string } | null
+  eventArtists?: Array<{ artist: { name: string, slug: string } }>
+}
+
 /**
- * The visitor reached this event from the events list on this site, given the
- * path the router recorded as the previous page. Only then does the page offer
- * "Back to events", which behaves like the browser's back button.
+ * What the way back at the top of an event says, given the path the router
+ * recorded as the previous page: the events list, this event's venue or artist,
+ * or the visitor's saved events. It then behaves like the browser's back button.
+ * Null for anywhere else, where the page links to all events instead.
  */
-export function cameFromList(backPath: string | null | undefined): boolean {
-  if (!backPath) return false
-  return backPath === '/' || backPath.startsWith('/?')
+export function wayBack(backPath: string | null | undefined, event: CameFrom | null | undefined): string | null {
+  const path = backPath?.split(/[?#]/)[0]
+  if (!path) return null
+  if (path === '/') return 'Back to events'
+  if (path === '/account/saved') return 'Back to saved events'
+  const pages = [
+    ...(event?.venue ? [{ path: `/venues/${event.venue.slug}`, name: event.venue.name }] : []),
+    ...(event?.eventArtists ?? []).map(({ artist }) => ({ path: `/artists/${artist.slug}`, name: artist.name })),
+  ]
+  const page = pages.find(page => page.path === path)
+  return page ? `Back to ${page.name}` : null
 }
 
 function plain(text: string): string {

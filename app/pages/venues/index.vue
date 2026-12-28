@@ -627,10 +627,11 @@ useHead({
 .venues-rows {
   list-style: none;
   margin: 0;
-  padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  column-gap: 1.75rem;
+  /* Keeps a filled or outlined venue clear of the line above it */
+  gap: 0.375rem 1.75rem;
+  padding: 0.375rem 0 0;
   border-top: 2px solid var(--look-ink);
 }
 

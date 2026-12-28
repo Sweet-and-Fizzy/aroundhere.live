@@ -5,12 +5,15 @@
 
 export type TypesetSize = 'l' | 'm' | 's'
 
+/** A word's width in ordinary letters; one all in capitals is a little wider. */
+const wordWidth = (word: string) => /\p{L}/u.test(word) && word === word.toUpperCase() ? word.length * 1.1 : word.length
+
 /**
  * With no poster the title fills the card. A short title of short words is set
  * large; longer titles, or one long word that would not fit the width, step down.
  */
 export function typesetSize(title: string): TypesetSize {
-  const longestWord = Math.max(...title.split(/\s+/).map(word => word.length))
+  const longestWord = Math.max(...title.split(/\s+/).map(wordWidth))
   if (title.length <= 16 && longestWord <= 9) return 'l'
   if (title.length <= 38 && longestWord <= 13) return 'm'
   return 's'

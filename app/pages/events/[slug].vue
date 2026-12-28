@@ -2,19 +2,20 @@
 import { safeLink } from '~~/shared/utils/safeLink'
 import { nextTick } from 'vue'
 import type { Event } from '~/composables/useEvents'
-import { DEFAULT_EVENT_DURATION_MS, cameFromList, eventIsOver, priceAndAge, sayTheSame, tidyDescription, whenLine as whenParts } from '~/lib/eventPage'
+import { DEFAULT_EVENT_DURATION_MS, eventIsOver, priceAndAge, sayTheSame, tidyDescription, wayBack, whenLine as whenParts } from '~/lib/eventPage'
 import { canShowHeldListing } from '~/lib/heldListing'
 import { typesetSize } from '~/lib/posterCard'
 
 const route = useRoute()
 const router = useRouter()
 
-// "Back to events" only when the previous page was the events list here;
-// the router's record of it exists only in the browser
-const fromList = ref(false)
+// Where the visitor came from on this site; the router's record of it exists
+// only in the browser
+const previousPath = ref<string | null>(null)
 onMounted(() => {
-  fromList.value = cameFromList(router.options.history.state.back as string | null)
+  previousPath.value = router.options.history.state.back as string | null
 })
+const backLabel = computed(() => wayBack(previousPath.value, event.value))
 
 // A poster that will not load is shown as the title set large instead
 const posterFailed = ref(false)
@@ -674,12 +675,12 @@ useHead({
 
       <p class="mb-6 text-sm">
         <button
-          v-if="fromList"
+          v-if="backLabel"
           type="button"
           class="look-link"
           @click="router.back()"
         >
-          Back to events
+          {{ backLabel }}
         </button>
         <NuxtLink
           v-else

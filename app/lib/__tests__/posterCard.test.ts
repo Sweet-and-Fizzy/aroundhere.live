@@ -16,6 +16,12 @@ describe('the title size on a card with no poster', () => {
     expect(typesetSize('The Retromatics')).toBe('m')
   })
 
+  it('allows for capitals being wider', () => {
+    expect(typesetSize('SHAKEDOWN')).toBe('m')
+    expect(typesetSize('Shakedown')).toBe('l')
+    expect(typesetSize('BONEYARD')).toBe('l')
+  })
+
   it('is small for a long title', () => {
     expect(typesetSize('Bach at New Year\'s: A Joyful Noise with the Berkshire Bach Ensemble')).toBe('s')
   })
