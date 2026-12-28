@@ -84,7 +84,7 @@ function confirm() {
               v-if="loggedIn"
               class="text-sm text-mute"
             >
-              This changes what you see here. To change your account's area, go to
+              This changes what you see here. To change your account's area or add others, go to
               <NuxtLink
                 to="/account/profile"
                 class="underline"

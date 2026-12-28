@@ -116,18 +116,18 @@ describe('the weekly email for an account with an area', () => {
     const { html } = await sent(withArea)
     expect(html).toContain('Listings for the Pioneer Valley.')
     expect(html).toContain('<a href="https://x.test/account/profile"')
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change your area<\/span><\/a>/)
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change or add areas<\/span><\/a>/)
   })
 
   it('says which area the listings are for and how to change it, in the plain text', async () => {
     const { text } = await sent(withArea)
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/profile')
+    expect(text).toContain('Listings for the Pioneer Valley. Change or add areas: https://x.test/account/profile')
   })
 
   it('says so every week, not only in the first email', async () => {
     const { html, text } = await sent({ ...withArea, isFirstEmail: false })
     expect(html).toContain('Listings for the Pioneer Valley.')
-    expect(text).toContain('Listings for the Pioneer Valley. Change your area: https://x.test/account/profile')
+    expect(text).toContain('Listings for the Pioneer Valley. Change or add areas: https://x.test/account/profile')
   })
 
   it('writes an area name safely into the HTML', async () => {
@@ -211,8 +211,8 @@ describe('the weekly email for an account that follows other areas too', () => {
   it('says which area is listed in full and which others the picks cover', async () => {
     const { html, text } = await sent(several)
     expect(html).toContain('Listings for Pioneer Valley. Picks and artists you follow also cover Boston, Cambridge &amp; Somerville and Brooklyn.')
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change your areas<\/span><\/a>/)
-    expect(text).toContain('Listings for Pioneer Valley. Picks and artists you follow also cover Boston, Cambridge & Somerville and Brooklyn. Change your areas: https://x.test/account/profile')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change or add areas<\/span><\/a>/)
+    expect(text).toContain('Listings for Pioneer Valley. Picks and artists you follow also cover Boston, Cambridge & Somerville and Brooklyn. Change or add areas: https://x.test/account/profile')
   })
 
   it('links to the week in each of the others', async () => {

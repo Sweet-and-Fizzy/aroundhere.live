@@ -80,10 +80,12 @@ export function areaPromptUrl(baseUrl: string): string {
 
 const inWords = (names: string[]) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names)
 
+const AREA_NOTE_LINK = 'Change or add areas'
+
 function areaNoteCopy(areaName: string, alsoCovers: string[]): { lead: string; link: string } {
   return alsoCovers.length > 0
-    ? { lead: `Listings for ${areaName}. Picks and artists you follow also cover ${inWords(alsoCovers)}.`, link: 'Change your areas' }
-    : { lead: `Listings for ${areaName}.`, link: 'Change your area' }
+    ? { lead: `Listings for ${areaName}. Picks and artists you follow also cover ${inWords(alsoCovers)}.`, link: AREA_NOTE_LINK }
+    : { lead: `Listings for ${areaName}.`, link: AREA_NOTE_LINK }
 }
 
 // An account with an area is told which one each week, any others it follows,

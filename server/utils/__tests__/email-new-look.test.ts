@@ -250,5 +250,5 @@ it('keeps the bar behind the logo dark where a phone in dark mode turns dark col
 
 it('underlines its links for real, since Outlook ignores a line drawn as a border', async () => {
   const { html } = await week()
-  expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile" style="[^"]*text-decoration: underline[^"]*"><span[^>]*>Change your area<\/span><\/a>/)
+  expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile" style="[^"]*text-decoration: underline[^"]*"><span[^>]*>Change or add areas<\/span><\/a>/)
 })

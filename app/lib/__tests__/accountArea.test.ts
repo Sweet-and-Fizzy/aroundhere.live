@@ -38,7 +38,7 @@ describe('emailAreaLine', () => {
   const account = { anyOn: true, areaName: 'the Berkshires', areaGetsMail: true }
 
   it('says which area the emails cover', () => {
-    expect(emailAreaLine(account)).toEqual({ text: 'Your emails cover the Berkshires.', link: 'Change your area' })
+    expect(emailAreaLine(account)).toEqual({ text: 'Your emails cover the Berkshires.', link: 'Change or add areas' })
   })
 
   it('asks for an area when there is none', () => {
@@ -69,7 +69,7 @@ describe('the areas an account includes as well', () => {
     const account = { anyOn: true, areaName: 'Pioneer Valley', areaGetsMail: true }
     expect(emailAreaLine({ ...account, alsoCovers: ['Boston', 'Brooklyn'] })).toEqual({
       text: 'Your emails cover Pioneer Valley, with picks and artists you follow from Boston and Brooklyn too.',
-      link: 'Change your areas',
+      link: 'Change or add areas',
     })
     // Nothing is sent for them without an area of its own that gets mail
     expect(emailAreaLine({ ...account, areaGetsMail: false, alsoCovers: ['Boston'] })?.text).toBe("We aren't sending emails for Pioneer Valley at the moment.")

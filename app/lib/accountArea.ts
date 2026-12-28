@@ -49,13 +49,14 @@ export function emailAreaLine(account: { anyOn: boolean; areaName: string | null
   const others = account.alsoCovers ?? []
   if (account.areaGetsMail && others.length > 0) {
     const named = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(others)
-    return { text: `Your emails cover ${account.areaName}, with picks and artists you follow from ${named} too.`, link: 'Change your areas' }
+    return { text: `Your emails cover ${account.areaName}, with picks and artists you follow from ${named} too.`, link: 'Change or add areas' }
   }
   return {
     text: account.areaGetsMail
       ? `Your emails cover ${account.areaName}.`
       : `We aren't sending emails for ${account.areaName} at the moment.`,
-    link: 'Change your area',
+    // Others can be added only to an area that gets mail
+    link: account.areaGetsMail ? 'Change or add areas' : 'Change your area',
   }
 }
 
