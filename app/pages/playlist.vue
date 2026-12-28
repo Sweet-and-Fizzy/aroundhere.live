@@ -138,14 +138,14 @@ useSeoMeta({
   ogDescription: 'Songs by artists with shows coming up nearby, on Spotify. Updated every day.',
   ogUrl: canonicalUrl,
   ogType: 'music.playlist',
-  ogImage: `${config.public.siteUrl}/og-image-playlist.png`,
+  ogImage: `${config.public.siteUrl}/og-image-playlist.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   // Twitter
   twitterCard: 'summary_large_image',
   twitterTitle: 'Live music playlist - AroundHere.live',
   twitterDescription: 'Songs by artists with shows coming up nearby, on Spotify. Updated every day.',
-  twitterImage: `${config.public.siteUrl}/og-image-playlist.png`,
+  twitterImage: `${config.public.siteUrl}/og-image-playlist.png?v=2`,
 })
 
 useHead({

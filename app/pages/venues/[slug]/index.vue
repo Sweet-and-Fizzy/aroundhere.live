@@ -164,7 +164,7 @@ useSeoMeta({
   // Open Graph
   ogTitle: () => `${venue.value?.name} - Live Events`,
   ogDescription: () => seoDescription.value,
-  ogImage: () => venue.value?.imageUrl || venue.value?.logoUrl || `${config.public.siteUrl}/og-image-venues.png`,
+  ogImage: () => venue.value?.imageUrl || venue.value?.logoUrl || `${config.public.siteUrl}/og-image-venues.png?v=2`,
   ogImageWidth: '1200',
   ogImageHeight: '630',
   ogUrl: () => canonicalUrl.value,
@@ -173,7 +173,7 @@ useSeoMeta({
   twitterCard: 'summary_large_image',
   twitterTitle: () => `${venue.value?.name} - Live Events`,
   twitterDescription: () => seoDescription.value,
-  twitterImage: () => venue.value?.imageUrl || venue.value?.logoUrl || `${config.public.siteUrl}/og-image-venues.png`,
+  twitterImage: () => venue.value?.imageUrl || venue.value?.logoUrl || `${config.public.siteUrl}/og-image-venues.png?v=2`,
 })
 
 // Add canonical link

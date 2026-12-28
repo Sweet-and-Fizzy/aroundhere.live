@@ -13,7 +13,7 @@ useSeoMeta({
   ogDescription: description,
   ogUrl: canonicalUrl,
   ogType: 'website',
-  ogImage: `${config.public.siteUrl}/og-image.png`,
+  ogImage: `${config.public.siteUrl}/og-image.png?v=2`,
 })
 useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 

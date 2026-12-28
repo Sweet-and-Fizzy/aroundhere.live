@@ -168,8 +168,9 @@ useSeoMeta({
   ogDescription: () => seoDescription.value,
   ogUrl: () => canonicalUrl.value,
   ogType: 'profile',
-  ogImage: () => artist.value?.spotifyPhotoUrl || undefined,
-  twitterCard: 'summary',
+  ogImage: () => artist.value?.spotifyPhotoUrl || `${config.public.siteUrl}/og-image.png?v=2`,
+  // A photo is square, our own picture is wide
+  twitterCard: () => artist.value?.spotifyPhotoUrl ? 'summary' : 'summary_large_image',
   twitterTitle: () => `${artist.value?.name} - Artist`,
   twitterDescription: () => seoDescription.value,
 })
