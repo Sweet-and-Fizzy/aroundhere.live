@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { safeLink } from '~~/shared/utils/safeLink'
 import { scrapedPreview } from '~/lib/scrapedPreview'
 
 // One event a scraper found, for checking the scraper before it is saved
@@ -53,8 +54,8 @@ watch(() => shown.value.imageUrl, () => { pictureFailed.value = false })
         {{ shown.description }}
       </p>
       <a
-        v-if="shown.ticketUrl"
-        :href="shown.ticketUrl"
+        v-if="safeLink(shown.ticketUrl)"
+        :href="safeLink(shown.ticketUrl)"
         target="_blank"
         rel="noopener noreferrer"
         class="look-link mt-1 inline-block"

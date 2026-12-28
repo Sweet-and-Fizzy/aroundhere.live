@@ -1,3 +1,4 @@
+import { safeLink } from '../../../../shared/utils/safeLink'
 import { prisma } from '../../../utils/prisma'
 import { slugify } from '../../../utils/html'
 import { fromZonedTime } from 'date-fns-tz'
@@ -82,9 +83,9 @@ export default defineEventHandler(async (event) => {
     doorsAt,
     endsAt,
     coverCharge: coverCharge?.trim() || null,
-    ticketUrl: ticketUrl?.trim() || null,
+    ticketUrl: safeLink(ticketUrl) ?? null,
     imageUrl: imageUrl?.trim() || null,
-    sourceUrl: sourceUrl?.trim() || null,
+    sourceUrl: safeLink(sourceUrl) ?? null,
   }
 
   if (finalAgeRestriction) {
