@@ -3,7 +3,6 @@ import { CalendarDate } from '@internationalized/date'
 import { defaultFilterState, type EventFilterState } from '../eventFilters'
 import type { HeadlineNames } from '../headline'
 import {
-  OPEN_SECTIONS_KEY,
   areaOfTown,
   areasWithTick,
   defaultAreaShown,
@@ -12,29 +11,15 @@ import {
   mapCountNote,
   mapLineIsStale,
   otherAreas,
-  parseOpenSections,
-  restoreOpenSections,
   movedHighlight,
   searchPlaces,
   tickState,
   townAreas,
-  toggledSection,
   whatSummary,
   whenSummary,
   whereSummary,
-  withSectionOpen,
   wrappedFocus,
 } from '../sidebar'
-
-function fakeStorage(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial))
-  return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => { data.set(key, value) },
-    removeItem: (key: string) => { data.delete(key) },
-  }
-}
 
 const state = (over: Partial<EventFilterState> = {}): EventFilterState => ({ ...defaultFilterState(), ...over })
 
@@ -44,88 +29,6 @@ const names: HeadlineNames = {
   eventType: type => ({ MUSIC: 'Live Music', COMEDY: 'Comedy', DJ: 'DJ', THEATER: 'Theater' })[type],
   genre: slug => ({ folk: 'Folk', jazz: 'Jazz', rock: 'Rock' })[slug],
 }
-
-describe('which sidebar sections are open', () => {
-  it('reads the saved list, keeping only sections that exist, in sidebar order', () => {
-    expect(parseOpenSections('["what","when","nope",3]')).toEqual(['when', 'what'])
-    expect(parseOpenSections('[]')).toEqual([])
-  })
-
-  it('reads nothing from a missing or broken value', () => {
-    expect(parseOpenSections(null)).toBeNull()
-    expect(parseOpenSections('{bad')).toBeNull()
-    expect(parseOpenSections('"when"')).toBeNull()
-  })
-
-  it('opens and closes one section without touching the others', () => {
-    expect(toggledSection(['when'], 'what')).toEqual(['when', 'what'])
-    expect(toggledSection(['when', 'what'], 'when')).toEqual(['what'])
-    expect(toggledSection(['what'], 'when')).toEqual(['when', 'what'])
-  })
-
-  it('opening an open section leaves it open', () => {
-    expect(withSectionOpen(['where'], 'where')).toEqual(['where'])
-    expect(withSectionOpen(['forYou'], 'where')).toEqual(['where', 'forYou'])
-  })
-})
-
-describe('restoring the open sections on a device', () => {
-  it('starts with every section folded on a new device and records that', () => {
-    const storage = fakeStorage()
-    expect(restoreOpenSections(storage)).toEqual([])
-    expect(storage.data.get(OPEN_SECTIONS_KEY)).toBe('[]')
-  })
-
-  it.each([
-    ['date', 'when'],
-    ['location', 'where'],
-    ['type', 'what'],
-    ['genre', 'what'],
-    ['forYou', 'forYou'],
-  ])('turns the old single open section %s into %s open', (old, section) => {
-    const storage = fakeStorage({ eventFiltersSection: old })
-    expect(restoreOpenSections(storage)).toEqual([section])
-    expect(storage.data.get(OPEN_SECTIONS_KEY)).toBe(JSON.stringify([section]))
-    expect(storage.data.has('eventFiltersSection')).toBe(false)
-  })
-
-  it('ignores the old open Saved events section, which is now its own page', () => {
-    const storage = fakeStorage({ eventFiltersSection: 'myEvents' })
-    expect(restoreOpenSections(storage)).toEqual([])
-  })
-
-  it('drops Saved events from the open sections saved before it moved', () => {
-    expect(parseOpenSections(JSON.stringify(['when', 'myEvents']))).toEqual(['when'])
-  })
-
-  it('ignores an old section it does not know', () => {
-    const storage = fakeStorage({ eventFiltersSection: 'map' })
-    expect(restoreOpenSections(storage)).toEqual([])
-    expect(storage.data.has('eventFiltersSection')).toBe(false)
-  })
-
-  it('drops the stored chat tab when it migrates', () => {
-    const storage = fakeStorage({ sidebarActiveTab: 'chat' })
-    restoreOpenSections(storage)
-    expect(storage.data.has('sidebarActiveTab')).toBe(false)
-  })
-
-  it('migrates once: later the saved list stands and the tab is left alone', () => {
-    const storage = fakeStorage({ eventFiltersSection: 'date', sidebarActiveTab: 'chat' })
-    restoreOpenSections(storage)
-    storage.setItem(OPEN_SECTIONS_KEY, '["when","where"]')
-    storage.setItem('sidebarActiveTab', 'chat')
-    storage.setItem('eventFiltersSection', 'type')
-    expect(restoreOpenSections(storage)).toEqual(['when', 'where'])
-    expect(storage.data.get('sidebarActiveTab')).toBe('chat')
-  })
-
-  it('does not migrate again over a saved list it cannot read', () => {
-    const storage = fakeStorage({ [OPEN_SECTIONS_KEY]: '{bad', sidebarActiveTab: 'chat', eventFiltersSection: 'date' })
-    expect(restoreOpenSections(storage)).toEqual([])
-    expect(storage.data.get('sidebarActiveTab')).toBe('chat')
-  })
-})
 
 describe('the answer on the When header', () => {
   it.each([
@@ -239,8 +142,8 @@ describe('the answer on the What header', () => {
 })
 
 describe('the answer on the For you header', () => {
-  it('says off when nothing personal is on', () => {
-    expect(forYouSummary(state())).toEqual({ text: 'Off', set: false })
+  it('says it is not filtering when nothing personal is on', () => {
+    expect(forYouSummary(state())).toEqual({ text: 'Not filtering', set: false })
   })
 
   it('names the one thing that is on', () => {

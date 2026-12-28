@@ -287,7 +287,11 @@ useHead({
             class="look-part"
             @click="openFilters(part.section)"
           >
-            {{ part.text }}
+            {{ part.text }}<UIcon
+              name="i-heroicons-chevron-down-20-solid"
+              class="look-part-arrow"
+              aria-hidden="true"
+            />
           </button>
         </template>
       </h1>

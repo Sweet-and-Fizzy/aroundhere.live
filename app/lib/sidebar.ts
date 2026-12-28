@@ -1,5 +1,5 @@
-// Logic for the desktop filter sidebar: which sections are open, the answer each
-// folded header shows, and the pieces of the Where and For you sections. Pure;
+// Logic for the desktop filter sidebar: the answer each header
+// shows, and the pieces of the Where and For you sections. Pure;
 // the open-section state lives in useSidebarSections.
 import { areaChoices, areaLabel, HOLDING_AREA_SLUG, type Area } from './area'
 import { WHEN_LABELS, type EventFilterState } from './eventFilters'
@@ -9,63 +9,6 @@ import type { MapAreaFilter } from '~~/shared/utils/mapArea'
 // In the order the sidebar shows them
 export const SIDEBAR_SECTIONS = ['when', 'where', 'what', 'forYou'] as const
 export type SidebarSection = typeof SIDEBAR_SECTIONS[number]
-
-export const OPEN_SECTIONS_KEY = 'sidebarSections'
-// Before several sections could be open, one key held the single open section
-const LEGACY_SECTION_KEY = 'eventFiltersSection'
-const LEGACY_TAB_KEY = 'sidebarActiveTab'
-const LEGACY_SECTIONS: Record<string, SidebarSection> = {
-  date: 'when',
-  location: 'where',
-  type: 'what',
-  genre: 'what',
-  forYou: 'forYou',
-}
-
-interface SectionStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
-
-function inOrder(open: readonly string[]): SidebarSection[] {
-  return SIDEBAR_SECTIONS.filter(section => open.includes(section))
-}
-
-export function parseOpenSections(raw: string | null): SidebarSection[] | null {
-  if (raw === null) return null
-  try {
-    const value: unknown = JSON.parse(raw)
-    return Array.isArray(value) ? inOrder(value.filter((v): v is string => typeof v === 'string')) : null
-  } catch {
-    return null
-  }
-}
-
-export function toggledSection(open: readonly SidebarSection[], section: SidebarSection): SidebarSection[] {
-  return open.includes(section) ? open.filter(s => s !== section) : inOrder([...open, section])
-}
-
-export function withSectionOpen(open: readonly SidebarSection[], section: SidebarSection): SidebarSection[] {
-  return inOrder([...open, section])
-}
-
-/**
- * The open sections saved on this device. The first time, the old single open
- * section becomes that section open and the stored chat tab is dropped; having
- * the new key at all means that has been done.
- */
-export function restoreOpenSections(storage: SectionStorage): SidebarSection[] {
-  const saved = storage.getItem(OPEN_SECTIONS_KEY)
-  if (saved !== null) return parseOpenSections(saved) ?? []
-
-  const legacy = LEGACY_SECTIONS[storage.getItem(LEGACY_SECTION_KEY) ?? '']
-  const open = legacy ? [legacy] : []
-  storage.setItem(OPEN_SECTIONS_KEY, JSON.stringify(open))
-  storage.removeItem(LEGACY_SECTION_KEY)
-  storage.removeItem(LEGACY_TAB_KEY)
-  return open
-}
 
 /** What a section header shows. `set` is false for the answer nothing chosen gives. */
 export interface SectionSummary {
@@ -170,7 +113,7 @@ export function forYouSummary(state: EventFilterState): SectionSummary {
     state.filterByFavoriteVenues && 'My venues',
     state.filterByFavoriteGenres && 'My genres',
   ].filter((name): name is string => Boolean(name))
-  if (on.length === 0) return { text: 'Off', set: false }
+  if (on.length === 0) return { text: 'Not filtering', set: false }
   return { text: on.length === 1 ? on[0]! : `${on.length} on`, set: true }
 }
 

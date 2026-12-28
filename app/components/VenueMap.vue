@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { closeMap } from '~/lib/closeMap'
 import { shallowRef } from 'vue'
 import { areaMode, areaReported, hasSize, isMapUse, moveTracker, radiusCentre, type MapArea } from '~/lib/mapUse'
 import { areaView, type MapAreaFilter } from '~~/shared/utils/mapArea'
@@ -186,6 +187,9 @@ function onRadiusChange(newRadius: MapArea) {
   updateRadiusCircle()
   report(true)
 }
+
+// The person asked for what the map counts now, without moving it
+defineExpose({ listShown: () => onRadiusChange(searchRadius.value) })
 
 // The narrowing changed somewhere else (cleared from the notice, another
 // panel): the control and the circle follow what is in force
@@ -576,7 +580,7 @@ onUnmounted(() => {
   unmounted = true
   resizeObserver?.disconnect()
   if (map.value) {
-    map.value.remove()
+    closeMap(map.value)
   }
 })
 </script>
