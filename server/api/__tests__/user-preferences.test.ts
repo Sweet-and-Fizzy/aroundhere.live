@@ -83,7 +83,7 @@ describe('Email Change API', () => {
         'utf-8'
       )
 
-      expect(changeEmail).toContain('emailRegex')
+      expect(changeEmail).toContain('isEmailAddress(newEmail)')
       expect(changeEmail).toContain('Invalid email address')
     })
 

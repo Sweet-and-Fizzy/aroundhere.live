@@ -1,5 +1,6 @@
 import { prisma } from '../../utils/prisma'
 import { needsAreaStep } from '../../utils/account-area'
+import { provenAddress } from '../../utils/proven-address'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -84,15 +85,22 @@ export default defineEventHandler(async (event) => {
       !user.authMethods.includes('magic_link') ||
       (isSuperAdmin && user.role !== 'ADMIN')
 
+    const proven = provenAddress(user)
+    const dropsPassword = 'passwordHash' in proven
+    if (dropsPassword && query.removePassword !== 'yes') {
+      // Not without asking: the page calls this as it loads, and mail scanners
+      // load pages. The link stays unused until the person agrees.
+      return { removesPassword: true as const, needsArea: false }
+    }
     if (needsUpdate) {
-      const authMethods = user.authMethods.includes('magic_link')
-        ? user.authMethods
-        : [...user.authMethods, 'magic_link']
+      const methods = dropsPassword ? proven.authMethods : user.authMethods
+      const authMethods = methods.includes('magic_link') ? methods : [...methods, 'magic_link']
 
       user = await prisma.user.update({
-        where: { id: user.id },
+        // Drop only the password that was read, not one reset at this moment
+        where: { id: user.id, ...(dropsPassword && { passwordHash: user.passwordHash }) },
         data: {
-          emailVerified: true,
+          ...proven,
           authMethods,
           ...(isSuperAdmin && { role: 'ADMIN' }),
         },
@@ -119,6 +127,7 @@ export default defineEventHandler(async (event) => {
       success: true,
       message: 'Successfully logged in',
       needsArea,
+      removesPassword: false as const,
       user: {
         id: user.id,
         email: user.email,

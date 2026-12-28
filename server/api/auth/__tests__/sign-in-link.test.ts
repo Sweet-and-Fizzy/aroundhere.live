@@ -13,6 +13,7 @@ const tokenDelete = vi.fn()
 const setUserSession = vi.fn()
 const getUserSession = vi.fn()
 const sendMagicLinkEmail = vi.fn()
+const sendConfirmAddressEmail = vi.fn()
 let ip = '203.0.113.5'
 let body: Record<string, unknown> = {}
 let query: Record<string, unknown> = {}
@@ -23,7 +24,7 @@ const prismaFake = {
   loginToken: { findUnique: tokenFindUnique, create: tokenCreate, delete: tokenDelete },
 }
 vi.mock('../../../utils/prisma', () => ({ prisma: prismaFake, default: prismaFake }))
-vi.mock('../../../utils/email', () => ({ sendMagicLinkEmail }))
+vi.mock('../../../utils/email', () => ({ sendMagicLinkEmail, sendConfirmAddressEmail }))
 vi.mock('h3', async importOriginal => ({
   ...(await importOriginal<typeof import('h3')>()),
   getRequestIP: () => ip,
@@ -36,6 +37,8 @@ vi.stubGlobal('getUserSession', getUserSession)
 vi.stubGlobal('setUserSession', setUserSession)
 vi.stubGlobal('useRuntimeConfig', () => ({ superAdminEmail: '', public: { siteUrl: 'https://x.test' } }))
 vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))
+
+vi.stubEnv('NUXT_SESSION_PASSWORD', 'a-secret')
 
 type Handler<T> = (event: unknown) => Promise<T>
 const sendLink = (await import('../send-magic-link.post')).default as unknown as Handler<{ success: boolean }>
@@ -107,6 +110,12 @@ describe('asking for a sign-in link', () => {
     expect(sendMagicLinkEmail.mock.lastCall![1]).toContain('&redirect=%2Fmy-events')
   })
 
+  it('refuses something that is not one address', async () => {
+    body = { email: 'x<victim@example.com>' }
+    await expect(sendLink({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(sendMagicLinkEmail).not.toHaveBeenCalled()
+  })
+
   it('stops after three an hour for one address', async () => {
     const results = []
     for (let i = 0; i < 5; i++) results.push(await sendLink({}).then(() => 200, (e: { statusCode: number }) => e.statusCode))
@@ -125,7 +134,8 @@ describe('the sign-in link and the confirmation link share one limit', () => {
   it('refuses a sign-in link once confirmation links have used the limit up', async () => {
     for (let i = 0; i < 3; i++) await confirmLink({})
     await expect(sendLink({})).rejects.toMatchObject({ statusCode: 429 })
-    expect(sendMagicLinkEmail).toHaveBeenCalledTimes(3)
+    expect(sendConfirmAddressEmail).toHaveBeenCalledTimes(3)
+    expect(sendMagicLinkEmail).not.toHaveBeenCalled()
   })
 })
 
@@ -139,6 +149,30 @@ describe('opening a link', () => {
     expect(userUpdate.mock.lastCall![0].data).toMatchObject({ emailVerified: true })
     expect(setUserSession).toHaveBeenCalledOnce()
     expect(tokenDelete).toHaveBeenCalledWith({ where: { id: 'lt1' } })
+  })
+
+  // The page calls this as it loads, and mail scanners load pages
+  it('asks before dropping a password set before the address was confirmed, and leaves the link unused', async () => {
+    tokenFindUnique.mockResolvedValue({ ...signInToken, user: { ...account, passwordHash: 'x' } })
+    expect(await verify({})).toEqual({ removesPassword: true, needsArea: false })
+    expect(userUpdate).not.toHaveBeenCalled()
+    expect(setUserSession).not.toHaveBeenCalled()
+    expect(tokenDelete).not.toHaveBeenCalled()
+  })
+
+  it('drops it once the person agrees', async () => {
+    query = { token: 't1', removePassword: 'yes' }
+    tokenFindUnique.mockResolvedValue({ ...signInToken, user: { ...account, passwordHash: 'x' } })
+    expect(await verify({})).toMatchObject({ success: true, removesPassword: false })
+    expect(userUpdate.mock.lastCall![0].data).toMatchObject({ emailVerified: true, passwordHash: null, authMethods: ['magic_link'] })
+    // Only the password that was read: one reset at the same moment is kept
+    expect(userUpdate.mock.lastCall![0].where).toEqual({ id: 'u1', passwordHash: 'x' })
+  })
+
+  it('keeps the password of an address already confirmed', async () => {
+    tokenFindUnique.mockResolvedValue({ ...signInToken, user: { ...account, emailVerified: true, passwordHash: 'x' } })
+    expect(await verify({})).toMatchObject({ success: true, removesPassword: false })
+    expect(userUpdate.mock.lastCall![0].data).not.toHaveProperty('passwordHash')
   })
 
   it('accepts a sign-in link whatever the case of the stored address', async () => {

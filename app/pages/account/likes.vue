@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
 import { groupSaves, textSaver } from '~/lib/likesSaving'
 import type { PickerItem } from '~/components/LikesPicker.vue'
 import { SELECTABLE_EVENT_TYPES } from '~/composables/useEventTypeLabels'
@@ -89,6 +90,17 @@ function retry() {
   if (!preferences.value) void refreshSettings()
   if (!loaded.value) void fetchFavorites()
 }
+
+// A link to one section, as in the artist alert email, arrives before the
+// sections are there
+const route = useRoute()
+onMounted(() => {
+  watch(ready, async (isReady) => {
+    if (!isReady || !route.hash) return
+    await nextTick()
+    document.getElementById(route.hash.slice(1))?.scrollIntoView()
+  }, { immediate: true })
+})
 </script>
 
 <template>

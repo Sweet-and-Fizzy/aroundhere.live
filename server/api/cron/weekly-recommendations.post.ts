@@ -96,6 +96,8 @@ export default defineEventHandler(async (event) => {
     usersProcessed: 0,
     emailsSent: 0,
     emailsFailed: 0,
+    // Held back by the dev server: not sent, not recorded, not a failure
+    emailsWithheld: 0,
     usersSkipped: 0,
     recommendationsLogged: 0,
     tokensUsed: 0,
@@ -197,8 +199,11 @@ export default defineEventHandler(async (event) => {
             continue
           }
           let sent = false
+          let withheld = false
           try {
-            sent = (await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })).success
+            const outcome = await sendAreaPromptEmail(user.email, { userId: user.id, upcomingAttendanceEvents })
+            sent = outcome.success
+            withheld = !outcome.success && !!outcome.withheld
           } finally {
             // Not sent after all: put things back so the next run tries again
             if (!sent) {
@@ -211,6 +216,8 @@ export default defineEventHandler(async (event) => {
           await pauseBetweenSends()
           if (sent) {
             results.emailsSent++
+          } else if (withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
@@ -387,20 +394,23 @@ export default defineEventHandler(async (event) => {
             continue
           }
           let sent = false
+          let withheld = false
           try {
-            sent = (await sendRecommendationEmail(user.email, {
-            userId: user.id,
-            favoriteArtistEvents,
-            weekendPicks,
-            comingUpPicks,
-            upcomingAttendanceEvents,
-            fullWeekendListings,
-            chosenKinds: userProfile.favoriteEventTypes,
-            otherKinds,
-            isFirstEmail: !user.lastRecommendationSent,
-            areaName: area.name,
-            hasTasteProfile,
-            })).success
+            const outcome = await sendRecommendationEmail(user.email, {
+              userId: user.id,
+              favoriteArtistEvents,
+              weekendPicks,
+              comingUpPicks,
+              upcomingAttendanceEvents,
+              fullWeekendListings,
+              chosenKinds: userProfile.favoriteEventTypes,
+              otherKinds,
+              isFirstEmail: !user.lastRecommendationSent,
+              areaName: area.name,
+              hasTasteProfile,
+            })
+            sent = outcome.success
+            withheld = !outcome.success && !!outcome.withheld
           } finally {
             // Not sent after all: put things back so the next run tries again
             if (!sent) {
@@ -463,6 +473,8 @@ export default defineEventHandler(async (event) => {
                 console.error(`[Weekly Recommendations] Could not log what was sent to ${user.email}:`, error)
               }
             }
+          } else if (withheld) {
+            results.emailsWithheld++
           } else {
             results.emailsFailed++
             results.errors.push(`Failed to send to ${user.email}`)
@@ -477,7 +489,7 @@ export default defineEventHandler(async (event) => {
     }
 
     console.log(
-      `[Weekly Recommendations] Completed: ${results.emailsSent} sent, ${results.emailsFailed} failed, ${results.usersSkipped} skipped, ${results.tokensUsed} tokens`
+      `[Weekly Recommendations] Completed: ${results.emailsSent} sent, ${results.emailsFailed} failed, ${results.emailsWithheld} withheld, ${results.usersSkipped} skipped, ${results.tokensUsed} tokens`
     )
 
   } catch (error) {

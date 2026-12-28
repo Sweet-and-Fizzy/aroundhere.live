@@ -12,6 +12,7 @@ const tokenFindUnique = vi.fn()
 const tokenDelete = vi.fn()
 const resetFindUnique = vi.fn()
 const setUserSession = vi.fn()
+const setCookie = vi.fn()
 const sendRedirect = vi.fn((_event: unknown, to: string) => to)
 let cookies: Record<string, string> = {}
 
@@ -28,7 +29,7 @@ vi.mock('h3', async importOriginal => ({
   sendRedirect,
   getQuery: () => ({ code: 'from-google' }),
   getCookie: (_event: unknown, name: string) => cookies[name],
-  setCookie: vi.fn(),
+  setCookie,
   deleteCookie: vi.fn(),
 }))
 
@@ -111,7 +112,7 @@ describe('signing in with the emailed link', () => {
 describe('signing in by resetting a password', () => {
   beforeEach(() => {
     body = { token: 'r1', password: 'a-new-long-password' }
-    resetFindUnique.mockResolvedValue({ id: 'rt1', userId: 'u1', expiresAt: new Date(Date.now() + 60_000), user: account })
+    resetFindUnique.mockResolvedValue({ id: 'rt1', userId: 'u1', email: account.email, expiresAt: new Date(Date.now() + 60_000), user: account })
   })
 
   it('asks an account with no area to choose one, and saves no area', async () => {
@@ -166,5 +167,49 @@ describe('signing in with Google', () => {
     cookies = { 'auth-redirect': '/choose-area?redirect=/events/x' }
     userFindFirst.mockResolvedValue({ ...account, regionId: 'pv' })
     expect(await google!.onSuccess({}, googleUser)).toBe('/events/x')
+  })
+})
+
+describe('an address its owner proves another way', () => {
+  const unproven = { ...account, regionId: 'pv', emailVerified: false, authMethods: ['password'], googleId: null }
+
+  it('loses the password set before, when the owner signs in with Google', async () => {
+    userFindFirst.mockResolvedValue(unproven)
+    userUpdate.mockResolvedValue({ ...unproven, emailVerified: true })
+    await google!.onSuccess({}, { user: { email: account.email, sub: 'g1' } })
+    expect(userUpdate.mock.lastCall![0].data).toMatchObject({ emailVerified: true, passwordHash: null, authMethods: ['google'] })
+    expect(userUpdate.mock.lastCall![0].where).toEqual({ id: 'u1', passwordHash: 'x' })
+    expect(setCookie.mock.lastCall!.slice(1, 3)).toEqual(['password-removed', '1'])
+  })
+
+  it('is not proven by a Google account with a different address', async () => {
+    userFindFirst.mockResolvedValue({ ...unproven, googleId: 'g1', authMethods: ['password', 'google'] })
+    await google!.onSuccess({}, { user: { email: 'other@example.com', sub: 'g1' } })
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing on a deactivated account', async () => {
+    userFindFirst.mockResolvedValue({ ...unproven, isActive: false })
+    expect(await google!.onSuccess({}, { user: { email: account.email, sub: 'g1' } })).toBe('/login?error=account_disabled')
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it('leaves the calendar key and waiting changes of a confirmed account alone when its password is reset', async () => {
+    body = { token: 'r1', password: 'a-new-long-password' }
+    resetFindUnique.mockResolvedValue({ id: 'rt1', userId: 'u1', email: account.email, expiresAt: new Date(Date.now() + 60_000), user: account })
+    userUpdate.mockResolvedValue({ ...account, regionId: 'pv' })
+    await resetPassword({})
+    expect(userUpdate.mock.lastCall![0].data).not.toHaveProperty('calendarFeedKey')
+    expect(userUpdate.mock.lastCall![0].data).not.toHaveProperty('loginTokens')
+  })
+
+  it('is confirmed by resetting the password from the emailed link', async () => {
+    body = { token: 'r1', password: 'a-new-long-password' }
+    resetFindUnique.mockResolvedValue({ id: 'rt1', userId: 'u1', email: account.email, expiresAt: new Date(Date.now() + 60_000), user: unproven })
+    userUpdate.mockResolvedValue({ ...unproven, emailVerified: true })
+    await resetPassword({})
+    expect(userUpdate.mock.lastCall![0].data).toMatchObject({
+      passwordHash: 'hashed', emailVerified: true, calendarFeedKey: null, loginTokens: { deleteMany: { email: { startsWith: 'change:' } } },
+    })
   })
 })
