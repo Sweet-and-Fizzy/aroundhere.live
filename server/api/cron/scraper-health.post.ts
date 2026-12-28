@@ -26,6 +26,7 @@ import { findUnavailableModels } from '../../services/llm/model-alerts'
 import { assessBackups } from '../../utils/backup-status'
 import { findGoneQuiet, isWeeklyReminderDay, splitSilentScrapers } from '../../utils/scraper-health'
 import { assessCronRuns, stalePlaylists } from '../../utils/cron-runs'
+import { switchedOffScrapers } from '../../scrapers/city-scrapers'
 
 // List of hardcoded scraper slugs for reference
 const HARDCODED_SCRAPER_SLUGS = [
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const now = new Date()
   const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)
   const silentThresholdDays = 30
+  const switchedOff = switchedOffScrapers()
 
   // Get all active scrapers
   const sources = await prisma.source.findMany({
@@ -123,6 +125,9 @@ export default defineEventHandler(async (event) => {
       isHardcoded,
       daysSinceLastEvent,
     }
+
+    // Tried by hand and not on yet: nothing is due
+    if (switchedOff.has(source.slug)) continue
 
     // Check if disabled
     if (!source.isActive) {

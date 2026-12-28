@@ -31,6 +31,7 @@ export function sayTheSame(summary: string | null | undefined, description: stri
 
 export const AGES: Record<string, string> = {
   ALL_AGES: 'All ages',
+  SIXTEEN_PLUS: '16+',
   EIGHTEEN_PLUS: '18+',
   TWENTY_ONE_PLUS: '21+',
 }

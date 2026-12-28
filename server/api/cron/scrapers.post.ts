@@ -16,12 +16,12 @@ import { saveScrapedEvents, detectSuspiciousDuplicates, handleSuspiciousDuplicat
 import { classifyPendingEvents } from '../../scrapers/classify-events'
 import { recordScraperSuccess, recordScraperFailure, shouldAlertScraperFailure } from '../../utils/scraper-run-status'
 import { detectEventCollapse } from '../../utils/scraper-health'
-import type { BaseScraper, ScrapedEvent, ScraperConfig } from '../../scrapers/types'
+import type { AgeRestriction, BaseScraper, ScrapedEvent } from '../../scrapers/types'
 
 // Import hardcoded scrapers
 import { scrapeFreakscene } from '../../scrapers/reviews/freakscene'
 import { notifyNewReviews, notifyUnclassifiedEvents, notifyScraperFailure, sendSlackNotification } from '../../services/notifications'
-import { orderForRun, runWithinLimit, SCRAPER_RUN_LIMIT_MS, type RunCandidate } from '../../utils/scraper-run-plan'
+import { onSchedule, orderForRun, runWithinLimit, SCRAPER_RUN_LIMIT_MS, type RunCandidate } from '../../utils/scraper-run-plan'
 import { IronHorseScraper } from '../../scrapers/venues/iron-horse'
 import { TheDrakeScraper } from '../../scrapers/venues/the-drake'
 import { NewCityBreweryScraper } from '../../scrapers/venues/new-city-brewery'
@@ -37,6 +37,7 @@ import { FameScraper } from '../../scrapers/venues/fame'
 import { DailyOperationScraper } from '../../scrapers/venues/daily-operation'
 import { TheHeavyCultureCoopScraper } from '../../scrapers/venues/the-heavy-culture-coop'
 import { QuonkScraper } from '../../scrapers/venues/quonk'
+import { cityScrapers } from '../../scrapers/city-scrapers'
 import { DoubleEdgeTheatreScraper } from '../../scrapers/venues/double-edge-theatre'
 
 interface ScraperResult {
@@ -65,8 +66,9 @@ async function saveAndRecordRun(
   venue: { id: string; regionId: string; name: string },
   scraperStart: number,
   // For events that do not state an age
-  defaultAgeRestriction?: ScraperConfig['defaultAgeRestriction'],
-  failedUrls: string[] = []
+  defaultAgeRestriction?: AgeRestriction,
+  failedUrls: string[] = [],
+  listedThrough?: Date
 ): Promise<ScraperResult> {
   const runStartTime = new Date()
   const saveResult = await saveScrapedEvents(
@@ -75,7 +77,8 @@ async function saveAndRecordRun(
     { id: venue.id, regionId: venue.regionId },
     { id: source.id, priority: source.priority },
     defaultAgeRestriction,
-    failedUrls
+    failedUrls,
+    listedThrough
   )
 
   // Check for suspicious duplicates and pause notifications if found
@@ -151,6 +154,7 @@ export default defineEventHandler(async (event) => {
     new TheHeavyCultureCoopScraper(),
     new DoubleEdgeTheatreScraper(),
     new QuonkScraper(),
+    ...cityScrapers,
   ]
 
   const runHardcoded = async (scraper: typeof hardcodedScrapers[number]) => {
@@ -178,7 +182,7 @@ export default defineEventHandler(async (event) => {
         })
 
         if (source && venue) {
-          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart, scraper.config.defaultAgeRestriction, result.failedUrls))
+          results.push(await saveAndRecordRun(result.events, source, venue, scraperStart, scraper.config.defaultAgeRestriction, result.failedUrls, result.listedThrough))
         }
       } else {
         // Update source status on failure
@@ -301,7 +305,7 @@ export default defineEventHandler(async (event) => {
 
   // Public regions first, and nothing started once the time is used
   const jobs: ScraperJob[] = []
-  for (const scraper of hardcodedScrapers) {
+  for (const scraper of onSchedule(hardcodedScrapers)) {
     const [source, venue] = await Promise.all([
       prisma.source.findUnique({ where: { slug: scraper.config.id }, select: { lastRunAt: true } }),
       prisma.venue.findUnique({ where: { slug: scraper.config.venueSlug }, select: { region: { select: { isPublic: true } } } }),

@@ -24,6 +24,7 @@ import { FameScraper } from './venues/fame'
 import { LuthiersScraper } from './venues/luthiers'
 import { DailyOperationScraper } from './venues/daily-operation'
 import { TheHeavyCultureCoopScraper } from './venues/the-heavy-culture-coop'
+import { cityScrapers } from './city-scrapers'
 import { QuonkScraper } from './venues/quonk'
 
 // Initialize Prisma with its own pool for CLI usage
@@ -56,6 +57,7 @@ const scrapers: BaseScraper[] = [
   new DailyOperationScraper(),
   new TheHeavyCultureCoopScraper(),
   new QuonkScraper(),
+  ...cityScrapers,
 ]
 
 export interface RunnerResult {

@@ -106,8 +106,8 @@ function createDb(initial: Partial<Row>[] = []) {
   }
 
   return {
-    save: (events: ScrapedEvent[], failedUrls?: string[]) =>
-      saveScrapedEvents(prisma as never, events, VENUE, SOURCE, undefined, failedUrls),
+    save: (events: ScrapedEvent[], failedUrls?: string[], listedThrough?: Date) =>
+      saveScrapedEvents(prisma as never, events, VENUE, SOURCE, undefined, failedUrls, listedThrough),
     listed: () =>
       rows
         .filter(r => !r.isCancelled)
@@ -316,6 +316,13 @@ describe('events missing from a scrape', () => {
     await db.save(others, [blitzkid.sourceUrl])
     expect(db.rows.filter(r => r.isCancelled).map(r => r.title)).toEqual(['Removed Show'])
   })
+
+  it('keeps those later than the last one a cut-off list gives', async () => {
+    const db = createDb()
+    await db.save([...others, show('Removed Show', 16), show('Blitzkid', 20)])
+    await db.save(others, [], at(17))
+    expect(db.rows.filter(r => r.isCancelled).map(r => r.title)).toEqual(['Removed Show'])
+  })
 })
 
 describe('events whose start time the scraper could not find', () => {
@@ -350,6 +357,69 @@ describe('events whose start time the scraper could not find', () => {
     await db.save([listing('Moose Juice', at(18))])
     expect(db.rows).toHaveLength(1)
     expect(db.rows[0]).toMatchObject({ startsAt: at(18), startTimeUnknown: false })
+  })
+
+  it('keeps the saved day when the scraper may only know the UTC date, as at Haze', async () => {
+    const db = createDb()
+    await db.save([{ ...listing('Karaoke', at(21)), sourceEventId: 'haze-karaoke' }])
+    const nextDay = new Date(at(18).getTime() + 24 * 60 * 60 * 1000)
+    await db.save([{ ...listing('Karaoke', nextDay), sourceEventId: 'haze-karaoke', startTimeUnknown: true }])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: at(21), startTimeUnknown: false })
+  })
+
+  it('moves a saved event to its new day even when the new listing gives no time', async () => {
+    const db = createDb()
+    await db.save([{ ...listing('Elew Trio', at(15), at(17)), sourceEventId: 'elew' }])
+    const later = new Date(at(20).getTime() + 5 * 24 * 60 * 60 * 1000)
+    await db.save([{ ...listing('Elew Trio', later), sourceEventId: 'elew', startTimeUnknown: true, dateIsLocal: true }])
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ startsAt: later, startTimeUnknown: true, endsAt: null, doorsAt: null })
+  })
+})
+
+describe('listings the scraper could not read', () => {
+  const shows = ['A', 'B', 'C', 'D'].map((name, i) => ({ ...listing(`Band ${name} Quartet ${i}`, at(12 + i)), sourceEventId: `room-${name}` }))
+
+  it('stay up, named by address or by id', async () => {
+    const db = createDb()
+    await db.save(shows)
+    await db.save(shows.slice(0, 3), ['room-D'])
+    expect(db.listed()).toHaveLength(4)
+    await db.save(shows.slice(0, 3))
+    expect(db.listed()).toHaveLength(3)
+  })
+
+  it('keep their saved text when only their own page was not read', async () => {
+    const db = createDb()
+    const text = (row: unknown) => (row as { description?: string | null }).description
+    await db.save([{ ...shows[0]!, description: 'An evening of old songs.' }, { ...shows[1]!, detailsUnread: true }])
+    await db.save([{ ...shows[0]!, detailsUnread: true }, { ...shows[1]!, description: 'New songs.' }])
+    expect(db.rows.map(text)).toEqual(['An evening of old songs.', 'New songs.'])
+    // Read, and it has none now
+    await db.save([shows[0]!])
+    expect(text(db.rows[0])).toBeNull()
+  })
+})
+
+describe('ids made from the time and the name', () => {
+  const slot = (name: string, more: Partial<ScrapedEvent> = {}) => ({ ...listing(name, at(19)), sourceEventId: `room-1900-${name.toLowerCase().replace(/\W+/g, '-')}`, ...more })
+
+  it('give a new band in the slot its own event, without the old one\'s tickets', async () => {
+    const db = createDb()
+    await db.save([slot('Old Band', { ticketUrl: 'https://t.test/111', coverCharge: 'Free' }), listing('Late Show', at(22)), listing('Matinee', at(13))])
+    await db.save([slot('Completely Different Act'), listing('Late Show', at(22)), listing('Matinee', at(13))])
+    const [act] = db.rows.filter(r => r.title === 'Completely Different Act') as Array<{ ticketUrl?: string; coverCharge?: string }>
+    expect([act?.ticketUrl, act?.coverCharge]).toEqual([undefined, undefined])
+    expect(db.listed().map(([title]) => title)).toEqual(['Matinee', 'Completely Different Act', 'Late Show'])
+  })
+
+  it('keep the event when only the spelling changes', async () => {
+    const db = createDb()
+    await db.save([slot('Hot Tamale Brass Bnd')])
+    await db.save([slot('Hot Tamale Brass Band')])
+    expect(db.rows).toHaveLength(1)
+    expect(db.listed()).toEqual([['Hot Tamale Brass Band', at(19).getTime()]])
   })
 })
 

@@ -4,7 +4,7 @@
  */
 
 import type { PrismaClient, Prisma } from '@prisma/client'
-import type { ScrapedEvent } from './types'
+import type { AgeRestriction, ScrapedEvent } from './types'
 import { findDuplicate, isSeparateListing, localDay, mergeEventData } from './dedup'
 import {
   decodeHtmlEntities,
@@ -37,10 +37,14 @@ function generateCompositeKey(venueId: string, event: ScrapedEvent): string {
 /**
  * Times to write over a saved event. A missing end or door time keeps the saved
  * one, unless the start moved: the old times belong to the old start. When the
- * scraper found no start time, every saved time stays.
+ * scraper found no start time, every saved time stays, unless the event is now
+ * on another day and the scraper is sure of the date.
  */
 function updatedTimes(scraped: ScrapedEvent, savedStart?: Date) {
-  if (scraped.startTimeUnknown) return {}
+  if (scraped.startTimeUnknown) {
+    const sameDay = !scraped.dateIsLocal || !savedStart || localDay(savedStart).startOfDay.getTime() === localDay(scraped.startsAt).startOfDay.getTime()
+    return sameDay ? {} : { startsAt: scraped.startsAt, startTimeUnknown: true, endsAt: null, doorsAt: null }
+  }
   const unknown = savedStart?.getTime() === scraped.startsAt.getTime() ? undefined : null
   return {
     startsAt: scraped.startsAt,
@@ -61,7 +65,7 @@ export async function saveEvent(
   listing: ScrapedEvent,
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
+  defaultAgeRestriction?: AgeRestriction,
   scrapedStarts?: ReadonlyMap<string, Date>
 ): Promise<SaveEventResult> {
   // Links come from the venue's page, so only ones that are safe to click are kept
@@ -89,8 +93,9 @@ export async function saveEvent(
         where: { id: existingFromSameSource.id },
         data: {
           title: cleanedTitle,
-          description: descriptions.description,
-          descriptionHtml: descriptions.descriptionHtml,
+          ...(scrapedEvent.detailsUnread && existingFromSameSource.description
+            ? {}
+            : { description: descriptions.description, descriptionHtml: descriptions.descriptionHtml }),
           ...updatedTimes(scrapedEvent, existingFromSameSource.startsAt),
           // Refresh image/cover/ticket/age only when the scraper produced a value this
           // run, so we never clobber existing data (community-submitted image, venue
@@ -161,8 +166,9 @@ export async function saveEvent(
           sourceEventId: sourceEventId,
           sourceUrl: scrapedEvent.sourceUrl,
           title: cleanedTitle,
-          description: canonicalDescriptions.description,
-          descriptionHtml: canonicalDescriptions.descriptionHtml,
+          ...(scrapedEvent.detailsUnread
+            ? {}
+            : { description: canonicalDescriptions.description, descriptionHtml: canonicalDescriptions.descriptionHtml }),
           ...updatedTimes(scrapedEvent, dedupResult.existingStartsAt),
           isCancelled: false,
           // Refresh image/cover/ticket/age only when the scraper produced a value this
@@ -310,7 +316,9 @@ async function takeDownForNotice(
 /**
  * Mark events as canceled if they're no longer listed by their source.
  * Only affects future events from this specific source. Events whose own page
- * failed to load (failedUrls) are still listed, so they are left alone.
+ * or listing could not be read (failedUrls, by address or by sourceEventId) are
+ * still listed, so they are left alone. So are
+ * those from listedThrough on, where a source's list was cut off.
  * Returns the number of events marked as canceled.
  */
 export async function markMissingEventsAsCanceled(
@@ -318,7 +326,8 @@ export async function markMissingEventsAsCanceled(
   scrapedEventIds: string[],
   sourceId: string,
   venueId: string,
-  failedUrls: string[] = []
+  failedUrls: string[] = [],
+  listedThrough?: Date
 ): Promise<number> {
   const now = new Date()
 
@@ -335,11 +344,12 @@ export async function markMissingEventsAsCanceled(
         not: null,
       },
     },
-    select: { id: true, title: true, startsAt: true, sourceUrl: true },
+    select: { id: true, title: true, startsAt: true, sourceUrl: true, sourceEventId: true },
   })
-  // Written as they were saved
-  const failedPages = new Set(failedUrls.map(url => safeLink(url) ?? url))
-  const missingEvents = unseenEvents.filter(e => !e.sourceUrl || !failedPages.has(e.sourceUrl))
+  // Pages as written when they were saved, or the event's own id
+  const failed = new Set(failedUrls.flatMap(url => [url, safeLink(url) ?? url]))
+  const missingEvents = unseenEvents.filter(e =>
+    (!e.sourceUrl || !failed.has(e.sourceUrl)) && (!e.sourceEventId || !failed.has(e.sourceEventId)) && (!listedThrough || e.startsAt < listedThrough))
 
   if (missingEvents.length === 0) {
     return 0
@@ -374,8 +384,9 @@ export async function saveScrapedEvents(
   events: ScrapedEvent[],
   venue: { id: string; regionId: string },
   source: { id: string; priority: number },
-  defaultAgeRestriction?: 'ALL_AGES' | 'EIGHTEEN_PLUS' | 'TWENTY_ONE_PLUS',
-  failedUrls: string[] = []
+  defaultAgeRestriction?: AgeRestriction,
+  failedUrls: string[] = [],
+  listedThrough?: Date
 ): Promise<{
   saved: number
   skipped: number
@@ -477,7 +488,8 @@ export async function saveScrapedEvents(
       scrapedSourceEventIds,
       source.id,
       venue.id,
-      failedUrls
+      failedUrls,
+      listedThrough
     )
   } else if (scrapedSourceEventIds.length === 0) {
     console.log(`[SaveEvent] Skipping cancellation check - no events scraped (scraper may have failed)`)
