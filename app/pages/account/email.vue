@@ -39,6 +39,7 @@ const areaLine = computed(() => saver.value && preferences.value && emailAreaLin
   anyOn: saver.value.values.enableRecommendations || saver.value.values.notifyFavoriteArtists,
   areaName: preferences.value.region?.name ?? null,
   areaGetsMail: preferences.value.areaGetsMail,
+  alsoCovers: preferences.value.followedAreas.slice(1).map(area => area.name),
 }))
 </script>
 

@@ -3,6 +3,18 @@ import { buildUserTasteProfile } from '../../services/artist-profile'
 import { regionAccess } from '../../utils/region-visibility'
 import { HOLDING_REGION_SLUG } from '../../utils/geo'
 import { usableArea } from '../../utils/account-area'
+import type { Prisma } from '@prisma/client'
+
+// More areas than there could be to choose from
+const MOST_AREAS = 100
+
+/** Which areas to include as well (true) and which to drop (false), by id; null when it is not that. */
+function readExtraAreas(sent: unknown): { on: string[]; off: string[] } | null {
+  if (!sent || typeof sent !== 'object' || Array.isArray(sent)) return null
+  const entries = Object.entries(sent)
+  if (entries.length > MOST_AREAS || entries.some(([, on]) => typeof on !== 'boolean')) return null
+  return { on: entries.filter(([, on]) => on).map(([id]) => id), off: entries.filter(([, on]) => !on).map(([id]) => id) }
+}
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -37,6 +49,7 @@ export default defineEventHandler(async (event) => {
   const updateData: {
     displayName?: string | null
     regionId?: string
+    extraAreas?: Prisma.UserExtraAreaUpdateManyWithoutUserNestedInput
     areaPromptSentAt?: null
     emailNotifications?: boolean
     notificationFrequency?: string
@@ -48,6 +61,13 @@ export default defineEventHandler(async (event) => {
   // Nullable string fields: convert empty strings to null
   if (body.displayName !== undefined) {
     updateData.displayName = body.displayName?.trim() || null
+  }
+
+  // Each area is sent as its own change, so a page left open cannot put back
+  // one that was dropped elsewhere since
+  const extra = body.extraAreas === undefined ? { on: [], off: [] } : readExtraAreas(body.extraAreas)
+  if (!extra) {
+    throw createError({ statusCode: 400, message: 'Unknown area' })
   }
 
   const current = await prisma.user.findUnique({
@@ -80,6 +100,37 @@ export default defineEventHandler(async (event) => {
       }
       updateData.regionId = region.id
       hasUsableArea = region.isPublic
+    }
+  }
+
+  if (extra.on.length > 0) {
+    // Without a usable area of its own the account gets nothing from any other
+    const own = updateData.regionId ?? current?.regionId
+    if (!own || !hasUsableArea) {
+      throw createError({ statusCode: 400, message: 'Choose your area first' })
+    }
+    if (extra.on.includes(own)) {
+      throw createError({ statusCode: 400, message: 'That is already your area' })
+    }
+    // By the same rule as the account's own area
+    const access = await regionAccess(event)
+    const found = await prisma.region.findMany({
+      where: { id: { in: extra.on }, isActive: true, slug: { not: HOLDING_REGION_SLUG }, ...access.region },
+      select: { id: true },
+    })
+    if (found.length !== extra.on.length) {
+      throw createError({ statusCode: 400, message: 'Unknown area' })
+    }
+  }
+  // An area that becomes the account's own is no longer an extra one, and one
+  // it moves on from is not still followed. Both are dropped, since a save made
+  // at the same moment can have stored its own area as an extra
+  const moved = updateData.regionId ? [updateData.regionId, current?.regionId].filter((id): id is string => !!id && !extra.on.includes(id)) : []
+  const dropped = [...extra.off, ...moved]
+  if (dropped.length > 0 || extra.on.length > 0) {
+    updateData.extraAreas = {
+      ...(dropped.length > 0 && { deleteMany: { regionId: { in: dropped } } }),
+      ...(extra.on.length > 0 && { createMany: { data: extra.on.map(regionId => ({ regionId })), skipDuplicates: true } }),
     }
   }
 

@@ -90,6 +90,7 @@ describe('the opening line of an artist alert', () => {
   })
 
   it('still reads right when no artist name is known', () => {
+    expect(artistAlertIntro(3, 1, true)).toBe('An artist you follow has 3 new shows in your areas.')
     expect(artistAlertIntro(1, 0)).toBe('An artist you follow has a new show in your area.')
     expect(artistAlertIntro(2, 0)).toBe('Artists you follow have 2 new shows in your area.')
   })

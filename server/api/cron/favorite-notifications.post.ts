@@ -43,13 +43,13 @@ import { verifyCronAuth } from '../../utils/cron-auth'
 import { sendFavoriteNotificationEmail, type SendOutcome } from '../../utils/email'
 import { pauseBetweenSends } from '../../utils/email-weekly-blocks'
 import { prisma } from '../../utils/prisma'
-import { AREA_SELECT, usableArea } from '../../utils/account-area'
+import { areasOf, FOLLOWED_AREAS_SELECT } from '../../utils/account-area'
 import { ALERT_ACCOUNT_LIMIT, ALERT_SHOW_LIMIT, alertRecipientWhere, describeAlertOptions, olderShowsWhere, readAlertOptions, staleClaimsWhere, unsentShowsWhere, waitToRetry } from '../../utils/artist-alerts'
 
 const ACCOUNT_SELECT = {
   id: true,
   email: true,
-  region: { select: AREA_SELECT },
+  ...FOLLOWED_AREAS_SELECT,
   favoriteArtists: {
     select: {
       artistId: true,
@@ -75,7 +75,7 @@ const SHOW_SELECT = {
 // Enough of each account to tell what a bounded catch-up sets aside for it
 const CANDIDATE_SELECT = {
   id: true,
-  region: { select: AREA_SELECT },
+  ...FOLLOWED_AREAS_SELECT,
   favoriteArtists: { select: { artistId: true } },
 } as const
 
@@ -95,15 +95,15 @@ function message(error: unknown): string {
  */
 async function setAsideOlderShows(accounts: Candidate[], since: Date, now: Date, dryRun: boolean): Promise<number> {
   const following = accounts.flatMap((account) => {
-    const area = usableArea(account.region)
+    const areaIds = areasOf(account).map(area => area.id)
     const artistIds = new Set(account.favoriteArtists.map(fa => fa.artistId))
-    return area && artistIds.size > 0 ? [{ userId: account.id, areaId: area.id, artistIds }] : []
+    return areaIds.length > 0 && artistIds.size > 0 ? [{ userId: account.id, areaIds, artistIds }] : []
   })
   if (following.length === 0) return 0
 
   const older = await prisma.event.findMany({
     where: olderShowsWhere({
-      areaIds: [...new Set(following.map(account => account.areaId))],
+      areaIds: [...new Set(following.flatMap(account => account.areaIds))],
       artistIds: [...new Set(following.flatMap(account => [...account.artistIds]))],
       since,
       now,
@@ -117,7 +117,7 @@ async function setAsideOlderShows(accounts: Candidate[], since: Date, now: Date,
   })
 
   const rows = following.flatMap(account => older
-    .filter(show => show.regionId === account.areaId
+    .filter(show => account.areaIds.includes(show.regionId)
       && show.eventArtists.some(ea => account.artistIds.has(ea.artistId))
       && !show.artistAlerts.some(alert => alert.userId === account.userId))
     .map(show => ({ userId: account.userId, eventId: show.id, skipped: true })))
@@ -202,15 +202,15 @@ export default defineEventHandler(async (event) => {
       })
 
       // No area, no alert: there is no area whose shows this account asked for
-      const area = user ? usableArea(user.region) : null
+      const areaIds = areasOf(user).map(area => area.id)
       const artistIds = user ? user.favoriteArtists.map(fa => fa.artistId) : []
-      if (!user || !area || artistIds.length === 0) {
+      if (!user || areaIds.length === 0 || artistIds.length === 0) {
         results.usersSkipped++
         continue
       }
 
       const now = new Date()
-      const unsent = unsentShowsWhere({ userId: user.id, areaId: area.id, artistIds, now })
+      const unsent = unsentShowsWhere({ userId: user.id, areaIds, artistIds, now })
 
       const waiting = await prisma.event.findMany({
         // Older shows were set aside before the loop; a dry run wrote nothing, so it leaves them out here
@@ -268,6 +268,7 @@ export default defineEventHandler(async (event) => {
         outcome = await sendFavoriteNotificationEmail(user.email, {
           userId: user.id,
           moreCount: heldOver,
+          severalAreas: areaIds.length > 1,
           events: batch.filter(show => claimedShows.has(show.id)).map(show => ({
             id: show.id,
             title: show.title,

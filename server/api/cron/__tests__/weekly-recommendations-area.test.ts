@@ -53,6 +53,7 @@ const seed = (...accounts: Array<Record<string, unknown>>) => {
 }
 const eventFindMany = vi.fn()
 const eventGroupBy = vi.fn()
+const eventFindFirst = vi.fn()
 const attendanceFindMany = vi.fn()
 const favoriteVenueFindMany = vi.fn()
 const logCreateMany = vi.fn()
@@ -63,11 +64,12 @@ const getUserProfile = vi.fn()
 const findCandidateEvents = vi.fn()
 const findFavoriteArtistEvents = vi.fn()
 const curateMultipleSections = vi.fn()
+const curateEvents = vi.fn()
 
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
     user: { findMany: userFindMany, findUnique: userFindUnique, update: userUpdate, updateMany: userUpdateMany },
-    event: { findMany: eventFindMany, groupBy: eventGroupBy, count: vi.fn(async () => 5) },
+    event: { findMany: eventFindMany, findFirst: eventFindFirst, groupBy: eventGroupBy, count: vi.fn(async () => 5) },
     userEventAttendance: { findMany: attendanceFindMany },
     userFavoriteVenue: { findMany: favoriteVenueFindMany },
     region: { findUnique: vi.fn(async () => ({ id: 'busy', name: 'Busy', timezone: 'America/New_York' })) },
@@ -87,7 +89,7 @@ vi.mock('../../../services/recommendations', () => ({
   scoreEventsForUser: async (events: unknown[]) => events.map(event => ({ event, score: 0.9, confidence: 0.9, reasons: [], embeddingSimilarity: null })),
   rankRecommendations: (scored: unknown[]) => scored,
 }))
-vi.mock('../../../services/recommendations/ai-curator', () => ({ curateMultipleSections }))
+vi.mock('../../../services/recommendations/ai-curator', () => ({ curateMultipleSections, curateEvents }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))
@@ -102,8 +104,8 @@ const run = (await import('../weekly-recommendations.post')).default as unknown 
 const pv = { id: 'pv', name: 'Pioneer Valley', slug: 'pioneer-valley', timezone: 'America/New_York', isActive: true, isPublic: true }
 const account = { id: 'u1', email: 'someone@example.com', interestDescription: null, enableRecommendations: true, isActive: true, emailVerified: true, lastRecommendationSent: new Date('2026-12-01T00:00:00Z'), areaPromptSentAt: null as Date | null }
 const profile = { id: 'u1', regionId: null, tasteProfileEmbedding: [0.1], attendingEventIds: [], favoriteEventTypes: [] as string[] }
-const show = (id: string) => ({ id, title: `Show ${id}`, slug: id, startsAt: new Date(Date.now() + 86_400_000), startTimeUnknown: false, locationName: null, venue: { name: 'Iron Horse' } })
-const savedEvent = { eventId: 'saved', status: 'GOING', event: { ...show('saved'), imageUrl: null, locationCity: null } }
+const show = (id: string) => ({ id, title: `Show ${id}`, slug: id, startsAt: new Date(Date.now() + 86_400_000), startTimeUnknown: false, locationName: null, venue: { name: 'Iron Horse' }, artists: [] as Array<{ id: string; name: string }> })
+const savedEvent = { eventId: 'saved', status: 'GOING', event: { ...show('saved'), imageUrl: null, locationCity: null, eventArtists: [{ artistId: 'saved-act' }] } }
 
 function sentData() {
   expect(sendRecommendationEmail).toHaveBeenCalledOnce()
@@ -121,6 +123,7 @@ beforeEach(() => {
   findFavoriteArtistEvents.mockResolvedValue([])
   findCandidateEvents.mockResolvedValue([])
   curateMultipleSections.mockResolvedValue({ weekend: [], comingUp: [], tokensUsed: 0 })
+  curateEvents.mockResolvedValue({ picks: [], tokensUsed: 0 })
   attendanceFindMany.mockResolvedValue([])
   // Activity elsewhere, and a busy region, used to stand in for a missing area
   favoriteVenueFindMany.mockResolvedValue([{ venue: { regionId: 'busy' } }])
@@ -144,9 +147,146 @@ describe('an account with an area', () => {
 
   it('draws picks and favourite artists from that area only', async () => {
     await run({})
-    expect(findFavoriteArtistEvents.mock.lastCall![3]).toBe('pv')
+    expect(findFavoriteArtistEvents.mock.lastCall![3]).toEqual(['pv'])
     expect(findCandidateEvents).toHaveBeenCalledTimes(2)
     for (const call of findCandidateEvents.mock.calls) expect(call[4]).toEqual(['pv'])
+  })
+})
+
+describe('an account that follows other areas too', () => {
+  const boston = { ...pv, id: 'boston', name: 'Boston', slug: 'boston' }
+  const chicago = { ...pv, id: 'chi', name: 'Chicago', slug: 'chicago', timezone: 'America/Chicago' }
+  const hidden = { ...pv, id: 'nyc', name: 'Manhattan', slug: 'manhattan', isPublic: false }
+
+  beforeEach(() => {
+    seed({ ...account, region: pv, extraAreas: [{ region: boston }, { region: chicago }, { region: hidden }] })
+    eventFindFirst.mockResolvedValue({ id: 'there' })
+  })
+
+  it('draws followed artists from all of them together, and picks from each alone, never a hidden one', async () => {
+    await run({})
+    expect(findFavoriteArtistEvents.mock.lastCall![3]).toEqual(['pv', 'boston', 'chi'])
+    expect(findCandidateEvents.mock.calls.map(call => call[4])).toEqual([['pv'], ['pv'], ['boston'], ['chi']])
+  })
+
+  const pick = (id: string, title = `Show ${id}`) => ({ event: { ...show(id), title }, explanation: '', score: 0.8 })
+
+  it('gives each of the others its own picks, up to three, beside the ones nearby', async () => {
+    findCandidateEvents.mockImplementation(async (_from, _to, _not, _limit, [area]: string[]) => [show(`in-${area}`)])
+    curateMultipleSections.mockResolvedValue({ weekend: [pick('near')], comingUp: [], tokensUsed: 0 })
+    curateEvents.mockImplementation(async ([first]: Array<{ event: { id: string } }>) => ({ picks: [pick(first!.event.id)], tokensUsed: 5 }))
+    await run({})
+    const data = sentData()
+    expect(data.weekendPicks.map((p: { event: { id: string } }) => p.event.id)).toEqual(['near'])
+    expect(data.otherAreas.map((area: { name: string; picks: Array<{ event: { id: string } }> }) => [area.name, area.picks.map(p => p.event.id)])).toEqual([['Boston', ['in-boston']], ['Chicago', ['in-chi']]])
+    expect(curateEvents.mock.calls.map(call => call[2])).toEqual([{ maxPicks: 3, sectionType: 'other_area' }, { maxPicks: 3, sectionType: 'other_area' }])
+    // They are recorded as sent, like the rest
+    expect(logCreateMany.mock.lastCall![0].data.map((log: { eventId: string; recommendationType: string }) => [log.eventId, log.recommendationType]))
+      .toEqual([['near', 'AI_WEEKEND_PICK'], ['in-boston', 'AI_OTHER_AREA'], ['in-chi', 'AI_OTHER_AREA']])
+  })
+
+  it('does not pick a show elsewhere that is already picked nearer home', async () => {
+    const by = (id: string, artist: string) => ({ ...show(id), title: 'Open Mic', artists: [{ id: artist, name: artist }] })
+    // On the bill nearby, saved nearby, and an unrelated night with the same title
+    findCandidateEvents.mockImplementation(async (_from, _to, _not, _limit, [area]: string[]) => area === 'boston' ? [by('b1', 'touring'), by('b2', 'saved-act'), by('b3', 'someone-else')] : area === 'pv' ? [by('near', 'touring')] : [])
+    curateMultipleSections.mockResolvedValue({ weekend: [{ ...pick('near'), event: by('near', 'touring') }], comingUp: [], tokensUsed: 0 })
+    attendanceFindMany.mockResolvedValue([savedEvent])
+    await run({})
+    expect(curateEvents.mock.calls.map(call => (call[0] as Array<{ event: { id: string } }>).map(r => r.event.id))).toEqual([['b3']])
+  })
+
+  // What the other areas' picks are chosen from
+  const offered = () => curateEvents.mock.calls.map(call => (call[0] as Array<{ event: { id: string } }>).map(r => r.event.id))
+  const inBoston = (...events: unknown[]) => findCandidateEvents.mockImplementation(async (_from, _to, _not, _limit, [area]: string[]) => area === 'boston' ? events : [])
+
+  it('does not pick a followed artist elsewhere, however far down the bill they were', async () => {
+    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['Fourth'], matchedArtistIds: ['fourth'] }])
+    inBoston({ ...show('b1'), artists: [{ id: 'fourth', name: 'Fourth' }] }, { ...show('b2'), title: 'Other' })
+    await run({})
+    expect(offered()).toEqual([['b2']])
+  })
+
+  it('goes by title for a show with no artists listed', async () => {
+    attendanceFindMany.mockResolvedValue([{ ...savedEvent, event: { ...savedEvent.event, title: 'A Touring Play', eventArtists: [] } }])
+    inBoston({ ...show('b1'), title: ' a touring play' }, { ...show('b2'), title: 'Another Play' })
+    await run({})
+    expect(offered()).toEqual([['b2']])
+  })
+
+  it('still picks someone whose saved show is months away', async () => {
+    attendanceFindMany.mockResolvedValue([{ ...savedEvent, event: { ...savedEvent.event, startsAt: new Date('2027-06-01T00:00:00Z') } }])
+    inBoston({ ...show('b1'), artists: [{ id: 'saved-act', name: 'Act' }] })
+    await run({})
+    expect(offered()).toEqual([['b1']])
+  })
+
+  it('shares about a dozen places between them when there are many', async () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ region: { ...pv, id: `r${i}`, name: `Area ${i}`, slug: `area-${i}` } }))
+    seed({ ...account, region: pv, extraAreas: many })
+    findCandidateEvents.mockImplementation(async (_from, _to, _not, _limit, [area]: string[]) => [show(`in-${area}`)])
+    await run({})
+    expect(curateEvents.mock.calls.map(call => call[2].maxPicks)).toEqual([2, 2, 2, 2, 2, 2])
+  })
+
+  it('still shows picks for later on where this week is empty, with no link', async () => {
+    findCandidateEvents.mockImplementation(async (_from, _to, _not, _limit, [area]: string[]) => area === 'chi' ? [show('in-chi')] : [])
+    curateEvents.mockResolvedValue({ picks: [pick('in-chi')], tokensUsed: 0 })
+    eventFindFirst.mockResolvedValue(null)
+    await run({})
+    expect(sentData().otherAreas).toEqual([{ name: 'Chicago', path: null, picks: [expect.objectContaining({ explanation: '' })] }])
+  })
+
+  it('picks nothing for someone with no taste profile, and still links', async () => {
+    getUserProfile.mockResolvedValue({ ...profile, tasteProfileEmbedding: null })
+    await run({})
+    expect(findCandidateEvents).not.toHaveBeenCalled()
+    expect(sentData().otherAreas).toHaveLength(2)
+  })
+
+  it("lists the week's events for its own area alone", async () => {
+    await run({})
+    expect(eventFindMany).toHaveBeenCalledOnce()
+    expect(eventFindMany.mock.lastCall![0].where).toMatchObject({ regionId: 'pv' })
+    expect(sentData().areaName).toBe('Pioneer Valley')
+  })
+
+  it('links to the same week in each of the others', async () => {
+    await run({})
+    expect(sentData().otherAreas).toEqual([
+      { name: 'Boston', path: '/?regions=boston&dateStart=2026-12-23&dateEnd=2026-12-30', picks: [] },
+      { name: 'Chicago', path: '/?regions=chicago&dateStart=2026-12-23&dateEnd=2026-12-30', picks: [] },
+    ])
+  })
+
+  it('still writes when only the others have something on', async () => {
+    eventFindMany.mockResolvedValue([])
+    await run({})
+    expect(sentData().fullWeekendListings).toEqual([])
+    expect(sentData().otherAreas).toHaveLength(2)
+  })
+
+  it('counts only events of the kinds the person wants, and none still to be sorted', async () => {
+    await run({})
+    expect(eventFindFirst.mock.lastCall![0].where.AND).toEqual([{ isMusic: { not: null } }])
+    seed({ ...account, region: pv, extraAreas: [{ region: boston }] })
+    getUserProfile.mockResolvedValue({ ...profile, favoriteEventTypes: ['COMEDY'] })
+    await run({})
+    expect(eventFindFirst.mock.lastCall![0].where.AND).toEqual([{ isMusic: { not: null } }, { OR: [{ isMusic: true }, { eventType: { in: ['COMEDY'] } }] }])
+  })
+
+  it('does not write when none of them has anything on', async () => {
+    eventFindMany.mockResolvedValue([])
+    eventFindFirst.mockResolvedValue(null)
+    await run({})
+    expect(sendRecommendationEmail).not.toHaveBeenCalled()
+  })
+
+  it('does not link to one with nothing on that week', async () => {
+    eventFindFirst.mockImplementation(async ({ where }: { where: { regionId: string } }) => (where.regionId === 'chi' ? { id: 'there' } : null))
+    await run({})
+    expect(sentData().otherAreas.map((area: { name: string }) => area.name)).toEqual(['Chicago'])
+    // Still named as one the picks come from
+    expect(sentData().alsoCovers).toEqual(['Boston', 'Chicago'])
   })
 })
 
@@ -576,7 +716,7 @@ describe('a run that goes wrong partway', () => {
 
   it('does not write twice to someone whose email went but could not be logged', async () => {
     const [row] = seed({ ...account, region: pv })
-    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['A Band'] }])
+    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['A Band'], matchedArtistIds: [] }])
     logCreateMany.mockRejectedValueOnce(new Error('database away'))
     // It did get its email, so it is not reported as missed
     expect((await run({})).results).toMatchObject({ emailsSent: 1, emailsFailed: 0 })
@@ -602,7 +742,7 @@ describe('mail withheld on the dev server', () => {
   it('does not record the week as sent, and is not a failure', async () => {
     sendRecommendationEmail.mockResolvedValue(withheld)
     const [row] = seed({ ...account, lastRecommendationSent: lastWeek, areaPromptSentAt: lastWeek, region: pv })
-    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['Someone'] }])
+    findFavoriteArtistEvents.mockResolvedValue([{ event: show('fav'), matchedArtists: ['Someone'], matchedArtistIds: [] }])
     const result = await run({})
 
     expect(sendRecommendationEmail).toHaveBeenCalledOnce()

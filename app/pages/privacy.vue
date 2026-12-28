@@ -25,7 +25,7 @@ useSeoMeta({
           <li><strong>Name and password</strong>: only if you add them. Passwords are stored in a form we can't read.</li>
           <li><strong>What you do here</strong>: events you save or submit, and venues you claim</li>
           <li><strong>What you like</strong>: artists, venues, and kinds of music and events you choose</li>
-          <li><strong>Your area</strong>: so we can show you relevant local events</li>
+          <li><strong>Your area</strong>, and any others you include: so we can show you relevant local events</li>
           <li><strong>Your own words</strong>: if you describe what you like, we use it to choose picks for you</li>
           <li><strong>Chat conversations</strong>: when you use the AI assistant, we log conversations to manage costs and improve the service. These logs are not linked to your account.</li>
           <li><strong>IP address</strong>: for rate limiting and to suggest an area when you choose one</li>

@@ -159,3 +159,25 @@ describe('picks when there is music and other kinds to choose from', () => {
     failing = false
   })
 })
+
+describe('picks in another area', () => {
+  it('asks for ones worth a trip', async () => {
+    await curateEvents([candidate('a', ['folk music'])], profile, { maxPicks: 3, sectionType: 'other_area' })
+    expect(complete.mock.lastCall![0].systemPrompt).toContain('worth the trip')
+  })
+})
+
+describe('a short list of picks', () => {
+  it('still has the kinds chosen to pick from, though music scores higher', async () => {
+    const of = (id: string, score: number, isMusic: boolean) => {
+      const c = candidate(id, [])
+      return { ...c, score, event: { ...c.event, isMusic } } as ScoredEvent
+    }
+    const ranked = [...Array.from({ length: 7 }, (_, i) => of(`band${i}`, 0.9 - i / 100, true)), of('comic1', 0.23, false), of('comic2', 0.23, false), of('comic3', 0.23, false)]
+    failing = true
+    const { picks } = await curateEvents(ranked, profile, { maxPicks: 3, sectionType: 'other_area' })
+    failing = false
+    expect(picks).toHaveLength(3)
+    expect(picks.some(p => p.event.id.startsWith('comic'))).toBe(true)
+  })
+})

@@ -135,6 +135,7 @@ async function signOut() {
       </AccountSection>
 
       <AreaSetting />
+      <ExtraAreasSetting />
 
       <AccountSection
         heading="Email address"

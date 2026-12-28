@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT_GROUPS, oldAccountAddress, emailAreaLine } from '../accountArea'
+import { ACCOUNT_GROUPS, oldAccountAddress, allPicksPath, emailAreaLine, includedAreas } from '../accountArea'
 
 describe('the account area', () => {
   it('lists its pages in two groups', () => {
@@ -38,7 +38,7 @@ describe('emailAreaLine', () => {
   const account = { anyOn: true, areaName: 'the Berkshires', areaGetsMail: true }
 
   it('says which area the emails cover', () => {
-    expect(emailAreaLine(account)).toEqual({ text: 'Your emails cover the Berkshires.', link: 'Change your area' })
+    expect(emailAreaLine(account)).toEqual({ text: 'Your emails cover the Berkshires.', link: 'Change or add areas' })
   })
 
   it('asks for an area when there is none', () => {
@@ -51,5 +51,35 @@ describe('emailAreaLine', () => {
 
   it('says nothing about emails that are all switched off', () => {
     expect(emailAreaLine({ ...account, anyOn: false })).toBeNull()
+  })
+})
+
+describe('the areas an account includes as well', () => {
+  const available = [{ id: 'pv', name: 'Pioneer Valley' }, { id: 'boston', name: 'Boston' }]
+
+  it('are each on or off', () => {
+    expect(includedAreas(available, ['boston'])).toEqual({ pv: false, boston: true })
+  })
+
+  it('leave out one that can no longer be chosen', () => {
+    expect(includedAreas(available, ['gone'])).toEqual({ pv: false, boston: false })
+  })
+
+  it('are named on the Wednesday email page', () => {
+    const account = { anyOn: true, areaName: 'Pioneer Valley', areaGetsMail: true }
+    expect(emailAreaLine({ ...account, alsoCovers: ['Boston', 'Brooklyn'] })).toEqual({
+      text: 'Your emails cover Pioneer Valley, with picks and artists you follow from Boston and Brooklyn too.',
+      link: 'Change or add areas',
+    })
+    // Nothing is sent for them without an area of its own that gets mail
+    expect(emailAreaLine({ ...account, areaGetsMail: false, alsoCovers: ['Boston'] })?.text).toBe("We aren't sending emails for Pioneer Valley at the moment.")
+  })
+})
+
+describe('the link to all picks', () => {
+  it('names every area when there are several, or the list would open on one', () => {
+    expect(allPicksPath([{ slug: 'pioneer-valley' }, { slug: 'boston' }])).toBe('/?myEvents=recommended&regions=pioneer-valley,boston')
+    expect(allPicksPath([{ slug: 'pioneer-valley' }])).toBe('/?myEvents=recommended')
+    expect(allPicksPath([])).toBe('/?myEvents=recommended')
   })
 })

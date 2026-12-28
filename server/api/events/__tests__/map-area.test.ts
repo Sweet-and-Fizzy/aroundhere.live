@@ -150,7 +150,7 @@ describe('"For you" with a map area', () => {
     { id, title: id, slug: id, startsAt: new Date('2027-01-01'), venue: venueId ? { id: venueId } : null, artists: [] })
 
   beforeEach(() => {
-    getUserProfile.mockResolvedValue({ id: 'u1', regionId: 'account-area' })
+    getUserProfile.mockResolvedValue({ id: 'u1', areaIds: ['account-area'] })
     regionFindMany.mockResolvedValue([{ id: 'pv' }, { id: 'berkshires' }])
     findCandidateEvents.mockResolvedValue([])
     scoreEventsForUser.mockImplementation(async (candidates: unknown[]) => candidates.map(event => ({ event, score: 0.9, reasons: [] })))
@@ -276,7 +276,7 @@ describe('"For you" with a map area and other places', () => {
   const picked = async () => ((await listEvents({})).events as Array<{ id: string }>).map(e => e.id)
 
   beforeEach(() => {
-    getUserProfile.mockResolvedValue({ id: 'u1', regionId: 'account-area' })
+    getUserProfile.mockResolvedValue({ id: 'u1', areaIds: ['account-area'] })
     scoreEventsForUser.mockImplementation(async (candidates: unknown[]) => candidates.map(event => ({ event, score: 0.9, reasons: [] })))
     findCandidateEvents.mockResolvedValue([pick('a', 'inside', 'Northampton'), pick('d', 'on-the-edge', 'Lenox')])
     // Whatever is asked for is usable
@@ -335,7 +335,7 @@ describe('"For you" with a map area and other places', () => {
 
 describe('"For you" with a kind of event chosen', () => {
   it('keeps to that kind', async () => {
-    getUserProfile.mockResolvedValue({ id: 'u1', regionId: 'pv', favoriteEventTypes: ['GAMES'] })
+    getUserProfile.mockResolvedValue({ id: 'u1', areaIds: ['pv'], favoriteEventTypes: ['GAMES'] })
     const candidate = (id: string, eventType: string, isMusic: boolean) => (
       { id, title: id, slug: id, startsAt: new Date('2027-01-01'), venue: null, artists: [], eventType, isMusic })
     findCandidateEvents.mockResolvedValue([candidate('folk', 'MUSIC', true), candidate('trivia', 'GAMES', false)])

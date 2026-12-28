@@ -15,7 +15,7 @@ import {
   getUserProfile,
   findCandidateEvents,
   scoreEventsForUser,
-  rankRecommendations,
+  rankByArea,
 } from '../../services/recommendations'
 
 export default defineEventHandler(async (event) => {
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (!userProfile.regionId) {
+  if (userProfile.areaIds.length === 0) {
     return {
       recommendations: [],
       hasTasteProfile,
@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
     endDate,
     [], // no exclusions
     limit * 3, // fetch more candidates than needed for scoring
-    [userProfile.regionId],
+    userProfile.areaIds,
     userProfile.favoriteEventTypes
   )
 
@@ -94,7 +94,7 @@ export default defineEventHandler(async (event) => {
   const scored = await scoreEventsForUser(candidates, userProfile)
 
   // Rank and filter by score (0.15 minimum)
-  const ranked = rankRecommendations(scored, 0.15, limit)
+  const ranked = rankByArea(scored, userProfile.areaIds, 0.15, limit)
 
   // Debug: log scores
   console.log('[User Recommendations API] Scores:', ranked.map(r => Math.round(r.score * 100)).slice(0, 10))

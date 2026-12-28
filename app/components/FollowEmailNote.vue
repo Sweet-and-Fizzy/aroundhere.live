@@ -9,7 +9,7 @@ const props = defineProps<{
   /** The button shown to a signed-out visitor */
   followLabel: string
   loading?: boolean
-  /** A venue's area: picks never include a venue outside the account's area */
+  /** A venue's area: picks never include a venue outside the account's areas */
   venueAreaId?: string | null
 }>()
 defineEmits<{ follow: [] }>()
@@ -19,9 +19,8 @@ const { loggedIn } = useUserSession()
 interface Preferences {
   notifyFavoriteArtists: boolean
   enableRecommendations: boolean
-  areaGetsMail: boolean
   weeklyEmailReaches: boolean
-  region: { id: string; name: string } | null
+  followedAreas: Array<{ id: string; name: string }>
 }
 
 // Only an account's own settings decide the wording, so they are read in the browser
@@ -39,8 +38,7 @@ const account = computed<NoteAccount | null>(() => {
     artistAlerts: p.notifyFavoriteArtists,
     picks: p.enableRecommendations,
     confirmed: p.weeklyEmailReaches,
-    areaId: p.areaGetsMail ? p.region?.id ?? null : null,
-    areaName: p.areaGetsMail ? p.region?.name ?? null : null,
+    areas: p.followedAreas,
   }
 })
 

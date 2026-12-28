@@ -23,6 +23,7 @@ vi.mock('../../../services/recommendations', () => ({
   findCandidateEvents: async () => [],
   scoreEventsForUser: async () => [],
   rankRecommendations: () => [],
+  rankByArea: () => [],
 }))
 
 let query: Record<string, string> = {}

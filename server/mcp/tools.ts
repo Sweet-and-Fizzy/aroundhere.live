@@ -10,7 +10,7 @@ import {
   getUserProfile,
   findCandidateEvents,
   scoreEventsForUser,
-  rankRecommendations,
+  rankByArea,
 } from '../services/recommendations'
 import { PUBLIC_ONLY } from '../utils/region-visibility'
 
@@ -46,7 +46,7 @@ const CHOOSE_AREA_ANSWER = {
 // Factory function to create chat tools with optional user context. Someone
 // signed in with no area is asked to choose one by every tool that finds
 // events; a visitor with no area on the page can still search everywhere.
-export function createChatTools(userId?: string, area: ChatArea | null = null) {
+export function createChatTools(userId?: string, area: ChatArea | null = null, followedIds: string[] = area ? [area.id] : []) {
   const mustChooseArea = !!userId && !area
   return {
   search_events: tool({
@@ -387,11 +387,11 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
       }
 
       // Build query conditions. A favourite artist's shows are kept to the
-      // person's area; a favourite venue was chosen by them wherever it is.
+      // areas the person follows; a favourite venue was chosen by them wherever it is.
       const conditions: Prisma.EventWhereInput[] = []
       if (artistIds.length > 0 && area) {
         conditions.push({
-          regionId: area.id,
+          regionId: { in: followedIds },
           eventArtists: {
             some: {
               artistId: { in: artistIds },
@@ -530,7 +530,7 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
         endDate,
         [], // no exclusions
         limit * 3, // fetch more candidates than needed for scoring
-        [area.id],
+        followedIds,
         userProfile.favoriteEventTypes
       )
 
@@ -545,7 +545,7 @@ export function createChatTools(userId?: string, area: ChatArea | null = null) {
       const scored = await scoreEventsForUser(candidates, userProfile)
 
       // The same bar as the picks on the site, so the two agree
-      const ranked = rankRecommendations(scored, undefined, limit)
+      const ranked = rankByArea(scored, followedIds, undefined, limit)
 
       if (ranked.length === 0) {
         return {

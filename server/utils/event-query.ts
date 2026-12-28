@@ -37,7 +37,7 @@ export interface EventListFilters {
   // The account's own area, set by the handler when favoritesNeedAccountArea
   // says so. Favorite artists and genres are kept to it when the page names
   // no region; left unset or null they match nothing.
-  accountAreaId?: string | null
+  accountAreaIds?: string[]
   // The part of the map the list is narrowed to. The handler looks up the
   // venues inside it (mapAreaVenues) into mapVenueIds; unresolved, or resolved
   // to none, it matches nothing.
@@ -242,10 +242,10 @@ export function eventFilterConditions(filters: EventListFilters, omit?: EventFac
   // Favorites match any of the chosen kinds. Artists and genres stay in the
   // regions or the map area on the page, which are their own conditions above
   // (city counts leave the regions out, as they do for every filter), or else
-  // in the account's area; with none of them they match nothing.
+  // in the account's areas; with none of them they match nothing.
   const ownArea: Prisma.EventWhereInput = namesArea(filters)
     ? {}
-    : { regionId: filters.accountAreaId || { in: [] } }
+    : { regionId: { in: filters.accountAreaIds ?? [] } }
   const favorites: Prisma.EventWhereInput[] = []
   if (filters.favoriteArtistIds?.length) {
     favorites.push({ ...ownArea, eventArtists: { some: { artistId: { in: filters.favoriteArtistIds } } } })

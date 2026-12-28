@@ -7,6 +7,10 @@ export interface AccountPreferences {
   displayName: string | null
   regionId: string | null
   region: { id: string; name: string; slug: string } | null
+  /** The areas its picks and emails cover now, its own first */
+  followedAreas: Array<{ id: string; name: string; slug: string }>
+  /** Areas chosen to include besides its own */
+  extraAreaIds: string[]
   notifyFavoriteArtists: boolean
   enableRecommendations: boolean
   interestDescription: string | null

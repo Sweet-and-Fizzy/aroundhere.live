@@ -21,6 +21,30 @@ export function usableArea<T extends AreaFlags>(region: T | null | undefined): T
   return region
 }
 
+/** What to read from an account to know every area it follows. */
+export const FOLLOWED_AREAS_SELECT = {
+  region: { select: AREA_SELECT },
+  extraAreas: { select: { region: { select: AREA_SELECT } }, orderBy: { region: { name: 'asc' } } },
+} as const
+
+/**
+ * Every area an account follows: its own first, then the others by name. Only
+ * ones that can be used, and none at all without a usable area of its own.
+ */
+export function areasOf<T extends AreaFlags & { id: string }>(
+  account: { region: T | null; extraAreas?: Array<{ region: T }> } | null | undefined,
+): T[] {
+  const own = usableArea(account?.region)
+  if (!own) return []
+  const others = (account?.extraAreas ?? []).map(extra => extra.region).filter(area => usableArea(area) && area.id !== own.id)
+  return [own, ...others]
+}
+
+/** The areas an account follows (areasOf), read by its id. */
+export async function accountAreas(prisma: PrismaClient, userId: string): Promise<AccountArea[]> {
+  return areasOf(await prisma.user.findUnique({ where: { id: userId }, select: FOLLOWED_AREAS_SELECT }))
+}
+
 export async function accountArea(prisma: PrismaClient, userId: string): Promise<AccountArea | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },

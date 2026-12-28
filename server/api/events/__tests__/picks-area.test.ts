@@ -29,6 +29,7 @@ vi.mock('../../../services/recommendations', () => ({
   findCandidateEvents,
   scoreEventsForUser: async () => [],
   rankRecommendations: () => [],
+  rankByArea: () => [],
 }))
 
 let query: Record<string, string> = {}
@@ -47,7 +48,7 @@ const facets = (await import('../facets.get')).default as unknown as Handler
 const myPicks = (await import('../../user/recommendations.get')).default as unknown as Handler
 const related = (await import('../[id]/related.get')).default as unknown as Handler
 
-const profile = { id: 'u1', regionId: 'account-area', tasteProfileEmbedding: [0.1], favoriteArtistIds: ['a1'], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] }
+const profile = { id: 'u1', areaIds: ['account-area', 'also-followed'], tasteProfileEmbedding: [0.1], favoriteArtistIds: ['a1'], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -93,18 +94,18 @@ describe('"For you" in the events list', () => {
     query = { myEvents: 'recommended', regionId: 'hidden-region', regions: 'boston' }
     regionFindMany.mockResolvedValue([])
     await listEvents({})
-    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area'])
+    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area', 'also-followed'])
   })
 
   it("uses the account's area when the page has none", async () => {
     query = { myEvents: 'recommended' }
     await listEvents({})
-    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area'])
+    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area', 'also-followed'])
   })
 
   it('shows no picks when neither the page nor the account has an area', async () => {
     query = { myEvents: 'recommended' }
-    getUserProfile.mockResolvedValue({ ...profile, regionId: null })
+    getUserProfile.mockResolvedValue({ ...profile, areaIds: [] })
     const result = await listEvents({})
     expect(findCandidateEvents.mock.lastCall![4]).toEqual([])
     expect(result.events).toEqual([])
@@ -114,11 +115,11 @@ describe('"For you" in the events list', () => {
 describe('picks for the account', () => {
   it("come from the account's area", async () => {
     await myPicks({})
-    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area'])
+    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['account-area', 'also-followed'])
   })
 
   it('are empty, with a prompt to choose, when the account has no area', async () => {
-    getUserProfile.mockResolvedValue({ ...profile, regionId: null })
+    getUserProfile.mockResolvedValue({ ...profile, areaIds: [] })
     const result = await myPicks({})
     expect(findCandidateEvents).not.toHaveBeenCalled()
     expect(result.recommendations).toEqual([])
@@ -170,8 +171,8 @@ describe('the "my favorite artists" and "my genres" switches', () => {
     query = { ...switches }
     await listEvents({})
     const where = flatten(eventFindMany.mock.calls[0]![0].where)
-    expect(where).toContain('{"regionId":"pv","eventArtists":{"some":{"artistId":{"in":["a1"]}}}}')
-    expect(where).toContain('{"regionId":"pv","canonicalGenres":{"hasSome":["folk"]}}')
+    expect(where).toContain('{"regionId":{"in":["pv"]},"eventArtists":{"some":{"artistId":{"in":["a1"]}}}}')
+    expect(where).toContain('{"regionId":{"in":["pv"]},"canonicalGenres":{"hasSome":["folk"]}}')
   })
 
   it('are not stored by a shared cache, since the answer depends on the account', async () => {
@@ -202,7 +203,7 @@ describe('the "my favorite artists" and "my genres" switches', () => {
     await facets({})
     expect(eventGroupBy).toHaveBeenCalled()
     for (const call of eventGroupBy.mock.calls) {
-      expect(flatten(call[0].where)).toContain('{"regionId":"pv","eventArtists"')
+      expect(flatten(call[0].where)).toContain('{"regionId":{"in":["pv"]},"eventArtists"')
     }
     expect(setHeader.mock.lastCall!.slice(1)).toEqual(['Cache-Control', 'private, no-store'])
   })

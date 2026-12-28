@@ -21,6 +21,7 @@ vi.mock('../../services/recommendations', () => ({
   findCandidateEvents,
   scoreEventsForUser: async () => [],
   rankRecommendations: () => [],
+  rankByArea: () => [],
 }))
 vi.stubGlobal('fetch', fetchMock)
 
@@ -45,7 +46,7 @@ beforeEach(() => {
   favoriteArtists.mockResolvedValue([{ artistId: 'a1' }])
   favoriteVenues.mockResolvedValue([{ venueId: 'v1' }])
   findCandidateEvents.mockResolvedValue([])
-  getUserProfile.mockResolvedValue({ regionId: 'account-area', tasteProfileEmbedding: [0.1], favoriteArtistIds: [], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] })
+  getUserProfile.mockResolvedValue({ areaIds: ['account-area'], tasteProfileEmbedding: [0.1], favoriteArtistIds: [], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] })
 })
 
 describe('search_events', () => {
@@ -76,6 +77,13 @@ describe('get_personalized_recommendations', () => {
     expect(findCandidateEvents.mock.lastCall![4]).toEqual(['pv'])
   })
 
+  it('picks from every area the account follows', async () => {
+    await tool(createChatTools('u1', pv, ['pv', 'boston']), 'get_personalized_recommendations')({}, options)
+    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['pv', 'boston'])
+    await tool(createChatTools('u1', pv, ['pv', 'boston']), 'get_events_from_favorites')({}, options)
+    expect(eventFindMany.mock.lastCall![0].where.OR[0]).toMatchObject({ regionId: { in: ['pv', 'boston'] } })
+  })
+
   it('picks nothing, and says why, when there is no area', async () => {
     const result = await tool(createChatTools('u1', null), 'get_personalized_recommendations')({}, options)
     expect(findCandidateEvents).not.toHaveBeenCalled()
@@ -88,7 +96,7 @@ describe('get_events_from_favorites', () => {
   it("keeps favourite artists' shows to the area, and favourite venues wherever they are", async () => {
     await tool(createChatTools('u1', pv), 'get_events_from_favorites')({}, options)
     expect(eventFindMany.mock.lastCall![0].where.OR).toEqual([
-      { regionId: 'pv', eventArtists: { some: { artistId: { in: ['a1'] } } } },
+      { regionId: { in: ['pv'] }, eventArtists: { some: { artistId: { in: ['a1'] } } } },
       { venueId: { in: ['v1'] } },
     ])
   })

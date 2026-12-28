@@ -3,10 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const userFindUnique = vi.fn()
 const userUpdate = vi.fn(async (_args: { data: Record<string, unknown> }) => ({ regionId: 'x' }))
 const regionFindFirst = vi.fn()
+const regionFindMany = vi.fn()
 const getUserSession = vi.fn()
 const buildUserTasteProfile = vi.fn()
 
-vi.mock('../../../utils/prisma', () => ({ default: { user: { findUnique: userFindUnique, update: userUpdate }, region: { findFirst: regionFindFirst } } }))
+vi.mock('../../../utils/prisma', () => ({ default: { user: { findUnique: userFindUnique, update: userUpdate }, region: { findFirst: regionFindFirst, findMany: regionFindMany } } }))
 vi.mock('../../../services/artist-profile', () => ({ buildUserTasteProfile }))
 
 let body: Record<string, unknown>
@@ -55,21 +56,21 @@ describe('choosing a region in settings', () => {
     body = { regionId: 'pv' }
     regionFindFirst.mockResolvedValue({ id: 'pv', isPublic: true })
     await save({})
-    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', areaPromptSentAt: null })
+    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', extraAreas: { deleteMany: { regionId: { in: ['pv', 'old'] } } }, areaPromptSentAt: null })
   })
 
   it('turns the weekly email off when the step sends it unticked with the area', async () => {
     body = { regionId: 'pv', enableRecommendations: false }
     regionFindFirst.mockResolvedValue({ id: 'pv', isPublic: true })
     await save({})
-    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', areaPromptSentAt: null, enableRecommendations: false })
+    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', extraAreas: { deleteMany: { regionId: { in: ['pv', 'old'] } } }, areaPromptSentAt: null, enableRecommendations: false })
   })
 
   it('leaves the weekly email on when the step sends it ticked with the area', async () => {
     body = { regionId: 'pv', enableRecommendations: true }
     regionFindFirst.mockResolvedValue({ id: 'pv', isPublic: true })
     await save({})
-    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', areaPromptSentAt: null, enableRecommendations: true })
+    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'pv', extraAreas: { deleteMany: { regionId: { in: ['pv', 'old'] } } }, areaPromptSentAt: null, enableRecommendations: true })
   })
 
   it.each([
@@ -103,7 +104,7 @@ describe('choosing a region in settings', () => {
     body = { regionId: 'boston' }
     regionFindFirst.mockResolvedValue({ id: 'boston', isPublic: false })
     await save({})
-    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'boston' })
+    expect(userUpdate.mock.lastCall![0].data).toEqual({ regionId: 'boston', extraAreas: { deleteMany: { regionId: { in: ['boston', 'old'] } } } })
   })
 
   it.each([
@@ -144,6 +145,88 @@ describe('choosing a region in settings', () => {
     body = { emailNotifications: false }
     await save({})
     expect(userUpdate.mock.lastCall![0].data).toEqual({ emailNotifications: false })
+  })
+})
+
+describe('areas to include as well', () => {
+  const usableOwn = { slug: 'pioneer-valley', isActive: true, isPublic: true }
+
+  beforeEach(() => {
+    userFindUnique.mockResolvedValue({ regionId: 'old', region: usableOwn })
+  })
+
+  const written = () => userUpdate.mock.lastCall![0].data.extraAreas
+
+  it('adds an area the person can see, once, and leaves everything else alone', async () => {
+    body = { extraAreas: { boston: true } }
+    regionFindMany.mockResolvedValue([{ id: 'boston' }])
+    await save({})
+    expect(regionFindMany.mock.lastCall![0].where).toEqual({ id: { in: ['boston'] }, isActive: true, isPublic: true, slug: { not: 'other' } })
+    expect(userUpdate.mock.lastCall![0].data).toEqual({ areaPromptSentAt: null, extraAreas: { createMany: { data: [{ regionId: 'boston' }], skipDuplicates: true } } })
+  })
+
+  it('drops one, even if it has since been hidden', async () => {
+    body = { extraAreas: { boston: false } }
+    await save({})
+    expect(regionFindMany).not.toHaveBeenCalled()
+    expect(written()).toEqual({ deleteMany: { regionId: { in: ['boston'] } } })
+  })
+
+  it('changes only the areas named', async () => {
+    body = { extraAreas: { boston: true, brooklyn: false } }
+    regionFindMany.mockResolvedValue([{ id: 'boston' }])
+    await save({})
+    expect(written()).toEqual({
+      deleteMany: { regionId: { in: ['brooklyn'] } },
+      createMany: { data: [{ regionId: 'boston' }], skipDuplicates: true },
+    })
+  })
+
+  it('refuses a hidden or unknown area, and saves nothing', async () => {
+    body = { extraAreas: { boston: true, hidden: true }, emailNotifications: false }
+    regionFindMany.mockResolvedValue([{ id: 'boston' }])
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it("refuses the account's own area, stored or being chosen now", async () => {
+    regionFindMany.mockResolvedValue([{ id: 'old' }])
+    body = { extraAreas: { old: true } }
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    regionFindFirst.mockResolvedValue({ id: 'pv', isPublic: true })
+    regionFindMany.mockResolvedValue([{ id: 'pv' }])
+    body = { regionId: 'pv', extraAreas: { pv: true } }
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses one while its own area gets no mail or picks, since neither would this one', async () => {
+    userFindUnique.mockResolvedValue({ regionId: 'old', region: { ...usableOwn, isPublic: false } })
+    regionFindMany.mockResolvedValue([{ id: 'boston' }])
+    body = { extraAreas: { boston: true } }
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses one for an account with no area of its own', async () => {
+    userFindUnique.mockResolvedValue({ regionId: null })
+    regionFindMany.mockResolvedValue([{ id: 'boston' }])
+    body = { extraAreas: { boston: true } }
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(userUpdate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a list', ['boston']],
+    ['words', 'boston'],
+    ['null', null],
+    ['something other than on or off', { boston: 'yes' }],
+    ['more areas than there could be', Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`r${i}`, true]))],
+  ])('refuses %s, before looking anything up', async (_label, extraAreas) => {
+    body = { extraAreas }
+    await expect(save({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(regionFindMany).not.toHaveBeenCalled()
+    expect(userUpdate).not.toHaveBeenCalled()
   })
 })
 

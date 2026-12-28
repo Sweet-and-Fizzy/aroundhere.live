@@ -8,7 +8,7 @@ const queryRaw = vi.fn()
 const prismaFake = { $queryRaw: queryRaw, event: { findMany: vi.fn(async () => []) } }
 vi.mock('../../../utils/prisma', () => ({ prisma: prismaFake, default: prismaFake }))
 
-const { findCandidateEvents, rankRecommendations, scoreEventsForUser } = await import('../index')
+const { findCandidateEvents, rankByArea, rankRecommendations, scoreEventsForUser } = await import('../index')
 
 const from = new Date('2026-12-23T12:00:00Z')
 const to = new Date('2026-12-30T12:00:00Z')
@@ -19,7 +19,7 @@ const event = (over: Partial<ScoredEvent['event']>): ScoredEvent['event'] => ({
 })
 const comedy = event({ id: 'comedy', eventType: 'COMEDY', isMusic: false })
 const person = (over: Partial<UserProfile>): UserProfile => ({
-  id: 'u1', regionId: 'pv', tasteProfileEmbedding: [1], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [],
+  id: 'u1', areaIds: ['pv'], tasteProfileEmbedding: [1], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [],
   favoriteArtistIds: [], interestDescription: null, attendingEventIds: [], attendanceGenres: [], attendanceVenueIds: [],
   attendanceEventTypes: [], ...over,
 })
@@ -115,5 +115,29 @@ describe('a list with music and other kinds in it', () => {
       return { ...show, event: { ...show.event, title: 'On Ice', venue: { id: venue, name: venue, slug: venue, city: null } } } as ScoredEvent
     }
     expect(rankRecommendations([at('fri', 'arena'), at('sat', 'arena'), at('sun', 'hall')]).map(r => r.event.id)).toEqual(['fri', 'sun'])
+  })
+})
+
+describe('picks from several areas', () => {
+  const scored = (id: string, regionId: string, score: number, title = id): ScoredEvent => ({ event: event({ id, title, regionId }), score, confidence: 1, reasons: [], embeddingSimilarity: null })
+  const busy = Array.from({ length: 12 }, (_, i) => scored(`city${i}`, 'boston', 0.9 - i / 100))
+  const quiet = [scored('home1', 'pv', 0.3), scored('home2', 'pv', 0.2)]
+
+  it('take turns, so a busy area does not have every place', () => {
+    const ids = rankByArea([...busy, ...quiet], ['pv', 'boston'], 0.15, 6).map(r => r.event.id)
+    expect(ids).toEqual(['city0', 'city1', 'city2', 'city3', 'home1', 'home2'])
+  })
+
+  it('leave a place unfilled by a weak match to another area', () => {
+    const ids = rankByArea([...busy, scored('weak', 'pv', 0.05)], ['pv', 'boston'], 0.15, 3).map(r => r.event.id)
+    expect(ids).toEqual(['city0', 'city1', 'city2'])
+  })
+
+  it('give an odd place to the account’s own area', () => {
+    expect(rankByArea([...busy, ...quiet], ['pv', 'boston'], 0.15, 1).map(r => r.event.id)).toEqual(['home1'])
+  })
+
+  it('are ranked as ever for one area', () => {
+    expect(rankByArea(busy, ['boston'], 0.15, 6)).toEqual(rankRecommendations(busy, 0.15, 6))
   })
 })
