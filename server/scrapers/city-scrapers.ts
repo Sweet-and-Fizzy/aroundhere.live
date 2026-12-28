@@ -43,9 +43,11 @@ import { JordanHallScraper } from './venues/jordan-hall'
 import { RedRoomCafe939Scraper } from './venues/red-room-cafe-939'
 import { BerkleePerformanceCenterScraper } from './venues/berklee-performance-center'
 import { ThePlatformScraper } from './venues/the-platform'
+import { InfinityHartfordScraper } from './venues/infinity-hartford'
+import { InfinityNorfolkScraper } from './venues/infinity-norfolk'
 
 /**
- * Venues in cities still being built. One list for the nightly run, the runner
+ * Venues in Boston, New York and Connecticut. One list for the nightly run, the runner
  * and the admin's run by hand, so a venue added here is in all three.
  */
 export const cityScrapers: BaseScraper[] = [
@@ -95,6 +97,9 @@ export const cityScrapers: BaseScraper[] = [
   new JalopyTheatreScraper(),
   new BarbesScraper(),
   new CloseUpScraper(),
+  // Connecticut
+  new InfinityHartfordScraper(),
+  new InfinityNorfolkScraper(),
 ]
 
 /** Ids of the ones not on yet. A run by hand gives one a record, but no nightly run follows. */
