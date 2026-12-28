@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { cityScrapers, switchedOffScrapers } from '../city-scrapers'
 import { scraperSource } from '../scraper-source'
 
-describe('the Boston and New York scrapers', () => {
+describe('the city scrapers', () => {
   const configs = cityScrapers.map(scraper => scraper.config)
 
-  it('are all switched off until each has been tried by hand', () => {
-    expect(configs.filter(config => config.enabled)).toEqual([])
+  it('are switched off until each has been tried by hand', () => {
+    expect(configs.filter(config => config.enabled).map(config => config.id)).toEqual(['infinity-hartford', 'infinity-norfolk'])
   })
 
   it('are known as switched off, so the health check does not call them stale', () => {
