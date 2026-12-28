@@ -6,14 +6,12 @@ import type { Prisma } from '@prisma/client'
 import type { RegionSummary } from '../services/recommendations/listing-region'
 import { CHOOSE_AREA_PATH } from '../../shared/utils/chooseArea'
 import { USABLE_AREA } from './account-area'
+import { aside, escapeHtml, link, note } from './email-look'
 
 // Under a week by enough that someone reached by a rerun a day or so late is
 // still due the next Wednesday
 const COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000
 const SEND_PAUSE_MS = 600
-
-const NOTE_STYLE = 'color: #4b5563; font-size: 14px; margin: 0 0 16px 0;'
-export const LINK_STYLE = 'color: #374151; text-decoration: underline;'
 
 /**
  * An address counts as confirmed once its owner has proved it is theirs, or
@@ -68,11 +66,7 @@ export function firstEmailIntro(regionName: string | null): string {
 }
 
 export function renderFirstEmailIntro(regionName: string | null): string {
-  return `
-    <p style="color: #4b5563; font-size: 14px; background-color: #f3f4f6; border-radius: 8px; padding: 14px 16px; margin: 0 0 24px 0;">
-      ${firstEmailIntro(regionName === null ? null : escapeHtml(regionName))}
-    </p>
-  `
+  return aside(firstEmailIntro(regionName === null ? null : escapeHtml(regionName)))
 }
 
 // The one email an account with no area gets, asking it to choose
@@ -84,19 +78,10 @@ export function areaPromptUrl(baseUrl: string): string {
   return `${baseUrl}${CHOOSE_AREA_PATH}`
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
 // An account with an area is told which one each week, and where to change it.
 // `areaName` is the area as written in a sentence ("the Pioneer Valley").
 export function renderAreaNote(areaName: string, baseUrl: string): string {
-  return `
-    <p style="${NOTE_STYLE}">
-      Listings for ${escapeHtml(areaName)}.
-      <a href="${baseUrl}/account/email" style="${LINK_STYLE}">Change your area</a>
-    </p>
-  `
+  return note(`Listings for ${escapeHtml(areaName)}. ${link(`${baseUrl}/account/email`, 'Change your area')}`)
 }
 
 export function areaNoteText(areaName: string, baseUrl: string): string {
@@ -110,13 +95,8 @@ function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: stri
 }
 
 function renderInterestsNote(hasTasteProfile: boolean, baseUrl: string): string {
-  const { lead, link } = interestsNoteCopy(hasTasteProfile)
-  return `
-    <p style="${NOTE_STYLE}">
-      ${lead}
-      <a href="${baseUrl}/account/likes" style="${LINK_STYLE}">${link}.</a>
-    </p>
-  `
+  const copy = interestsNoteCopy(hasTasteProfile)
+  return note(`${copy.lead} ${link(`${baseUrl}/account/likes`, copy.link)}`)
 }
 
 export function interestsNoteText(hasTasteProfile: boolean, baseUrl: string): string {

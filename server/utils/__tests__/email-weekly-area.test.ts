@@ -66,9 +66,9 @@ describe('the email asking an account with no area to choose one', () => {
       expect(body).not.toContain('Your week')
       expect(body).not.toContain('Welcome to the AroundHere.live Wednesday email')
       expect(body).not.toContain('/account/likes')
-      expect(body).not.toContain('Browse All Events')
+      expect(body).not.toContain('See all events')
       expect(body).not.toContain('Listings for')
-      expect(body.toUpperCase()).not.toContain("THIS WEEK'S FULL LISTINGS")
+      expect(body.toUpperCase()).not.toContain("THIS WEEK'S EVENTS")
     }
   })
 
@@ -83,7 +83,7 @@ describe('the email asking an account with no area to choose one', () => {
     const { html, text } = await prompt([])
     expect(html).toContain('https://x.test/choose-area')
     expect(text).toContain('https://x.test/choose-area')
-    expect(text).not.toContain('YOUR UPCOMING EVENTS')
+    expect(text).not.toContain('YOUR SAVED EVENTS')
   })
 
   it('carries the usual footer and unsubscribe headers', async () => {
@@ -116,7 +116,7 @@ describe('the weekly email for an account with an area', () => {
     const { html } = await sent(withArea)
     expect(html).toContain('Listings for the Pioneer Valley.')
     expect(html).toContain('<a href="https://x.test/account/email"')
-    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/email"[^>]*>Change your area<\/a>/)
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/email"[^>]*><span[^>]*>Change your area<\/span><\/a>/)
   })
 
   it('says which area the listings are for and how to change it, in the plain text', async () => {
