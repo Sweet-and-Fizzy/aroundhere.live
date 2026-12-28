@@ -1,0 +1,148 @@
+{
+ "events": [
+  {
+   "id": 11966,
+   "status": "publish",
+   "url": "https://www.zincbar.com/event/club-closed-for-the-holiday-3/",
+   "title": "Club Closed for the Holiday",
+   "description": "<p>Zinc Bar will be <strong data-start=\"132\" data-end=\"167\">closed on Friday, December 25</strong>, in celebration of the holiday. We look forward to welcoming you back on <strong data-start=\"241\" data-end=\"264\">Saturday, December 26</strong>, for cocktails and good company. Wishing you a joyful and peaceful holiday season!</p>",
+   "excerpt": "",
+   "slug": "club-closed-for-the-holiday-3",
+   "image": {
+    "url": "https://www.zincbar.com/wp-content/uploads/2025/07/ClosedHolidays-scaled.png",
+    "id": 9750,
+    "width": 2560,
+    "height": 1741,
+    "sizes": {
+     "medium": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2025/07/ClosedHolidays-300x204.png",
+      "width": 300,
+      "height": 204
+     },
+     "large": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2025/07/ClosedHolidays-1024x696.png",
+      "width": 1024,
+      "height": 696
+     }
+    }
+   },
+   "all_day": true,
+   "start_date": "2026-12-25 00:00:00",
+   "end_date": "2026-12-25 23:59:59",
+   "utc_start_date": "2026-12-25 05:00:00",
+   "utc_end_date": "2026-12-26 04:59:59",
+   "timezone": "America/New_York",
+   "timezone_abbr": "EST",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "",
+    "currency_code": "",
+    "currency_position": "",
+    "values": []
+   },
+   "website": "",
+   "hide_from_listings": false,
+   "featured": false,
+   "categories": [],
+   "venue": [],
+   "ticketed": false
+  },
+  {
+   "id": 11840,
+   "status": "publish",
+   "url": "https://www.zincbar.com/event/valtinho-anastacio-86/",
+   "title": "Valtinho Anastácio",
+   "description": "<h3 style=\"font-weight: 400; color: white;\">Acclaimed Brazilian percussionist Valtinho Anastácio brings the sounds<br />\nof Brazil to the Zinc every Sunday evening.</h3>\n<p style=\"font-weight: 400;\"><strong>Showtimes:</strong> 7:30 PM &amp; 9:30 PM | <strong>Tickets:</strong> $35 at the door<br />\n<strong>Reservations:</strong> Not necessary — we recommend arriving 20–30 minutes before showtime.<br />\n<strong>Seating:</strong> Available throughout the shows.<br />\n<strong>Bar Hours:</strong> Open from 5:00 PM to midnight — no cover charge to enjoy cocktails and the vibe!</p>\n<p data-start=\"130\" data-end=\"543\">Born in São Paulo, Brazil, <strong data-start=\"157\" data-end=\"169\">Valtinho</strong> began his musical journey as a child, inspired by the rhythms of the streets where he grew up. Drawn early to percussion, he immersed himself in the rich traditions of Brazilian music, mastering instruments such as congas, pandeiro, berimbau, agogô, abê, caixa, and many others. His voice soon became a central element of his musical expression, bridging rhythm and melody.</p>\n<p data-start=\"545\" data-end=\"1144\">As his career developed, Valtinho performed and learned alongside some of Brazil’s most influential artists, including <strong data-start=\"664\" data-end=\"722\">Elis Regina, Wilson Simonal, Djavan, Milton Nascimento</strong>, and <strong data-start=\"728\" data-end=\"748\">Egberto Gismonti</strong>. His path later led him to Tokyo, where he collaborated with leading Japanese musicians such as <strong data-start=\"845\" data-end=\"879\">Terumasa Hino, Kazumi Watanabe</strong>, and <strong data-start=\"885\" data-end=\"902\">Toki Hidefumi</strong>, and toured in 1994 with <strong data-start=\"928\" data-end=\"948\">Ryuichi Sakamoto</strong> on the acclaimed <em data-start=\"966\" data-end=\"981\">Sweet Revenge</em> tour. A live performance at the <strong data-start=\"1014\" data-end=\"1032\">Nippon Budokan</strong> marked a defining moment in his career, as did a memorable encounter and collaboration with <strong data-start=\"1125\" data-end=\"1143\">Jaco Pastorius</strong>.</p>\n<p data-start=\"1146\" data-end=\"1561\" data-is-last-node=\"\" data-is-only-node=\"\">Relocating to <strong data-start=\"1160\" data-end=\"1177\">New York City</strong> proved pivotal, opening doors to collaborations with an extraordinary range of artists including <strong data-start=\"1275\" data-end=\"1415\">Victor Bailey, Omar Hakim, Mongo Santamaría, Charlie Palmieri, Eddie Gomez, Kenny Barron, Toshiko Akiyoshi, Astrud Gilberto, McCoy Tyner</strong>, and others. Reflecting on that period, Valtinho once said that from then on, there were no more U-turns—only dreams pursued with eyes wide open.</p>\n<p><iframe class=\"lazyload\" data-src=\"https://www.youtube.com/embed/kImve7tkixE?si=tupJy1rczJSBBvHg\" title=\"YouTube video player\"  width=\"560\" height=\"315\" frameborder=\"0\" allowfullscreen=\"allowfullscreen\"></iframe></p>",
+   "excerpt": "",
+   "slug": "valtinho-anastacio-86",
+   "image": {
+    "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1129_Valtinho-Anastacio_03E-copy-16-scaled.jpg",
+    "id": 11752,
+    "width": 2560,
+    "height": 1741,
+    "sizes": {
+     "medium": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1129_Valtinho-Anastacio_03E-copy-16-300x204.jpg",
+      "width": 300,
+      "height": 204
+     },
+     "large": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1129_Valtinho-Anastacio_03E-copy-16-1024x696.jpg",
+      "width": 1024,
+      "height": 696
+     }
+    }
+   },
+   "all_day": true,
+   "start_date": "2026-12-27 00:00:00",
+   "end_date": "2026-12-27 23:59:59",
+   "utc_start_date": "2026-12-27 05:00:00",
+   "utc_end_date": "2026-12-28 04:59:59",
+   "timezone": "America/New_York",
+   "timezone_abbr": "EST",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "",
+    "currency_code": "",
+    "currency_position": "",
+    "values": []
+   },
+   "website": "",
+   "hide_from_listings": false,
+   "featured": false,
+   "categories": [],
+   "venue": [],
+   "ticketed": false
+  },
+  {
+   "id": 11943,
+   "status": "publish",
+   "url": "https://www.zincbar.com/event/elew-trio-7/",
+   "title": "Elew Trio",
+   "description": "<p><strong data-start=\"85\" data-end=\"99\">Showtimes:</strong> 7:00 PM &amp; 8:30 PM | <strong data-start=\"120\" data-end=\"132\">Tickets:</strong> $35 at the door<br data-start=\"148\" data-end=\"151\" /><strong data-start=\"151\" data-end=\"168\">Reservations:</strong> Not necessary — just arrive 20–30 minutes before showtime.<br data-start=\"227\" data-end=\"230\" data-is-only-node=\"\" /><strong data-start=\"230\" data-end=\"242\">Seating:</strong> Available throughout the shows.<br data-start=\"274\" data-end=\"277\" /><strong data-start=\"277\" data-end=\"291\">Bar Hours:</strong> Open from 5:00 PM to midnight — no cover charge to enjoy cocktails and the vibe!</p>\n<p>Eric Robert Lewis, popularly known as ELEW, is an American Concert Pianist who has found crossover success playing rock and pop music. He is known for his unconventional and physical playing style, which eschews a piano bench and includes reaching inside the piano lid to pull at the strings directly, as well as the creation that he calls “Rockjazz”, a genre that takes the improvisational aspect of jazz and ‘threads it through the eye of the needle of rock.’</p>",
+   "excerpt": "",
+   "slug": "elew-trio-7",
+   "image": {
+    "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1228_Elew_02F-scaled.jpg",
+    "id": 11928,
+    "width": 2560,
+    "height": 1741,
+    "sizes": {
+     "medium": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1228_Elew_02F-300x204.jpg",
+      "width": 300,
+      "height": 204
+     },
+     "large": {
+      "url": "https://www.zincbar.com/wp-content/uploads/2026/08/1228_Elew_02F-1024x696.jpg",
+      "width": 1024,
+      "height": 696
+     }
+    }
+   },
+   "all_day": true,
+   "start_date": "2026-12-28 00:00:00",
+   "end_date": "2026-12-28 23:59:59",
+   "utc_start_date": "2026-12-28 05:00:00",
+   "utc_end_date": "2026-12-29 04:59:59",
+   "timezone": "America/New_York",
+   "timezone_abbr": "EST",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "",
+    "currency_code": "",
+    "currency_position": "",
+    "values": []
+   },
+   "website": "",
+   "hide_from_listings": false,
+   "featured": false,
+   "categories": [],
+   "venue": [],
+   "ticketed": false
+  }
+ ],
+ "rest_url": "https://www.zincbar.com/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-12-25 00:00:00&end_date=2028-12-25 23:59:59&status=publish",
+ "total": 3,
+ "total_pages": 1
+}

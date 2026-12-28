@@ -44,6 +44,7 @@ const form = reactive({
 
 const ageRestrictionOptions = [
   { label: 'All ages', value: 'ALL_AGES' },
+  { label: '16+', value: 'SIXTEEN_PLUS' },
   { label: '18+', value: 'EIGHTEEN_PLUS' },
   { label: '21+', value: 'TWENTY_ONE_PLUS' },
 ]

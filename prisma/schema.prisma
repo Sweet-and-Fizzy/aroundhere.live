@@ -254,6 +254,7 @@ model Event {
 
 enum AgeRestriction {
   ALL_AGES
+  SIXTEEN_PLUS
   EIGHTEEN_PLUS
   TWENTY_ONE_PLUS
 }

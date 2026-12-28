@@ -78,3 +78,23 @@ export function checkEventDate(startsAt: Date, now: Date = new Date(), options: 
 
   return { valid: false, reason: 'past event' }
 }
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+
+/**
+ * A typed date as 2027-01-08, with the year worked out from the weekday when it
+ * is not given. Undefined when the weekday and the date do not agree, since
+ * either could be the mistake.
+ */
+export function dateByWeekday(weekday: string, monthName: string, day: number, year: number | undefined, now: Date): string | undefined {
+  const month = MONTHS.indexOf(monthName.toLowerCase())
+  const thisYear = now.getUTCFullYear()
+  for (const candidate of year ? [year] : [thisYear - 1, thisYear, thisYear + 1]) {
+    const date = new Date(Date.UTC(candidate, month, day))
+    const daysAhead = (date.getTime() - now.getTime()) / MS_PER_DAY
+    if (month < 0 || date.getUTCDate() !== day || WEEKDAYS[date.getUTCDay()] !== weekday.toLowerCase()) continue
+    if (year || (daysAhead > -60 && daysAhead < 300)) return date.toISOString().slice(0, 10)
+  }
+  return undefined
+}

@@ -185,7 +185,7 @@ Your task is to analyze a venue's event listing page and generate JavaScript cod
 - doorsAt: Doors open time as Date object (UTC)
 - endsAt: Event end time as Date object (UTC)
 - coverCharge: Cover charge ("Free", "$10", "$10-15", "Donation")
-- ageRestriction: "ALL_AGES" | "EIGHTEEN_PLUS" | "TWENTY_ONE_PLUS"
+- ageRestriction: "ALL_AGES" | "SIXTEEN_PLUS" | "EIGHTEEN_PLUS" | "TWENTY_ONE_PLUS"
 - ticketUrl: URL to purchase tickets
 - genres: Array of genre strings
 - artists: Array of { name: string, isHeadliner?: boolean }

@@ -36,6 +36,7 @@ describe('the price and age line', () => {
     expect(priceAndAge('$19.80', 'ALL_AGES')).toBe('$19.80, All ages')
     expect(priceAndAge('$20', 'TWENTY_ONE_PLUS')).toBe('$20, 21+')
     expect(priceAndAge(null, 'EIGHTEEN_PLUS')).toBe('18+')
+    expect(priceAndAge(null, 'SIXTEEN_PLUS')).toBe('16+')
     expect(priceAndAge('Free', null)).toBe('Free')
   })
 

@@ -1,0 +1,121 @@
+{
+ "events": [
+  {
+   "id": 8450,
+   "status": "publish",
+   "url": "https://brooklynmusickitchen.com/event/shanay-morant-and-friends/",
+   "title": "Shanay Morant and Friends",
+   "description": "<p>Join us for Shanay&#8217;s 50th performance celebration for 2026!</p>\n<p><a href=\"https://posh.vip/e/shanay-morant-50th-show-celebration?u=shanaymorant35&amp;_t=mxzg3i14&amp;os=ios&amp;src=event_page\"><strong>GET TICKETS HERE</strong></a></p>\n<p><strong>Doors at 6pm &#8211; Enjoy the BMK 5 star</strong> <strong><a href=\"https://qr.imenupro.com/1cqi-y\">Food and Cocktails Menu</a></strong>.</p>\n<p>Two Item Minimum</p>",
+   "excerpt": "",
+   "slug": "shanay-morant-and-friends",
+   "image": {
+    "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/11/IMG_8201.png",
+    "id": 8449,
+    "width": 960,
+    "height": 1280,
+    "sizes": {
+     "medium": {
+      "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/11/IMG_8201-225x300.png",
+      "width": 225,
+      "height": 300
+     },
+     "large": {
+      "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/11/IMG_8201-768x1024.png",
+      "width": 768,
+      "height": 1024
+     }
+    }
+   },
+   "all_day": false,
+   "start_date": "2026-12-26 20:00:00",
+   "end_date": "2026-12-26 22:00:00",
+   "utc_start_date": "2026-12-27 01:00:00",
+   "utc_end_date": "2026-12-27 03:00:00",
+   "timezone": "America/New_York",
+   "timezone_abbr": "EST",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "$",
+    "currency_code": "USD\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=",
+    "currency_position": "prefix",
+    "values": []
+   },
+   "website": "brooklynmusickitchen.com",
+   "hide_from_listings": false,
+   "featured": false,
+   "categories": [
+    {
+     "name": "Band",
+     "slug": "band",
+     "id": 11
+    }
+   ],
+   "venue": {
+    "id": 1785,
+    "venue": "Brooklyn Music Kitchen",
+    "address": "177 Vanderbilt Ave",
+    "city": "Brooklyn",
+    "state": null,
+    "zip": "11205",
+    "country": null
+   }
+  },
+  {
+   "id": 8772,
+   "status": "publish",
+   "url": "https://brooklynmusickitchen.com/event/breaking-sound-presents-gemini-rose-christian-fodor-ry-greenwald-sarah-sofia-liam-cunningham/",
+   "title": "Breaking Sound Presents: gemini rose / Christian Fodor / Ry Greenwald / Sarah &#038; Sofia / Liam Cunningham",
+   "description": "<div dir=\"ltr\">\n<div dir=\"ltr\">\n<div dir=\"ltr\">\n<div dir=\"ltr\">\n<p>Don&#8217;t miss the amazing performances <strong>Breaking Sound</strong> is cooking at the Brooklyn Music Kitchen, showcasing the hottest emerging songwriters in NYC! Doors open at 6:00. Get some great food with the show!</p>\n<p><strong>7:30 &#8211; gemini rose</strong></p>\n<p><strong>8:15 &#8211; Christian Fodor</strong></p>\n<p><strong>9:00 &#8211; Ry Greenwald</strong></p>\n<p><strong>9:45 &#8211; Sarah &amp; Sofia</strong></p>\n<p><strong>10:30 &#8211; Liam Cunningham</strong></p>\n<p><a href=\"https://dice.fm/partner/tickets/event/nylww3-breaking-sound-nyc-at-brooklyn-music-kitchen-1229-29th-dec-brooklyn-music-kitchen-new-york-city-tickets?dice_id=11097984&amp;dice_channel=web&amp;dice_tags=organic&amp;dice_campaign=Calvin+Goldspink+dba+A+Mighty+Lamb+Production+LLC++&amp;dice_feature=mio_marketing&amp;_branch_match_id=1602709044461714188&amp;utm_source=web&amp;utm_campaign=Calvin+Goldspink+dba+A+Mighty+Lamb+Production+LLC&amp;utm_medium=mio_marketing&amp;_branch_referrer=H4sIAAAAAAAAA8soKSkottLXz8nMy9ZLyUxO1UvL1Q9LSkpKTjM2NbSwMLavK0pNSy0qysxLj08qyi8vTi2ydc4oys9NBQDLz4GjOwAAAA%3D%3D&amp;lng=en-US\"><strong>GET TICKETS HERE</strong></a></p>\n<p><strong>Doors Open at 6pm &#8211; Enjoy the BMK 5 star</strong> <strong><a href=\"https://qr.imenupro.com/1cqi-y\">Food and Cocktails Menu</a></strong>.</p>\n<p>2 Item Minimum</p>\n</div>\n</div>\n<div dir=\"ltr\">\n<div dir=\"ltr\"></div>\n</div>\n</div>\n</div>",
+   "excerpt": "",
+   "slug": "breaking-sound-presents-gemini-rose-christian-fodor-ry-greenwald-sarah-sofia-liam-cunningham",
+   "image": {
+    "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/12/LUZC.png",
+    "id": 8773,
+    "width": 1080,
+    "height": 1350,
+    "sizes": {
+     "medium": {
+      "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/12/LUZC-240x300.png",
+      "width": 240,
+      "height": 300
+     },
+     "large": {
+      "url": "https://brooklynmusickitchen.com/wp-content/uploads/2026/12/LUZC-819x1024.png",
+      "width": 819,
+      "height": 1024
+     }
+    }
+   },
+   "all_day": false,
+   "start_date": "2026-12-29 19:30:00",
+   "end_date": "2026-12-29 20:00:00",
+   "utc_start_date": "2026-12-30 00:30:00",
+   "utc_end_date": "2026-12-30 01:00:00",
+   "timezone": "America/New_York",
+   "timezone_abbr": "EST",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "$",
+    "currency_code": "USD\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=\t\t\t\t\t\t\tclass=",
+    "currency_position": "prefix",
+    "values": []
+   },
+   "website": "www.brooklynmusickitchen.com",
+   "hide_from_listings": false,
+   "featured": false,
+   "categories": [],
+   "venue": {
+    "id": 1785,
+    "venue": "Brooklyn Music Kitchen",
+    "address": "177 Vanderbilt Ave",
+    "city": "Brooklyn",
+    "state": null,
+    "zip": "11205",
+    "country": null
+   }
+  }
+ ],
+ "rest_url": "https://brooklynmusickitchen.com/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-12-25 00:00:00&end_date=2028-12-25 23:59:59&status=publish",
+ "total": 2,
+ "total_pages": 1
+}

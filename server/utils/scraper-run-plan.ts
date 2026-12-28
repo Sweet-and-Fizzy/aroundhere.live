@@ -14,6 +14,18 @@ export interface RunCandidate {
 }
 
 /**
+ * The scrapers the nightly run starts: those switched on. A switched-off one
+ * can still be run by hand from the admin pages, to try it before it is on.
+ */
+export function onSchedule<T extends { config: { name: string; enabled: boolean } }>(scrapers: T[]): T[] {
+  const on = scrapers.filter(scraper => scraper.config.enabled)
+  for (const scraper of scrapers) {
+    if (!scraper.config.enabled) console.log(`[Cron] Skipping ${scraper.config.name}: switched off`)
+  }
+  return on
+}
+
+/**
  * Public regions first. Within each group the longest since its last run goes
  * first, so whatever the time limit cut off last time is at the front next time.
  */

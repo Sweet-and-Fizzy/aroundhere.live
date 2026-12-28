@@ -21,6 +21,8 @@ import { StoneChurchScraper } from '../../scrapers/venues/stone-church'
 import { MarigoldBrattleboroScraper } from '../../scrapers/venues/marigold-brattleboro'
 import { LuthiersScraper } from '../../scrapers/venues/luthiers'
 import { FameScraper } from '../../scrapers/venues/fame'
+import { cityScrapers } from '../../scrapers/city-scrapers'
+import { scraperSource } from '../../scrapers/scraper-source'
 import { recordScraperSuccess } from '../../utils/scraper-run-status'
 
 // Map of venue slugs to scraper classes
@@ -37,6 +39,7 @@ const scraperRegistry: Record<string, () => BaseScraper> = {
   'marigold-brattleboro': () => new MarigoldBrattleboroScraper(),
   'luthiers-coop': () => new LuthiersScraper(),
   'fame': () => new FameScraper(),
+  ...Object.fromEntries(cityScrapers.map(scraper => [scraper.config.venueSlug, () => scraper])),
 }
 
 // Export list of venue slugs that have hardcoded scrapers
@@ -91,32 +94,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Get or create a source for tracking
-    let source = await prisma.source.findFirst({
-      where: {
-        type: 'SCRAPER',
-        name: { contains: venue.name },
-      },
-    })
-
-    if (!source) {
-      // Create a source record for this hardcoded scraper
-      source = await prisma.source.create({
-        data: {
-          name: `${venue.name} (Hardcoded)`,
-          slug: `${venue.slug}-hardcoded`,
-          type: 'SCRAPER',
-          website: scraper.config.url,
-          isActive: true,
-          priority: scraper.config.priority || 10,
-          config: {
-            venueId: venue.id,
-            venueSlug: venue.slug,
-            hardcoded: true,
-          },
-        },
-      })
-    }
+    const source = await scraperSource(prisma, scraper.config, venue)
 
     // Save events
     const venueData = { id: venue.id, regionId: venue.regionId }
@@ -128,7 +106,8 @@ export default defineEventHandler(async (event) => {
       venueData,
       sourceData,
       scraper.config.defaultAgeRestriction,
-      result.failedUrls
+      result.failedUrls,
+      result.listedThrough
     )
 
     // Classify newly saved events
