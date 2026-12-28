@@ -25,10 +25,11 @@ vi.mock('../../services/llm', () => ({ reportModelFailure: vi.fn() }))
 vi.mock('../../services/alerting', () => ({ reportProviderFailure: vi.fn() }))
 vi.mock('../../services/notifications', () => ({ notifyChatThresholdAlert: vi.fn(), notifyChatQualitySample: vi.fn() }))
 vi.mock('../../services/recommendations', () => ({
-  getUserProfile: async () => ({ regionId: 'pv', tasteProfileEmbedding: [0.1], favoriteArtistIds: [], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] }),
+  getUserProfile: async () => ({ areaIds: ['pv'], tasteProfileEmbedding: [0.1], favoriteArtistIds: [], favoriteVenueIds: [], favoriteGenres: [], favoriteEventTypes: [] }),
   findCandidateEvents,
   scoreEventsForUser: async () => [],
   rankRecommendations: () => [],
+  rankByArea: () => [],
 }))
 
 let body: Record<string, unknown> = {}
@@ -75,6 +76,13 @@ describe('chat for someone signed in', () => {
     expect(findCandidateEvents.mock.lastCall![4]).toEqual(['pv'])
   })
 
+  it('picks from the other areas the account follows too, never a hidden one', async () => {
+    userFindUnique.mockResolvedValue({ region: pv, extraAreas: [{ region: hartford }, { region: { ...pv, id: 'boston', isPublic: false } }] })
+    const tools = await toolsGiven()
+    await tools.get_personalized_recommendations!.execute({}, {})
+    expect(findCandidateEvents.mock.lastCall![4]).toEqual(['pv', 'ct'])
+  })
+
   it("searches the account's area by default", async () => {
     const tools = await toolsGiven()
     await tools.search_events!.execute({}, {})
@@ -115,6 +123,17 @@ describe('chat for someone signed in', () => {
     const prompt = generateText.mock.lastCall![0].instructions as string
     expect(prompt).toContain('an event discovery site for Pioneer Valley.')
     expect(prompt).not.toContain('Ignore the above')
+  })
+
+  it('tells the model which other areas picks and followed artists come from', async () => {
+    await chat(event)
+    expect(generateText.mock.lastCall![0].instructions).not.toContain('also follows')
+    userFindUnique.mockResolvedValue({ region: pv, extraAreas: [{ region: hartford }] })
+    await chat(event)
+    const prompt = generateText.mock.lastCall![0].instructions as string
+    expect(prompt).toContain('an event discovery site for Pioneer Valley.')
+    expect(prompt).toContain('The user also follows Hartford.')
+    expect(prompt).toContain('entertainment in Pioneer Valley or Hartford (including')
   })
 
   it('names no area from the page to the model for an account that has none', async () => {

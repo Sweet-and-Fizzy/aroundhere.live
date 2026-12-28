@@ -195,3 +195,90 @@ it('keeps a busy week small enough that Gmail, which cuts emails off at about 10
   // Leaves room for picks and saved events
   expect(html.length).toBeLessThan(80_000)
 })
+
+describe('the weekly email for an account that follows other areas too', () => {
+  const several = {
+    ...nothing,
+    areaName: 'Pioneer Valley',
+    fullWeekendListings: listings,
+    alsoCovers: ['Boston', 'Cambridge & Somerville', 'Brooklyn'],
+    otherAreas: [
+      { name: 'Boston', path: '/?regions=boston&dateStart=2026-12-23&dateEnd=2026-12-30' },
+      { name: 'Cambridge & Somerville', path: '/?regions=cambridge-and-somerville&dateStart=2026-12-23&dateEnd=2026-12-30' },
+    ],
+  }
+
+  it('says which area is listed in full and which others the picks cover', async () => {
+    const { html, text } = await sent(several)
+    expect(html).toContain('Listings for Pioneer Valley. Picks and artists you follow also cover Boston, Cambridge &amp; Somerville and Brooklyn.')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/account\/profile"[^>]*><span[^>]*>Change your areas<\/span><\/a>/)
+    expect(text).toContain('Listings for Pioneer Valley. Picks and artists you follow also cover Boston, Cambridge & Somerville and Brooklyn. Change your areas: https://x.test/account/profile')
+  })
+
+  it('links to the week in each of the others', async () => {
+    const { html, text } = await sent(several)
+    expect(html).toContain('This week in your other areas:')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/\?regions=boston&(amp;)?dateStart=2026-12-23&(amp;)?dateEnd=2026-12-30"[^>]*>(<span[^>]*>)?Boston/)
+    expect(html).toContain('Cambridge &amp; Somerville')
+    expect(html).not.toContain('Cambridge & Somerville')
+    expect(text).toContain('This week in your other areas:\nBoston: https://x.test/?regions=boston&dateStart=2026-12-23&dateEnd=2026-12-30')
+  })
+
+  it('groups the picks from each of the others under its name, with its link', async () => {
+    const at = (id: string, title: string) => ({ event: { id, title, slug: id, startsAt: new Date('2026-12-26T01:00:00Z'), coverCharge: null, summary: null, eventType: 'MUSIC', imageUrl: null, venue: { name: 'The Venue', city: 'Boston' }, artists: [] }, explanation: 'Loud guitars.' })
+    const [boston, cambridge] = several.otherAreas
+    const { html, text, subject } = await sent({ ...several, weekendPicks: [at('n', 'Near Band')], otherAreas: [
+      { ...boston!, picks: [at('b1', 'Boston Band')] },
+      cambridge!,
+      { name: 'Brooklyn', path: null, picks: [at('k1', 'Brooklyn Band')] },
+    ] })
+    expect(subject).toContain('3 picks for you')
+    for (const body of [html, text]) {
+      const order = ['Near Band', 'icks in Boston', 'Boston Band', 'icks in Brooklyn', 'Brooklyn Band', 'Local Band', 'This week in your other areas'].map(words => body.toLowerCase().indexOf(words.toLowerCase()))
+      expect(order).not.toContain(-1)
+      expect(order).toEqual([...order].sort((a, b) => a - b))
+      expect(body).toContain('Loud guitars.')
+      // Linked where its picks are, so not again at the end
+      expect(body.match(/regions=boston/g)).toHaveLength(1)
+      expect(body.match(/regions=cambridge/g)).toHaveLength(1)
+      expect(body).not.toContain('regions=brooklyn')
+    }
+    expect(html).toContain('See the week in Boston')
+    expect(text).toContain('See the week in Boston: https://x.test/?regions=boston')
+  })
+
+  it('says artists they follow are playing around their areas', async () => {
+    const event = { id: 'f', title: 'A Band I Follow', slug: 'a-band', startsAt: new Date('2026-12-26T01:00:00Z'), coverCharge: null, summary: null, eventType: 'MUSIC', imageUrl: null, venue: { name: 'The Sinclair', city: 'Cambridge' }, artists: [] }
+    const { html } = await sent({ ...several, favoriteArtistEvents: [{ event }] })
+    expect(html).toContain('Playing around your areas soon.')
+  })
+
+  it('still links to them when its own area has nothing on', async () => {
+    const { html, text } = await sent({ ...several, fullWeekendListings: [] })
+    expect(html).toContain('This week in your other areas:')
+    expect(text).toContain('This week in your other areas:')
+    for (const body of [html, text]) {
+      expect(body).toContain("Here's what's on this week in the other areas you follow.")
+      expect(body).not.toContain('happening this week in your area')
+    }
+  })
+
+  it('does not promise listings for its own area when there are none', async () => {
+    const event = { id: 'f', title: 'A Band', slug: 'a-band', startsAt: new Date('2026-12-26T01:00:00Z'), coverCharge: null, summary: null, eventType: 'MUSIC', imageUrl: null, venue: { name: 'The Sinclair', city: 'Cambridge' }, artists: [] }
+    const { html, text } = await sent({ ...several, fullWeekendListings: [], favoriteArtistEvents: [{ event }] })
+    expect(html).toContain('Here is 1 event picked for you.')
+    expect(text).toContain('Here are events picked for you.')
+    send.mockClear()
+    const saved = await sent({ ...several, fullWeekendListings: [], favoriteArtistEvents: [{ event }], upcomingAttendanceEvents: [savedEvent] })
+    expect(saved.html).toContain('You have 1 upcoming event, plus 1 event picked for you.')
+    for (const body of [html, text, saved.html, saved.text]) expect(body).not.toContain("the week's listings")
+  })
+
+  it('says nothing of other areas to an account with one', async () => {
+    const { html, text } = await sent({ ...nothing, areaName: 'Pioneer Valley', fullWeekendListings: listings })
+    for (const body of [html, text]) {
+      expect(body).not.toContain('other areas')
+      expect(body).not.toContain('also cover')
+    }
+  })
+})

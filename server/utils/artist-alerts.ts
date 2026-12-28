@@ -100,7 +100,7 @@ export function alertRecipientWhere(): Prisma.UserWhereInput {
 // Upcoming shows the public events list would list (approved, not cancelled,
 // classified, not private, in a public area), of every kind and not music
 // alone, from sources whose alerts are not paused
-function listableShows(now: Date, kept: { regionId?: string; favoriteArtistIds?: string[] }): Prisma.EventWhereInput[] {
+function listableShows(now: Date, kept: { regionIds?: string[]; favoriteArtistIds?: string[] }): Prisma.EventWhereInput[] {
   return [
     ...eventFilterConditions({ startDate: now, musicOnly: false, nonMusicOnly: false, ...kept }),
     // A source can have its alerts paused; a show with no source cannot
@@ -109,19 +109,19 @@ function listableShows(now: Date, kept: { regionId?: string; favoriteArtistIds?:
 }
 
 /**
- * Shows this account has not been alerted about: upcoming, in its area, with
+ * Shows this account has not been alerted about: upcoming, in an area it follows, with
  * an artist it follows on the bill, and listable as the public events list
  * would list them. `artistIds` must not be empty.
  */
 export function unsentShowsWhere(input: {
   userId: string
-  areaId: string
+  areaIds: string[]
   artistIds: string[]
   now: Date
 }): Prisma.EventWhereInput {
   return {
     AND: [
-      ...listableShows(input.now, { regionId: input.areaId, favoriteArtistIds: input.artistIds }),
+      ...listableShows(input.now, { regionIds: input.areaIds, favoriteArtistIds: input.artistIds }),
       // One alert per account and show
       { artistAlerts: { none: { userId: input.userId } } },
     ],

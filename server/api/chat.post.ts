@@ -10,7 +10,7 @@ import { reportProviderFailure } from '../services/alerting'
 import { createChatTools } from '../mcp/tools'
 import { validateConversation, sanitizeMessages } from '../utils/chat-validation'
 import { getChatSystemPrompt } from '../utils/chat-system-prompt'
-import { chatArea } from '../utils/account-area'
+import { accountAreas, chatArea } from '../utils/account-area'
 import {
   notifyChatThresholdAlert,
   notifyChatQualitySample,
@@ -56,7 +56,9 @@ export default defineEventHandler(async (event) => {
   // Create tools with user context for personalized features, kept to the
   // account's area for someone signed in and the area on the page for a visitor
   const area = await chatArea(prisma, { userId, role: session?.user?.role as string | undefined }, regionSlug)
-  const tools = createChatTools(userId, area)
+  // Picks and followed artists cover every area the account follows, as on the site
+  const followed = userId ? await accountAreas(prisma, userId) : []
+  const tools = createChatTools(userId, area, followed.length > 0 ? followed.map(one => one.id) : undefined)
   // The model is told the same area its tools use. The name the page sent is
   // only a fallback for a visitor on a page with no area.
   const promptAreaName = area?.name ?? (userId ? undefined : regionName)
@@ -93,7 +95,7 @@ export default defineEventHandler(async (event) => {
     // Use AI SDK's generateText with tools
     const result = await generateText({
       model: anthropic(CHAT_MODEL),
-      instructions: getChatSystemPrompt(promptAreaName, isLoggedIn, timezone),
+      instructions: getChatSystemPrompt(promptAreaName, isLoggedIn, timezone, followed.slice(1).map(one => one.name)),
       messages: cleanMessages.map((m) => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,

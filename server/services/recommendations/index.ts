@@ -72,7 +72,7 @@ import { repeatKey } from './repeats'
 import type { Prisma } from '@prisma/client'
 import { EVENT_TYPE_LABELS } from '../../../shared/utils/eventTypeLabels'
 import { prisma } from '../../utils/prisma'
-import { accountArea } from '../../utils/account-area'
+import { accountAreas } from '../../utils/account-area'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
 
 // Minimum confidence to include in recommendations
@@ -103,6 +103,7 @@ export interface ScoredEvent {
     canonicalGenres: string[]
     eventType: string | null
     isMusic?: boolean | null
+    regionId?: string
     imageUrl: string | null
     locationName?: string | null
     locationCity?: string | null
@@ -123,9 +124,9 @@ export interface ScoredEvent {
 
 export interface UserProfile {
   id: string
-  // The account's area: null when none is chosen, or when the one stored is
-  // hidden, retired or the holding region
-  regionId: string | null
+  // The areas the account follows, its own first: none when it has not chosen
+  // one, or when the one stored is hidden, retired or the holding region
+  areaIds: string[]
   tasteProfileEmbedding: number[] | null
   favoriteVenueIds: string[]
   favoriteGenres: string[]
@@ -145,13 +146,11 @@ export interface UserProfile {
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   const user = await prisma.$queryRaw<Array<{
     id: string
-    regionId: string | null
     tasteProfileEmbedding: string | null
     interestDescription: string | null
   }>>`
     SELECT
       id,
-      "regionId",
       "tasteProfileEmbedding"::text as "tasteProfileEmbedding",
       "interestDescription"
     FROM users
@@ -162,7 +161,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
     return null
   }
 
-  const area = await accountArea(prisma, userId)
+  const areas = await accountAreas(prisma, userId)
 
   // Get favorite venue IDs
   const favoriteVenues = await prisma.userFavoriteVenue.findMany({
@@ -243,7 +242,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
 
   return {
     id: userId,
-    regionId: area?.id ?? null,
+    areaIds: areas.map(area => area.id),
     tasteProfileEmbedding: embedding,
     favoriteVenueIds: favoriteVenues.map((v) => v.venueId),
     favoriteGenres: favoriteGenres.map((g) => g.genre),
@@ -265,7 +264,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
  * Scoring will determine which events are best.
  *
  * Candidates come only from the areas given: the area on the page, or the
- * account's own. With no area there are no candidates, never every area's.
+ * account's. With no area there are no candidates, never every area's.
  *
  * They are music, plus anything of the kinds of event the person chose.
  */
@@ -337,6 +336,7 @@ export async function findCandidateEvents(
       canonicalGenres: true,
       eventType: true,
       isMusic: true,
+      regionId: true,
       summary: true,
       imageUrl: true,
       locationName: true,
@@ -372,6 +372,7 @@ export async function findCandidateEvents(
     canonicalGenres: e.canonicalGenres,
     eventType: e.eventType,
     isMusic: e.isMusic,
+    regionId: e.regionId,
     summary: e.summary,
     imageUrl: e.imageUrl,
     venue: e.venue,
@@ -707,6 +708,17 @@ export function rankRecommendations(
 }
 
 /**
+ * The best picks from several areas, best first. The areas take turns, the
+ * account's own first, so a busy one does not have every place.
+ */
+export function rankByArea(scoredEvents: ScoredEvent[], areaIds: string[], minScore = 0.15, maxResults = 10): ScoredEvent[] {
+  if (areaIds.length < 2) return rankRecommendations(scoredEvents, minScore, maxResults)
+  const lists = areaIds.map(id => rankRecommendations(scoredEvents.filter(e => e.event.regionId === id), minScore, maxResults))
+  const inTurn = Array.from({ length: maxResults }, (_, turn) => lists.flatMap(list => list[turn] ?? [])).flat()
+  return withMusicShare(inTurn, maxResults).sort((a, b) => b.score - a.score)
+}
+
+/**
  * Find events featuring favorite artists (deterministic section), in the
  * account's area only: a touring artist's date in another city is left out,
  * and an account with no area gets none.
@@ -715,12 +727,13 @@ export async function findFavoriteArtistEvents(
   userId: string,
   startDate: Date,
   endDate: Date,
-  areaId: string | null
+  areaIds: string[]
 ): Promise<{
   event: ScoredEvent['event']
   matchedArtists: string[]
+  matchedArtistIds: string[]
 }[]> {
-  if (!areaId) {
+  if (areaIds.length === 0) {
     return []
   }
 
@@ -741,7 +754,7 @@ export async function findFavoriteArtistEvents(
   const artistNameMap = new Map(favorites.map((f) => [f.artistId, f.artist.name]))
 
   const whereClause: Prisma.EventWhereInput = {
-    regionId: areaId,
+    regionId: { in: areaIds },
     startsAt: {
       gte: startDate,
       lte: endDate,
@@ -817,6 +830,7 @@ export async function findFavoriteArtistEvents(
         venue: e.venue,
         artists: e.eventArtists.slice(0, 3).map((ea) => ({ id: ea.artist.id, name: ea.artist.name })),
       },
+      matchedArtistIds,
       matchedArtists: matchedArtistIds
         .map((id) => artistNameMap.get(id))
         .filter((name): name is string => !!name),

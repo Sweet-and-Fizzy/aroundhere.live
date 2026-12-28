@@ -34,6 +34,7 @@ model Region {
   users     User[]
   playlists SpotifyPlaylist[]
   towns     RegionTown[]
+  alsoFollowedBy UserExtraArea[]
 
   @@map("regions")
 }
@@ -412,6 +413,8 @@ model User {
   // User's region (for filtering recommendations)
   regionId      String?
   region        Region?  @relation(fields: [regionId], references: [id])
+  // Other areas whose events its picks and artist emails cover too
+  extraAreas    UserExtraArea[]
 
   // Notification preferences
   emailNotifications      Boolean  @default(true)
@@ -812,7 +815,7 @@ model RecommendationLog {
   userId              String
   eventId             String
   sentAt              DateTime @default(now())
-  recommendationType  String   // FAVORITE_ARTIST, AI_WEEKEND_PICK, AI_COMING_UP
+  recommendationType  String   // FAVORITE_ARTIST, AI_WEEKEND_PICK, AI_COMING_UP, AI_OTHER_AREA
   confidenceScore     Float    // 0-1 confidence in the recommendation
   matchReason         String   // Human-readable explanation
 
@@ -1013,6 +1016,20 @@ model VenueModerator {
 
   @@unique([venueId, userId])
   @@map("venue_moderators")
+}
+
+// An area an account follows besides its own (User.regionId)
+model UserExtraArea {
+  userId    String
+  regionId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  region Region @relation(fields: [regionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, regionId])
+  @@index([regionId])
+  @@map("user_extra_areas")
 }
 
 // Last outcome of each /api/cron/* job, recorded by server/plugins/cron-monitor.ts

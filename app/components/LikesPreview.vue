@@ -2,6 +2,7 @@
 // The coming week's picks for what the person likes, kept up to date as they
 // change it. The page calls `refresh` after each change is saved.
 import type { Event } from '~/composables/useEvents'
+import { allPicksPath } from '~/lib/accountArea'
 import { inDateOrder, likesPreview } from '~/lib/likesPreview'
 
 const props = defineProps<{
@@ -12,6 +13,9 @@ const props = defineProps<{
   /** The Wednesday email is on and reaches this account */
   getsEmail: boolean
 }>()
+
+const { preferences } = useAccountPreferences()
+const areas = computed(() => preferences.value?.followedAreas ?? [])
 
 type Pick = Event & { reasons: string[] }
 
@@ -81,7 +85,7 @@ const shown = computed(() => props.anyLikes ? picks.value ?? [] : [])
         view-mode="compact"
         :day-heading-level="3"
         :recommendation-reasons="reasons"
-        hide-venue
+        :hide-venue="areas.length < 2"
       />
       <p v-else-if="picks && !updating && !failed">
         Nothing this week matches yet.<template v-if="getsEmail">
@@ -104,7 +108,7 @@ const shown = computed(() => props.anyLikes ? picks.value ?? [] : [])
         class="mt-4"
       >
         <NuxtLink
-          to="/?myEvents=recommended"
+          :to="allPicksPath(areas)"
           class="look-link"
         >See all your picks</NuxtLink>
       </p>
@@ -116,5 +120,32 @@ const shown = computed(() => props.anyLikes ? picks.value ?? [] : [])
 /* The column is too narrow to cut titles to one line */
 .likes-picks :deep(.look-row-title) {
   white-space: normal;
+}
+
+/* Nor is there room beside the title for where it is, shown when picks come
+   from several areas: it goes underneath, as on a phone */
+.likes-picks :deep(.look-row:not(.look-row-no-venue)) {
+  grid-template-columns: 4.4rem minmax(0, 1fr) 3.5rem;
+  row-gap: 1px;
+  align-items: start;
+}
+
+.likes-picks :deep(.look-row-price) {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.likes-picks :deep(.look-row-venue) {
+  grid-column: 2 / -1;
+  white-space: normal;
+  color: var(--look-mute);
+}
+
+.likes-picks :deep(.look-row-town-inline) {
+  display: inline;
+}
+
+.likes-picks :deep(.look-row-town) {
+  display: none;
 }
 </style>

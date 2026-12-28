@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { PrismaClient } from '@prisma/client'
 import { HOLDING_REGION_SLUG } from '../geo'
-import { accountArea, needsAreaStep, chatArea, usableArea, usableAreaIds } from '../account-area'
+import { accountArea, accountAreas, areasOf, needsAreaStep, chatArea, usableArea, usableAreaIds } from '../account-area'
 
 const pv = { id: 'pv', name: 'Pioneer Valley', slug: 'pioneer-valley', timezone: 'America/New_York', isActive: true, isPublic: true }
 
@@ -33,6 +33,39 @@ describe('usableArea', () => {
 
   it('is nothing for the holding region, even if it were made public', () => {
     expect(usableArea({ ...pv, slug: HOLDING_REGION_SLUG })).toBeNull()
+  })
+})
+
+describe('areasOf', () => {
+  const boston = { ...pv, id: 'boston', name: 'Boston', slug: 'boston' }
+  const brooklyn = { ...pv, id: 'brooklyn', name: 'Brooklyn', slug: 'brooklyn' }
+  const follows = (...regions: Array<typeof pv>) => ({ region: pv, extraAreas: regions.map(region => ({ region })) })
+
+  it("is the account's own area, then the others it follows", () => {
+    expect(areasOf(follows(boston, brooklyn)).map(area => area.id)).toEqual(['pv', 'boston', 'brooklyn'])
+  })
+
+  it('leaves out one that is hidden, retired or the holding region', () => {
+    const areas = areasOf(follows({ ...boston, isPublic: false }, { ...brooklyn, isActive: false }, { ...boston, id: 'other', slug: HOLDING_REGION_SLUG }))
+    expect(areas.map(area => area.id)).toEqual(['pv'])
+  })
+
+  it('names its own area once', () => {
+    expect(areasOf(follows(pv, boston)).map(area => area.id)).toEqual(['pv', 'boston'])
+  })
+
+  it('is empty without a usable area of its own, whatever else it follows', () => {
+    expect(areasOf({ ...follows(boston), region: null })).toEqual([])
+    expect(areasOf({ ...follows(boston), region: { ...pv, isPublic: false } })).toEqual([])
+    expect(areasOf(null)).toEqual([])
+  })
+})
+
+describe('accountAreas', () => {
+  it('reads the areas of one account', async () => {
+    userFindUnique.mockResolvedValue({ region: pv, extraAreas: [{ region: { ...pv, id: 'boston', slug: 'boston' } }] })
+    expect((await accountAreas(prisma, 'u1')).map(area => area.id)).toEqual(['pv', 'boston'])
+    expect(userFindUnique.mock.lastCall![0].where).toEqual({ id: 'u1' })
   })
 })
 

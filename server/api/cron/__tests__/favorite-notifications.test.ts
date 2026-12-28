@@ -278,6 +278,38 @@ describe('who gets an artist alert', () => {
   })
 })
 
+describe('an account that follows other areas too', () => {
+  const boston = { ...pv, id: 'boston', name: 'Boston', slug: 'boston' }
+  const inBoston = (id: string, over = {}) => show(id, { regionId: 'boston', region: boston, ...over })
+
+  it('is told about shows in each of them, in one email', async () => {
+    users = [account('u1', { extraAreas: [{ region: boston }] })]
+    events = [show('e1'), inBoston('e2'), show('e3', { regionId: 'nyc', region: { ...pv, id: 'nyc' } })]
+    await run({})
+    expect(sendFavoriteNotificationEmail).toHaveBeenCalledOnce()
+    expect(allShowsSent().sort()).toEqual(['e1', 'e2'])
+    expect(sendFavoriteNotificationEmail.mock.lastCall![1].severalAreas).toBe(true)
+  })
+
+  it('is told nothing about one that is hidden', async () => {
+    const hidden = { ...boston, isPublic: false }
+    users = [account('u1', { extraAreas: [{ region: hidden }] })]
+    events = [inBoston('e2', { region: hidden })]
+    await run({})
+    expect(sendFavoriteNotificationEmail).not.toHaveBeenCalled()
+  })
+
+  it('has older shows in each of them set aside, and nobody else does', async () => {
+    query = { since: '2026-12-22' }
+    users = [account('u1', { extraAreas: [{ region: boston }] }), account('u2')]
+    events = [inBoston('e2', { createdAt: new Date('2026-12-01T00:00:00Z') })]
+    await run({})
+    expect(recorded('u1')).toEqual(['e2'])
+    expect(recorded('u2')).toEqual([])
+    expect(sendFavoriteNotificationEmail).not.toHaveBeenCalled()
+  })
+})
+
 describe('which shows an alert lists', () => {
   it('lists upcoming shows by followed artists in the account\'s area, with what the email needs', async () => {
     events = [show('e1', { imageUrl: 'https://img.test/e1.jpg', eventArtists: [{ artistId: 'a1' }, { artistId: 'zz' }] })]
@@ -286,6 +318,7 @@ describe('which shows an alert lists', () => {
     expect(email).toBe('u1@example.com')
     expect(data.userId).toBe('u1')
     expect(data.moreCount).toBe(0)
+    expect(data.severalAreas).toBe(false)
     expect(data.events).toEqual([expect.objectContaining({
       id: 'e1',
       title: 'Show e1',

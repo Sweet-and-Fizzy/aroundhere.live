@@ -4,7 +4,7 @@ import { setCacheHeaders } from '../../utils/cache'
 import { fromZonedTime } from 'date-fns-tz'
 import { getUserProfile, findCandidateEvents, scoreEventsForUser } from '../../services/recommendations'
 import { parseEventListQuery, eventFilterConditions, favoritesNeedAccountArea } from '../../utils/event-query'
-import { accountArea, usableAreaIds, USABLE_AREA } from '../../utils/account-area'
+import { accountAreas, usableAreaIds, USABLE_AREA } from '../../utils/account-area'
 import { mapAreaOf, mapAreaVenues } from '../../utils/map-area'
 import { isKindAskedFor } from '../../utils/event-kinds'
 import { regionAccess, visibleRegionIds } from '../../utils/region-visibility'
@@ -69,10 +69,10 @@ export default defineEventHandler(async (event) => {
     const recommendEndDate = endDate || new Date(startDate.getTime() + 30 * 24 * 60 * 60 * 1000)
 
     // Picks come from the area on the page (only a public, active one counts)
-    // and, where there is none, from the account's own area. With neither
+    // and, where there is none, from the areas the account follows. With neither
     // there are no picks. A map area is the place when there is one: picks
     // come from the areas its venues are in and are kept to those venues
-    // below, and the account's area is not used in its place.
+    // below, and the account's areas are not used in its place.
     let areaIds: string[]
     if (mapVenues) {
       const regionIds = [...new Set(mapVenues.map(venue => venue.regionId).filter((id): id is string => !!id))]
@@ -87,8 +87,8 @@ export default defineEventHandler(async (event) => {
       }
     } else {
       areaIds = await usableAreaIds(prisma, { slugs: filters.regions, id: regionId })
-      if (areaIds.length === 0 && userProfile.regionId) {
-        areaIds = [userProfile.regionId]
+      if (areaIds.length === 0) {
+        areaIds = userProfile.areaIds
       }
     }
 
@@ -173,9 +173,9 @@ export default defineEventHandler(async (event) => {
     filters.regionIds = await visibleRegionIds(prisma, filters.regions, access)
   }
 
-  // The favorite artist and genre switches fall back to the account's area
+  // The favorite artist and genre switches fall back to the account's areas
   if (favoritesNeedAccountArea(filters)) {
-    filters.accountAreaId = userId ? (await accountArea(prisma, userId))?.id ?? null : null
+    filters.accountAreaIds = userId ? (await accountAreas(prisma, userId)).map(area => area.id) : []
     setHeader(event, 'Cache-Control', 'private, no-store')
   }
 

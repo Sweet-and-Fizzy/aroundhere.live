@@ -29,6 +29,7 @@
  *   Find user IDs via the database or check server logs for previous sends.
  */
 
+import type { EventType, Prisma } from '@prisma/client'
 import { addDays } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { weeklyListingDays } from '../../../shared/utils/weeklyListing'
@@ -45,10 +46,10 @@ import {
   rankRecommendations,
   findFavoriteArtistEvents,
 } from '../../services/recommendations'
-import { repeatKey } from '../../services/recommendations/repeats'
-import { curateMultipleSections, type CuratedEvent } from '../../services/recommendations/ai-curator'
+import { actKeys, repeatKey } from '../../services/recommendations/repeats'
+import { curateEvents, curateMultipleSections, type CuratedEvent } from '../../services/recommendations/ai-curator'
 import { listableEventWhere } from '../../services/recommendations/listing-region'
-import { AREA_SELECT, usableArea } from '../../utils/account-area'
+import { areasOf, FOLLOWED_AREAS_SELECT } from '../../utils/account-area'
 
 interface WeekendListingEvent {
   time: string
@@ -80,6 +81,9 @@ interface UpcomingAttendanceEvent {
   } | null
   status: 'INTERESTED' | 'GOING'
 }
+
+/** Another area an account follows: its picks, and the site's page for its week when something is on. */
+interface OtherAreaPicks { name: string; path: string | null; picks: CuratedEvent[] }
 
 export default defineEventHandler(async (event) => {
   // Verify cron authentication
@@ -144,7 +148,7 @@ export default defineEventHandler(async (event) => {
       lastRecommendationSent: true,
       areaPromptSentAt: true,
       regionId: true,
-      region: { select: AREA_SELECT },
+      ...FOLLOWED_AREAS_SELECT,
     } as const
 
     const users = await prisma.user.findMany({
@@ -169,8 +173,11 @@ export default defineEventHandler(async (event) => {
           continue
         }
 
-        // The account's own area, or none. Nothing below guesses one.
-        const area = usableArea(user.region)
+        // The account's own area, whose week is listed in full, and any others
+        // it follows. With none, nothing below guesses one.
+        const areas = areasOf(user)
+        const areaIds = areas.map(followed => followed.id)
+        const [area, ...others] = areas
 
         // No area: no listings or picks from anywhere. The account is asked
         // once to choose one, and not again until it has.
@@ -233,9 +240,9 @@ export default defineEventHandler(async (event) => {
           continue
         }
 
-        // Section 1: Favorite artist events (deterministic), in the account's area
+        // Section 1: Favorite artist events (deterministic), in the areas the account follows
         // Use 'now' to exclude events that have already started
-        const favoriteArtistEvents = await findFavoriteArtistEvents(user.id, now, favoriteArtistsEnd, area.id)
+        const favoriteArtistEvents = await findFavoriteArtistEvents(user.id, now, favoriteArtistsEnd, areaIds)
 
         // Track event IDs for deduplication across sections
         // Include attended events (interested/going) so we don't recommend what they already know about
@@ -308,7 +315,7 @@ export default defineEventHandler(async (event) => {
         }
 
         // The person's own saved events, and a lookup of their status by event
-        const { events: upcomingAttendanceEvents, statusByEvent: attendanceMap } = await upcomingAttendance(user.id, todayStart)
+        const { events: upcomingAttendanceEvents, statusByEvent: attendanceMap, acts: savedActs } = await upcomingAttendance(user.id, todayStart)
 
         // Section 4: Full week listings for the account's area
         // The next 7 days, of the kinds the person wants
@@ -345,12 +352,70 @@ export default defineEventHandler(async (event) => {
           },
         })
 
-        const { listed: wantedEvents, others } = splitByKind(allWeekendEvents, userProfile.favoriteEventTypes)
-        const otherKinds = otherKindsLine(others, {
+        const { listed: wantedEvents, others: kindsLeftOut } = splitByKind(allWeekendEvents, userProfile.favoriteEventTypes)
+        const otherKinds = otherKindsLine(kindsLeftOut, {
           areaSlug: area.slug,
           from: formatInTimeZone(now, area.timezone, 'yyyy-MM-dd'),
           to: lastDay,
         })
+
+        // The same week in each of the other areas, where something the person
+        // wants is on. The site leaves out events nobody has classified yet.
+        const chosen = userProfile.favoriteEventTypes as EventType[]
+        const wanted: Prisma.EventWhereInput[] = [
+          { isMusic: { not: null } },
+          ...(chosen.length > 0 ? [{ OR: [{ isMusic: true }, { eventType: { in: chosen } }] }] : []),
+        ]
+        // and a few picks from each, kept apart so that a busy area cannot take
+        // the places of what is nearby. Many areas share about a dozen places.
+        const otherAreas: OtherAreaPicks[] = []
+        const placesEach = Math.max(1, Math.min(3, Math.floor(12 / others.length)))
+        // An act in the email already, or saved for these weeks, is not picked again elsewhere
+        const shownActs = new Set([
+          ...savedActs.filter(act => act.startsAt <= comingUpEnd).flatMap(act => act.keys),
+          ...favoriteArtistEvents.flatMap(fav => fav.matchedArtistIds),
+          ...[...favoriteArtistEvents, ...weekendPicks, ...comingUpPicks].flatMap(pick => actKeys(pick.event)),
+        ])
+        for (const other of others) {
+          let picks: CuratedEvent[] = []
+          if (userProfile.tasteProfileEmbedding) {
+            const candidates = await findCandidateEvents(
+              weekendStart > now ? weekendStart : now,
+              comingUpEnd,
+              Array.from(usedEventIds),
+              50,
+              [other.id],
+              userProfile.favoriteEventTypes
+            )
+            const scored = await scoreEventsForUser(candidates.filter(e => !actKeys(e).some(key => shownActs.has(key))), userProfile)
+            const ranked = rankRecommendations(scored)
+            rankedCount += ranked.length
+            if (ranked.length > 0) {
+              const curated = await curateEvents(ranked, userProfile, { maxPicks: placesEach, sectionType: 'other_area' })
+              picks = curated.picks
+              results.tokensUsed += curated.tokensUsed
+              for (const key of picks.flatMap(pick => actKeys(pick.event))) shownActs.add(key)
+            }
+          }
+          const from = formatInTimeZone(now, other.timezone, 'yyyy-MM-dd')
+          const to = formatInTimeZone(addDays(now, 7), other.timezone, 'yyyy-MM-dd')
+          const something = await prisma.event.findFirst({
+            where: {
+              ...listableEventWhere,
+              AND: wanted,
+              regionId: other.id,
+              startsAt: { gte: now, lte: fromZonedTime(`${to}T23:59:59.999`, other.timezone) },
+            },
+            select: { id: true },
+          })
+          if (something || picks.length > 0) {
+            otherAreas.push({
+              name: other.name,
+              path: something ? `/?${new URLSearchParams({ regions: other.slug, dateStart: from, dateEnd: to })}` : null,
+              picks,
+            })
+          }
+        }
 
         // Grouped by day in the area's timezone, with each event's attendance
         const fullWeekendListings: WeekendDayListings[] = weeklyListingDays(wantedEvents, area.timezone).map(day => ({
@@ -359,21 +424,21 @@ export default defineEventHandler(async (event) => {
         }))
 
         // Check if we have any content to send
-        // Attendance alone is not enough - we need recommendations OR listings
+        // Attendance alone is not enough - we need recommendations OR listings, here or in another area it follows
         // Attendance is supplemental info shown alongside other content
-        const totalRecs = favoriteArtistEvents.length + weekendPicks.length + comingUpPicks.length
+        const totalRecs = favoriteArtistEvents.length + weekendPicks.length + comingUpPicks.length + otherAreas.reduce((sum, other) => sum + other.picks.length, 0)
         const totalListings = fullWeekendListings.reduce((sum, day) => sum + day.events.length, 0)
         const totalAttendance = upcomingAttendanceEvents.length
         const hasTasteProfile = !!userProfile.tasteProfileEmbedding
         const runSummary = describeRun({ hasTaste: hasTasteProfile, ranked: rankedCount, region: area, listings: totalListings })
-        if (totalRecs === 0 && totalListings === 0) {
+        if (totalRecs === 0 && totalListings === 0 && otherAreas.length === 0) {
           console.log(`[Weekly Recommendations] User ${user.email}: skipped, ${runSummary} (${totalAttendance} attendance events)`)
           results.usersSkipped++
           continue
         }
 
         console.log(
-          `[Weekly Recommendations] User ${user.email}: ${favoriteArtistEvents.length} favorites, ${weekendPicks.length} weekend, ${comingUpPicks.length} coming up, ${totalAttendance} attending, ${runSummary}`
+          `[Weekly Recommendations] User ${user.email}: ${favoriteArtistEvents.length} favorites, ${weekendPicks.length} weekend, ${comingUpPicks.length} coming up, ${otherAreas.reduce((sum, other) => sum + other.picks.length, 0)} in other areas, ${totalAttendance} attending, ${runSummary}`
         )
 
         if (dryRun) {
@@ -407,6 +472,8 @@ export default defineEventHandler(async (event) => {
               otherKinds,
               isFirstEmail: !user.lastRecommendationSent,
               areaName: area.name,
+              alsoCovers: others.map(other => other.name),
+              otherAreas,
               hasTasteProfile,
             })
             sent = outcome.success
@@ -459,6 +526,16 @@ export default defineEventHandler(async (event) => {
                 userId: user.id,
                 eventId: pick.event.id,
                 recommendationType: 'AI_COMING_UP',
+                confidenceScore: pick.score,
+                matchReason: pick.explanation,
+              })
+            }
+
+            for (const pick of otherAreas.flatMap(other => other.picks)) {
+              logsToCreate.push({
+                userId: user.id,
+                eventId: pick.event.id,
+                recommendationType: 'AI_OTHER_AREA',
                 confidenceScore: pick.score,
                 matchReason: pick.explanation,
               })
@@ -525,6 +602,7 @@ export default defineEventHandler(async (event) => {
 async function upcomingAttendance(userId: string, from: Date): Promise<{
   events: UpcomingAttendanceEvent[]
   statusByEvent: Map<string, 'INTERESTED' | 'GOING'>
+  acts: Array<{ startsAt: Date; keys: string[] }>
 }> {
   const records = await prisma.userEventAttendance.findMany({
     where: {
@@ -555,6 +633,7 @@ async function upcomingAttendance(userId: string, from: Date): Promise<{
               region: { select: { timezone: true } },
             },
           },
+          eventArtists: { select: { artistId: true } },
         },
       },
     },
@@ -564,6 +643,10 @@ async function upcomingAttendance(userId: string, from: Date): Promise<{
   })
 
   return {
+    acts: records.map(({ event }) => ({
+      startsAt: event.startsAt,
+      keys: actKeys({ title: event.title, artists: event.eventArtists.map(ea => ({ id: ea.artistId })) }),
+    })),
     statusByEvent: new Map(records.map(a => [a.eventId, a.status])),
     events: records.map(a => ({
       id: a.event.id,

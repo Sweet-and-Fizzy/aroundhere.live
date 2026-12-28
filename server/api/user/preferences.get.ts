@@ -1,7 +1,7 @@
 import prisma from '../../utils/prisma'
 import { HOLDING_REGION_SLUG } from '../../utils/geo'
 import { regionAccess } from '../../utils/region-visibility'
-import { usableArea } from '../../utils/account-area'
+import { areasOf } from '../../utils/account-area'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -38,6 +38,10 @@ export default defineEventHandler(async (event) => {
           isPublic: true,
         },
       },
+      extraAreas: {
+        select: { region: { select: { id: true, name: true, slug: true, isActive: true, isPublic: true } } },
+        orderBy: { region: { name: 'asc' } },
+      },
       // Notification preferences
       emailNotifications: true,
       notificationFrequency: true,
@@ -70,14 +74,19 @@ export default defineEventHandler(async (event) => {
     orderBy: { name: 'asc' },
   })
 
-  const { lastRecommendationSent, ...shown } = user
+  const { lastRecommendationSent, extraAreas, ...shown } = user
+  const followed = areasOf(user)
   return {
     ...shown,
+    // Areas chosen to include besides its own
+    extraAreaIds: extraAreas.map(extra => extra.region.id),
     // The first Wednesday email needs a confirmed address (weeklyRecipientWhere)
     weeklyEmailReaches: user.emailVerified || lastRecommendationSent != null,
     hasTasteProfile,
+    // The areas its picks and emails do cover, its own first
+    followedAreas: followed.map(({ id, name, slug }) => ({ id, name, slug })),
     // Whether email goes to this account's area; a hidden, retired or holding area gets none
-    areaGetsMail: !!usableArea(user.region),
+    areaGetsMail: followed.length > 0,
     availableRegions: regions,
   }
 })

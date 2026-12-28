@@ -78,14 +78,37 @@ export function areaPromptUrl(baseUrl: string): string {
   return `${baseUrl}${CHOOSE_AREA_PATH}`
 }
 
-// An account with an area is told which one each week, and where to change it.
-// `areaName` is the area as written in a sentence ("the Pioneer Valley").
-export function renderAreaNote(areaName: string, baseUrl: string): string {
-  return note(`Listings for ${escapeHtml(areaName)}. ${link(`${baseUrl}/account/profile`, 'Change your area')}`)
+const inWords = (names: string[]) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names)
+
+function areaNoteCopy(areaName: string, alsoCovers: string[]): { lead: string; link: string } {
+  return alsoCovers.length > 0
+    ? { lead: `Listings for ${areaName}. Picks and artists you follow also cover ${inWords(alsoCovers)}.`, link: 'Change your areas' }
+    : { lead: `Listings for ${areaName}.`, link: 'Change your area' }
 }
 
-export function areaNoteText(areaName: string, baseUrl: string): string {
-  return `Listings for ${areaName}. Change your area: ${baseUrl}/account/profile`
+// An account with an area is told which one each week, any others it follows,
+// and where to change them. `areaName` is the area as written in a sentence.
+export function renderAreaNote(areaName: string, baseUrl: string, alsoCovers: string[] = []): string {
+  const copy = areaNoteCopy(areaName, alsoCovers)
+  return note(`${escapeHtml(copy.lead)} ${link(`${baseUrl}/account/profile`, copy.link)}`)
+}
+
+export function areaNoteText(areaName: string, baseUrl: string, alsoCovers: string[] = []): string {
+  const copy = areaNoteCopy(areaName, alsoCovers)
+  return `${copy.lead} ${copy.link}: ${baseUrl}/account/profile`
+}
+
+/** The same week in the other areas an account follows: a link for each. */
+export interface OtherArea { name: string; path: string }
+const OTHER_AREAS_LEAD = 'This week in your other areas:'
+
+export function renderOtherAreas(areas: OtherArea[], baseUrl: string): string {
+  if (areas.length === 0) return ''
+  return note(`${OTHER_AREAS_LEAD} ${areas.map(area => link(`${baseUrl}${area.path}`, escapeHtml(area.name))).join(', ')}`)
+}
+
+export function otherAreasText(areas: OtherArea[], baseUrl: string): string {
+  return [OTHER_AREAS_LEAD, ...areas.map(area => `${area.name}: ${baseUrl}${area.path}`)].join('\n')
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {
@@ -106,14 +129,14 @@ export function interestsNoteText(hasTasteProfile: boolean, baseUrl: string): st
 
 /** HTML blocks for one email. A block that shouldn't show is an empty string. */
 export function weeklyEmailBlocks(
-  data: { isFirstEmail?: boolean; areaName: string; hasTasteProfile: boolean },
+  data: { isFirstEmail?: boolean; areaName: string; alsoCovers?: string[]; hasTasteProfile: boolean },
   hasListings: boolean,
   baseUrl: string,
 ): { intro: string; interestsNote: string } {
   return {
     intro: data.isFirstEmail ? renderFirstEmailIntro(hasListings ? data.areaName : null) : '',
     // The line naming the area sits quietly beside the interests note
-    interestsNote: `${renderInterestsNote(data.hasTasteProfile, baseUrl)}${renderAreaNote(data.areaName, baseUrl)}`,
+    interestsNote: `${renderInterestsNote(data.hasTasteProfile, baseUrl)}${renderAreaNote(data.areaName, baseUrl, data.alsoCovers)}`,
   }
 }
 

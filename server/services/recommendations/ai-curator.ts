@@ -12,6 +12,8 @@ import { MODELS } from '../llm/models'
 import { placesForOtherKinds, withMusicShare } from './music-share'
 import type { ScoredEvent, UserProfile } from './index'
 
+type SectionType = 'weekend' | 'coming_up' | 'other_area'
+
 export interface CuratedEvent {
   event: ScoredEvent['event']
   explanation: string
@@ -49,7 +51,7 @@ export async function curateEvents(
   userProfile: UserProfile,
   options: {
     maxPicks?: number
-    sectionType: 'weekend' | 'coming_up'
+    sectionType: SectionType
   }
 ): Promise<CurationResult> {
   const { maxPicks = 5, sectionType } = options
@@ -61,7 +63,7 @@ export async function curateEvents(
   // Pre-filter to top candidates by score
   const topCandidates = candidates
     .sort((a, b) => b.score - a.score)
-    .slice(0, maxPicks * 2) // Give AI more options to choose from
+    .slice(0, Math.max(maxPicks * 2, 10)) // More to choose from; all ten ranked, or the kinds that score low are cut
 
   if (topCandidates.length === 0) {
     return { picks: [], tokensUsed: 0 }
@@ -103,7 +105,7 @@ export async function curateEvents(
 
 function buildSystemPrompt(
   userProfile: UserProfile,
-  sectionType: 'weekend' | 'coming_up'
+  sectionType: SectionType
 ): string {
   const favoriteGenres = userProfile.favoriteGenres
   const favoriteKinds = userProfile.favoriteEventTypes.map(kind => EVENT_TYPE_LABELS[kind] ?? kind)
@@ -111,6 +113,8 @@ function buildSystemPrompt(
   let sectionContext = ''
   if (sectionType === 'weekend') {
     sectionContext = `These are potential weekend picks (Friday through Sunday). Focus on events that would make for a great night out.`
+  } else if (sectionType === 'other_area') {
+    sectionContext = `These are events over the next few weeks in another area this person follows, not the one they live nearest. Choose only ones worth the trip.`
   } else {
     sectionContext = `These are upcoming events for the next couple weeks. Help the user plan ahead for shows they shouldn't miss.`
   }

@@ -68,9 +68,9 @@ export function artistAlertFollowLine(title: string, matchedArtists: string[]): 
   return `You follow ${inSentence(artists)}`
 }
 
-/** The opening line: how many new shows, and whether one artist or several is behind them. */
-export function artistAlertIntro(showCount: number, artistCount: number): string {
+/** The opening line: how many new shows, whether one artist or several is behind them, and whether the account follows one area or several. */
+export function artistAlertIntro(showCount: number, artistCount: number, severalAreas = false): string {
   const shows = showCount === 1 ? 'a new show' : `${showCount} new shows`
   const several = artistCount > 1 || (artistCount === 0 && showCount > 1)
-  return `${several ? 'Artists you follow have' : 'An artist you follow has'} ${shows} in your area.`
+  return `${several ? 'Artists you follow have' : 'An artist you follow has'} ${shows} in your ${severalAreas ? 'areas' : 'area'}.`
 }

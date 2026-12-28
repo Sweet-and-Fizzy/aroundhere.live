@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The account's area: what it sees first, and what its emails and picks cover
 import { shallowRef } from 'vue'
+import { areaLabel } from '~/lib/accountArea'
 import { settingSaver, type SettingSaver } from '~/lib/accountSettings'
 
 const { preferences, save } = useAccountPreferences()
@@ -17,7 +18,7 @@ watch(preferences, (p) => {
 }, { immediate: true })
 
 const areas = computed(() => (preferences.value?.availableRegions ?? [])
-  .map(r => ({ label: r.name.charAt(0).toUpperCase() + r.name.slice(1), value: r.id }))
+  .map(r => ({ label: areaLabel(r.name), value: r.id }))
   .sort((a, b) => a.label.localeCompare(b.label)))
 
 // A save can fail after the person has moved on, where this page can't say so

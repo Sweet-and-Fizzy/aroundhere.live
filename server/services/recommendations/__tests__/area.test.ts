@@ -69,18 +69,28 @@ describe('findFavoriteArtistEvents', () => {
   })
 
   it('finds nothing when the account has no area', async () => {
-    expect(await findFavoriteArtistEvents('u1', from, to, null)).toEqual([])
+    expect(await findFavoriteArtistEvents('u1', from, to, [])).toEqual([])
     expect(eventFindMany).not.toHaveBeenCalled()
   })
 
-  it("keeps to the account's area, so a date in another city is left out", async () => {
-    await findFavoriteArtistEvents('u1', from, to, 'pv')
+  it("keeps to the account's areas, so a date in another city is left out", async () => {
+    await findFavoriteArtistEvents('u1', from, to, ['pv', 'ct'])
     const where = eventFindMany.mock.lastCall![0].where
-    expect(where.regionId).toBe('pv')
+    expect(where.regionId).toEqual({ in: ['pv', 'ct'] })
     expect(where.region).toEqual({ isPublic: true })
     // Nothing waiting for review, and nothing private
     expect(where.reviewStatus).toBe('APPROVED')
     expect(where.OR).toEqual([{ eventType: null }, { eventType: { not: 'PRIVATE' } }])
+  })
+})
+
+describe('an event a followed artist plays', () => {
+  it('names them by id even when they are too far down the bill to be listed', async () => {
+    favoriteArtists.mockResolvedValue([{ artistId: 'a4', artist: { name: 'Fourth' } }])
+    eventFindMany.mockResolvedValue([{ id: 'e', title: 'E', eventArtists: ['a1', 'a2', 'a3', 'a4'].map(id => ({ artistId: id, artist: { id, name: id } })) }] as never)
+    const [found] = await findFavoriteArtistEvents('u1', from, to, ['pv'])
+    expect(found!.event.artists.map(a => a.id)).toEqual(['a1', 'a2', 'a3'])
+    expect(found!.matchedArtistIds).toEqual(['a4'])
   })
 })
 
@@ -92,16 +102,21 @@ describe('getUserProfile', () => {
 
   it("carries the account's area", async () => {
     userFindUnique.mockResolvedValue({ region: pv })
-    expect((await getUserProfile('u1'))?.regionId).toBe('pv')
+    expect((await getUserProfile('u1'))?.areaIds).toEqual(['pv'])
+  })
+
+  it('carries the areas it also follows, after its own', async () => {
+    userFindUnique.mockResolvedValue({ region: pv, extraAreas: [{ region: { ...pv, id: 'boston', slug: 'boston' } }] })
+    expect((await getUserProfile('u1'))?.areaIds).toEqual(['pv', 'boston'])
   })
 
   it('carries no area when the account points at a hidden region', async () => {
     userFindUnique.mockResolvedValue({ region: { ...pv, isPublic: false } })
-    expect((await getUserProfile('u1'))?.regionId).toBeNull()
+    expect((await getUserProfile('u1'))?.areaIds).toEqual([])
   })
 
   it('carries no area when the account has none', async () => {
     userFindUnique.mockResolvedValue({ region: null })
-    expect((await getUserProfile('u1'))?.regionId).toBeNull()
+    expect((await getUserProfile('u1'))?.areaIds).toEqual([])
   })
 })

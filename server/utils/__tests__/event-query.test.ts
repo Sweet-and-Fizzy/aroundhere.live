@@ -76,9 +76,9 @@ describe('eventFilterConditions', () => {
   })
 
   it('matches any favorite', () => {
-    const conditions = eventFilterConditions(filters({ favoriteVenueIds: ['v1'], favoriteGenres: ['Folk'], accountAreaId: 'pv' }))
+    const conditions = eventFilterConditions(filters({ favoriteVenueIds: ['v1'], favoriteGenres: ['Folk'], accountAreaIds: ['pv'] }))
     expect(conditions).toContainEqual({
-      OR: [{ venueId: { in: ['v1'] } }, { regionId: 'pv', canonicalGenres: { hasSome: ['folk'] } }],
+      OR: [{ venueId: { in: ['v1'] } }, { regionId: { in: ['pv'] }, canonicalGenres: { hasSome: ['folk'] } }],
     })
   })
 
@@ -153,32 +153,36 @@ describe('favorite artists and genres keep to an area', () => {
   }
 
   it("uses the account's area when the page names no region", () => {
-    expect(favoritesOf({ accountAreaId: 'pv' })).toEqual([
-      { regionId: 'pv', ...artists },
+    expect(favoritesOf({ accountAreaIds: ['pv'] })).toEqual([
+      { regionId: { in: ['pv'] }, ...artists },
       { venueId: { in: ['v1'] } },
-      { regionId: 'pv', ...genres },
+      { regionId: { in: ['pv'] }, ...genres },
     ])
+  })
+
+  it('uses every area the account follows', () => {
+    expect(favoritesOf({ accountAreaIds: ['pv', 'boston'] })?.[0]).toEqual({ regionId: { in: ['pv', 'boston'] }, ...artists })
   })
 
   it('matches no artist or genre, only favorite venues, with no region on the page and no account area', () => {
     const nowhere = { regionId: { in: [] } }
     expect(favoritesOf({})).toEqual([{ ...nowhere, ...artists }, { venueId: { in: ['v1'] } }, { ...nowhere, ...genres }])
-    expect(favoritesOf({ accountAreaId: null })).toEqual([{ ...nowhere, ...artists }, { venueId: { in: ['v1'] } }, { ...nowhere, ...genres }])
+    expect(favoritesOf({ accountAreaIds: [] })).toEqual([{ ...nowhere, ...artists }, { venueId: { in: ['v1'] } }, { ...nowhere, ...genres }])
   })
 
   it('leaves it to the regions on the page when there are any', () => {
-    expect(favoritesOf({ regionIds: ['ct'], accountAreaId: 'pv' })).toEqual([artists, { venueId: { in: ['v1'] } }, genres])
-    expect(eventFilterConditions(filters({ ...wanted, regionIds: ['ct'], accountAreaId: 'pv' }))).toContainEqual({ regionId: { in: ['ct'] } })
-    expect(favoritesOf({ regionId: 'ct', accountAreaId: 'pv' })).toEqual([artists, { venueId: { in: ['v1'] } }, genres])
+    expect(favoritesOf({ regionIds: ['ct'], accountAreaIds: ['pv'] })).toEqual([artists, { venueId: { in: ['v1'] } }, genres])
+    expect(eventFilterConditions(filters({ ...wanted, regionIds: ['ct'], accountAreaIds: ['pv'] }))).toContainEqual({ regionId: { in: ['ct'] } })
+    expect(favoritesOf({ regionId: 'ct', accountAreaIds: ['pv'] })).toEqual([artists, { venueId: { in: ['v1'] } }, genres])
   })
 
   it('does not count a city or venue on the page as a region', () => {
-    expect(favoritesOf({ cities: ['Boston'], venueIds: ['v9'], accountAreaId: 'pv' })?.[0]).toEqual({ regionId: 'pv', ...artists })
+    expect(favoritesOf({ cities: ['Boston'], venueIds: ['v9'], accountAreaIds: ['pv'] })?.[0]).toEqual({ regionId: { in: ['pv'] }, ...artists })
   })
 
   it('keeps to the area in city counts too, where the region filter itself is left out', () => {
-    const or = eventFilterConditions(filters({ ...wanted, accountAreaId: 'pv' }), 'city').find(c => 'OR' in c && Array.isArray(c.OR) && c.OR.some(o => 'venueId' in o))
-    expect(or?.OR?.[0]).toEqual({ regionId: 'pv', ...artists })
+    const or = eventFilterConditions(filters({ ...wanted, accountAreaIds: ['pv'] }), 'city').find(c => 'OR' in c && Array.isArray(c.OR) && c.OR.some(o => 'venueId' in o))
+    expect(or?.OR?.[0]).toEqual({ regionId: { in: ['pv'] }, ...artists })
   })
 
   it('says when the handler has to look the account area up', () => {
