@@ -115,8 +115,25 @@ export abstract class ListScraper implements BaseScraper {
     return undefined
   }
 
+  /** A page the site may fail to give. The list then ends there, and later saved shows are left alone. */
+  protected mayBeMissing(_pageUrl: string): boolean {
+    return false
+  }
+
+  /** The page's text, or nothing when one that may be missing failed twice. */
+  private async fetchPage(pageUrl: string): Promise<string | undefined> {
+    if (!this.mayBeMissing(pageUrl)) return politeFetchText(pageUrl)
+    try {
+      return await politeFetchText(pageUrl).catch(() => politeFetchText(pageUrl))
+    } catch (error) {
+      console.warn(`[${this.config.name}] List read only as far as this:`, error instanceof Error ? error.message : error)
+      return undefined
+    }
+  }
+
   async scrape(): Promise<ScraperResult> {
     const startTime = Date.now()
+    this.endedEarly = false
     const errors: string[] = []
     const failedUrls: string[] = []
     let events: ScrapedEvent[] = []
@@ -129,7 +146,11 @@ export abstract class ListScraper implements BaseScraper {
         if (read.has(pageUrl)) continue
         if (read.size >= MOST_PAGES) throw new Error(`The list goes on past ${MOST_PAGES} pages`)
         read.add(pageUrl)
-        const html = await politeFetchText(pageUrl)
+        const html = await this.fetchPage(pageUrl)
+        if (html === undefined) {
+          this.endedEarly = true
+          break
+        }
         const options: ReadOptions = {
           pageUrl,
           idPrefix: this.config.id,
