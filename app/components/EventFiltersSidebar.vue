@@ -500,6 +500,10 @@ function remove(next: EventFilterState) {
 
 // A tick the person makes themselves is theirs from then on
 function tickArea(region: string) {
+  // An area of one town shows no tick for the town, so its own tick takes a chosen town off
+  const group = venuesByRegion.value.find(r => r.region === region)
+  const town = group?.oneTown ? group.cities[0]?.city : undefined
+  if (town && selectedCities.value.includes(town) && !selectedRegions.value.includes(region)) return removeTown(town)
   brought.value = { ...brought.value, regions: brought.value.regions.filter(r => r !== region) }
   toggleRegionSelection(region)
 }

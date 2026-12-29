@@ -50,6 +50,17 @@ describe('the tree of areas, towns and venues', () => {
     })
   })
 
+  it('marks an area with one town, by all its venues and not only those the filters leave in', () => {
+    areas.value = [{ id: 'r1', name: 'the Pioneer Valley', slug: 'pioneer-valley' }, { id: 'ny', name: 'Manhattan', slug: 'manhattan' }]
+    listedSlugs.value = ['pioneer-valley', 'manhattan', 'other']
+    const all = ref([...venues.value, { id: 'd', name: 'Shrine', city: 'New York', regionId: 'ny' }])
+    const counts = ref({ ...facets.value, venueCounts: { a: 2, c: 4, d: 3 } })
+    const groups = useLocationFilter(all, counts, ref([]), ref([]), ref([])).venuesByRegion.value
+    expect(Object.fromEntries(groups.map(g => [g.region, g.oneTown]))).toEqual({ 'pioneer-valley': false, 'manhattan': true, 'other': false })
+    areas.value = [{ id: 'r2', name: 'Boston', slug: 'boston' }]
+    listedSlugs.value = ['boston']
+  })
+
   it('shows the holding area to someone whose list has it', () => {
     withAreas(['pioneer-valley', 'other'], () => {
       expect(tree().map(g => g.region)).toEqual(['pioneer-valley', 'other'])

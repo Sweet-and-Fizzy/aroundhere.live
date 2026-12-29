@@ -333,7 +333,7 @@ function isVenueSelected(venueId: string): boolean {
       <!-- Multiple regions: show region grouping -->
       <template v-if="groupByArea">
         <div
-          v-for="{ region, regionName, cities, totalEvents } in venuesByRegion"
+          v-for="{ region, regionName, cities, totalEvents, oneTown } in venuesByRegion"
           :key="region"
           class="region-group"
         >
@@ -385,8 +385,11 @@ function isVenueSelected(venueId: string): boolean {
               :key="city"
               class="city-group"
             >
-              <!-- City header -->
-              <div class="city-header-row">
+              <!-- City header, left out where the area is one town -->
+              <div
+                v-if="!oneTown || !showVenues"
+                class="city-header-row"
+              >
                 <button
                   type="button"
                   class="city-header"
@@ -426,10 +429,11 @@ function isVenueSelected(venueId: string): boolean {
 
               <!-- Venues under this city -->
               <TransitionGroup
-                v-if="showVenues && expandedCities.has(city)"
+                v-if="showVenues && (oneTown || expandedCities.has(city))"
                 name="filter-list"
                 tag="div"
                 class="venue-list"
+                :class="{ 'under-area': oneTown }"
               >
                 <div
                   v-for="venue in cityVenues"
@@ -844,6 +848,11 @@ function isVenueSelected(venueId: string): boolean {
 .venue-list {
   padding-left: 1.25rem;
   padding-top: 0.25rem;
+}
+
+.venue-list.under-area {
+  padding-left: 0.5rem;
+  padding-top: 0;
 }
 
 .checkbox-option {
