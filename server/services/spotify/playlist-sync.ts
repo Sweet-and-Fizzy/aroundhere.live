@@ -16,6 +16,7 @@ import type { PopularTrack } from './types'
 import { sendSlackNotification } from '../notifications'
 import { playlistSyncChange } from '../../utils/cron-runs'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
+import { leftOutOfMainPlaylist } from '../../../shared/utils/mainPlaylist'
 
 // How many tracks to include based on days until event
 function getTrackCount(daysUntilEvent: number): number {
@@ -91,9 +92,11 @@ export async function syncPlaylist(playlistId: string): Promise<SyncResult> {
       // Only include music events
       isMusic: true,
       isCancelled: false,
-      // A region's playlist takes that region; a site-wide one takes every
-      // public region and never a hidden one
-      ...(playlist.regionId ? { regionId: playlist.regionId } : PUBLIC_ONLY.event),
+      // A region's playlist takes that region; a site-wide one takes the other
+      // public regions and never a hidden one
+      ...(playlist.regionId
+        ? { regionId: playlist.regionId }
+        : { region: { ...PUBLIC_ONLY.region, slug: { notIn: leftOutOfMainPlaylist() } } }),
     },
     include: {
       eventArtists: {
