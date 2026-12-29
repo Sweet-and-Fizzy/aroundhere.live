@@ -25,6 +25,9 @@ import { GoldSoundsScraper } from './venues/gold-sounds'
 import { JalopyTheatreScraper } from './venues/jalopy-theatre'
 import { BarbesScraper } from './venues/barbes'
 import { CloseUpScraper } from './venues/close-up'
+import { LunaticoScraper } from './venues/lunatico'
+import { ShrineScraper } from './venues/shrine'
+import { OrnithologyScraper } from './venues/ornithology'
 import { ThePloughAndStarsScraper } from './venues/the-plough-and-stars'
 import { CrystalBallroomScraper } from './venues/crystal-ballroom'
 import { ClubPassimScraper } from './venues/club-passim'
@@ -109,6 +112,9 @@ export const cityScrapers: BaseScraper[] = [
   new JalopyTheatreScraper(),
   new BarbesScraper(),
   new CloseUpScraper(),
+  new LunaticoScraper(),
+  new ShrineScraper(),
+  new OrnithologyScraper(),
   // Connecticut
   new InfinityHartfordScraper(),
   new InfinityNorfolkScraper(),
