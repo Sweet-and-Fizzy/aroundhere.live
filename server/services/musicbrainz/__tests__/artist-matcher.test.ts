@@ -8,6 +8,7 @@ interface Row {
   name: string
   hasMusicEvent: boolean
   playingSoon: boolean
+  eventArtists: { event: { startsAt: Date } }[]
   createdAt: Date
   musicbrainzFetchedAt: Date | null
   musicbrainzId: string | null
@@ -40,6 +41,7 @@ interface Entry {
 }
 
 let rows: Row[] = []
+let shown: { asked: unknown; ordered: unknown }[] = []
 let writes: { where: Where; data: Record<string, unknown> }[] = []
 
 const matches = (row: Row, where: Where): boolean => {
@@ -85,8 +87,10 @@ const ordered = (found: Row[], orderBy: Order | Order[] | undefined): Row[] => {
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
     artist: {
-      findMany: async ({ where, take, orderBy }: { where: Where; take: number; orderBy?: Order | Order[] }) =>
-        ordered(rows.filter(row => matches(row, where)), orderBy).slice(0, take).map(row => ({ ...row })),
+      findMany: async ({ where, take, orderBy, select }: { where: Where; take: number; orderBy?: Order | Order[]; select?: { eventArtists?: { where: { event: unknown } } } }) => {
+        if (select?.eventArtists) shown.push({ asked: where.eventArtists!.some.event, ordered: select.eventArtists.where.event })
+        return ordered(rows.filter(row => matches(row, where)), orderBy).slice(0, take).map(row => ({ ...row }))
+      },
       findUnique: async ({ where }: { where: { id: string } }) => {
         const found = rows.find(row => row.id === where.id)
         return found ? { ...found } : null
@@ -120,6 +124,7 @@ const row = (name: string, over: Partial<Row> = {}): Row => ({
   name,
   hasMusicEvent: true,
   playingSoon: false,
+  eventArtists: [],
   createdAt: day(made++),
   musicbrainzFetchedAt: null,
   musicbrainzId: null,
@@ -339,6 +344,21 @@ describe('matching artists on MusicBrainz', () => {
       rows = [row('Newest', { createdAt: day(30) }), row('Oldest', { createdAt: day(1) }), row('Middle', { createdAt: day(15) })]
 
       expect(attempted(await matchPendingArtists(2))).toEqual(['Oldest', 'Middle'])
+    })
+
+    it('takes the artist with the soonest show first, however long the others have waited', async () => {
+      const plays = (n: number) => ({ playingSoon: true, eventArtists: [{ event: { startsAt: day(400 + n) } }] })
+      rows = [row('Added First', plays(20)), row('Added Second', plays(9)), row('Added Last', plays(2))]
+
+      expect(attempted(await matchPendingArtists(2))).toEqual(['Added Last', 'Added Second'])
+    })
+
+    it('goes by shows still to come and not cancelled, not by past ones', async () => {
+      shown = []
+      await matchPendingArtists()
+      expect(shown).toHaveLength(1)
+      expect(shown[0]!.ordered).toEqual(shown[0]!.asked)
+      expect(shown[0]!.asked).toMatchObject({ isMusic: true, isCancelled: false, startsAt: { gte: expect.any(Date) } })
     })
 
     it('takes the oldest matches first when re-checking', async () => {

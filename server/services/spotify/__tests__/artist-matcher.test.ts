@@ -8,6 +8,9 @@ interface Artist {
   hasUpcomingMusicEvent: boolean
   /** Every event is in a region visitors cannot see yet */
   hiddenOnly?: boolean
+  /** The day of the month of the first show */
+  plays?: number
+  tried?: boolean
 }
 interface Matched {
   id: string
@@ -40,7 +43,8 @@ let artists: Artist[] = []
 let matched: Matched[] = []
 let unchecked: Unchecked[] = []
 let guardRejects = false
-let queries: { where: Where; orderBy?: unknown }[] = []
+type Select = { eventArtists?: { where: { event: unknown } } }
+let queries: { where: Where; orderBy?: unknown; select?: Select }[] = []
 const unusable = () => Object.assign(new AiCheckError('cut off'), { unusable: true })
 let calls = 0
 let events: { title: string; description: string | null }[] = []
@@ -95,8 +99,8 @@ const noneByAi = (id: string): Decision => ({ outcome: 'none', candidate: cand(i
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
     artist: {
-      findMany: async ({ where, take, orderBy }: { where: Where; take: number; orderBy?: unknown }) => {
-        queries.push({ where, orderBy })
+      findMany: async ({ where, take, orderBy, select }: { where: Where; take: number; orderBy?: unknown; select?: Select }) => {
+        queries.push({ where, orderBy, select })
         if (where.OR) return matched.slice(0, take)
         if (where.spotifyMatchCheckedAt === null) {
           return unchecked
@@ -116,6 +120,7 @@ vi.mock('../../../utils/prisma', () => ({
           .filter(a => (event.region?.isPublic ? !a.hiddenOnly : true))
           .filter(a => event.isMusic && !where.id?.notIn.includes(a.id))
           .slice(0, take)
+          .map(a => ({ ...a, spotifyMatchTriedAt: a.tried ? new Date(2026, 0, 1) : null, eventArtists: [{ event: { startsAt: new Date(2027, 0, a.plays ?? 1) } }] }))
       },
       update,
       updateMany: async (args: Parameters<typeof update>[0]) => (update(args), { count: guardRejects ? 0 : 1 }),
@@ -169,6 +174,29 @@ describe('matching pending artists on Spotify', () => {
     artists = [artist('Old One', true), artist('Old Two', true), artist('Playing Friday', true, true)]
     const { results } = await matchPendingArtists(2)
     expect(results.map(r => r.artistName)).toEqual(['Playing Friday', 'Old One'])
+  })
+
+  it('matches the artist with the soonest show first, however long the others have waited', async () => {
+    artists = [{ ...artist('Added First', true, true), plays: 20 }, { ...artist('Added Second', true, true), plays: 9 }, { ...artist('Added Last', true, true), plays: 2 }]
+    const { results } = await matchPendingArtists(2)
+    expect(results.map(r => r.artistName)).toEqual(['Added Last', 'Added Second'])
+  })
+
+  it('leaves an artist tried before behind the others, however soon the show', async () => {
+    artists = [{ ...artist('Tried', true, true), plays: 1, tried: true }, { ...artist('New', true, true), plays: 20 }]
+    const { results } = await matchPendingArtists(1)
+    expect(results.map(r => r.artistName)).toEqual(['New'])
+  })
+
+  it('goes by shows still to come and not cancelled, not by past ones', async () => {
+    queries = []
+    await matchPendingArtists(10)
+    const soonest = queries.filter(q => q.select?.eventArtists)
+    expect(soonest).toHaveLength(2)
+    for (const { where, select } of soonest) {
+      expect(select!.eventArtists!.where.event).toEqual(where.eventArtists!.some.event)
+      expect(where.eventArtists!.some.event).toMatchObject({ isMusic: true, isCancelled: false, startsAt: { gte: expect.any(Date) } })
+    }
   })
 
   it('matches artists playing soon in public regions before those only in a hidden one', async () => {

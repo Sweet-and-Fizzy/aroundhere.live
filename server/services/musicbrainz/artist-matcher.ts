@@ -11,6 +11,7 @@ import { Prisma, type MusicBrainzMatchStatus } from '@prisma/client'
 import { prisma } from '../../utils/prisma'
 import { musicBrainzService, MusicBrainzUnavailableError, type MusicBrainzArtistData } from './index'
 import { decideMusicBrainzMatch, musicBrainzNameConfidence, SAME_NAME, type MusicBrainzDecision } from '../artist-match/musicbrainz-rules'
+import { soonestShowFirst } from '../artist-match/soonest-show'
 
 // Each artist is one to three requests at about one a second, so this is some ten minutes
 export const NIGHTLY_LIMIT = 150
@@ -90,6 +91,20 @@ function findPending(take: number, event: Prisma.EventWhereInput, excludeIds: st
   })
 }
 
+/** Pending artists with a music event coming up, the ones playing soonest first. */
+async function findPendingPlayingSoonest(take: number): Promise<PendingArtist[]> {
+  const event = UPCOMING_MUSIC_EVENT()
+  const artists = await prisma.artist.findMany({
+    where: { musicbrainzMatchStatus: 'PENDING', eventArtists: { some: { event } } },
+    orderBy: [...QUEUE_ORDER],
+    select: {
+      id: true, name: true, musicbrainzId: true, musicbrainzFetchedAt: true,
+      eventArtists: { where: { event }, select: { event: { select: { startsAt: true } } } },
+    },
+  })
+  return soonestShowFirst(artists, artist => artist.musicbrainzFetchedAt !== null).slice(0, take)
+}
+
 // Automatic matches first: they are the ones the Spotify matcher leans on once checked
 const RECHECK_ORDER: MusicBrainzMatchStatus[] = ['AUTO_MATCHED', 'VERIFIED', 'NEEDS_REVIEW']
 
@@ -115,7 +130,7 @@ async function findUnchecked(take: number, where: Prisma.ArtistWhereInput, exclu
 }
 
 /**
- * The nightly job, `limit` artists in all: pending artists playing soon,
+ * The nightly job, `limit` artists in all: pending artists playing soon, soonest first,
  * then existing matches of artists playing soon, then the backlog of each.
  */
 export async function matchPendingArtists(limit = NIGHTLY_LIMIT): Promise<MatchJobResult> {
@@ -175,7 +190,7 @@ export async function matchPendingArtists(limit = NIGHTLY_LIMIT): Promise<MatchJ
   const recheck = (artists: MatchedArtist[]) => work(artists, recheckSingleArtist, false)
   const playingSoon = { eventArtists: { some: { event: UPCOMING_MUSIC_EVENT() } } }
 
-  if (room() > 0) await match(await findPending(room(), UPCOMING_MUSIC_EVENT(), []))
+  if (room() > 0) await match(await findPendingPlayingSoonest(room()))
   if (room() > 0) await recheck(await findUnchecked(room(), playingSoon, started))
   if (room() > 0) await match(await findPending(room(), MUSIC_EVENT(), started))
   if (room() > 0) await recheck(await findUnchecked(room(), {}, started))
