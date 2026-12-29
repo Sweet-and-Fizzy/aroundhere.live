@@ -489,7 +489,7 @@ useSeoMeta({
               class="w-full px-3 py-2 border-[1.5px] border-ink bg-paper placeholder:text-mute rounded-lg text-sm"
             >
               <option :value="null">
-                All Regions (Global)
+                Main playlist (not Boston or New York)
               </option>
               <option
                 v-for="region in regions"
@@ -557,7 +557,7 @@ useSeoMeta({
                 @change="updatePlaylistRegion(playlist, ($event.target as HTMLSelectElement).value || null)"
               >
                 <option value="">
-                  All regions
+                  Main playlist (not Boston or New York)
                 </option>
                 <option
                   v-for="region in regions"

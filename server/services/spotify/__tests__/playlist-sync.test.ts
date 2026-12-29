@@ -18,6 +18,8 @@ const show = (id: string, isCancelled: boolean) => ({
   }],
 })
 let shows = [show('on', false), show('off', true)]
+let playlistRegion: string | null = null
+let asked: object = {}
 const replacePlaylistTracks = vi.fn()
 const artistUpdate = vi.fn<(args: unknown) => Promise<unknown>>(async () => ({}))
 const getPopularTracks = vi.fn(async () => [{ uri: 'fetched' }])
@@ -30,12 +32,14 @@ const withSongs = (id: string, spotifyPopularTracks: unknown[], spotifyTracksUpd
 vi.mock('../../../utils/prisma', () => ({
   prisma: {
     spotifyPlaylist: {
-      findUnique: async () => ({ playlistId: 'p', name: 'P', syncEnabled: true, daysAhead: 30 }),
+      findUnique: async () => ({ playlistId: 'p', name: 'P', syncEnabled: true, daysAhead: 30, regionId: playlistRegion }),
       update: async () => ({}),
     },
     event: {
-      findMany: async ({ where }: { where: { isCancelled?: boolean } }) =>
-        shows.filter(s => where.isCancelled === undefined || s.isCancelled === where.isCancelled),
+      findMany: async ({ where }: { where: { isCancelled?: boolean } }) => {
+        asked = where
+        return shows.filter(s => where.isCancelled === undefined || s.isCancelled === where.isCancelled)
+      },
     },
     spotifyPlaylistTrack: { findMany: async () => [], createMany: async () => ({}) },
     artist: { update: (args: unknown) => artistUpdate(args) },
@@ -52,6 +56,19 @@ describe('syncing a playlist', () => {
   it('leaves out artists whose show is cancelled', async () => {
     await syncPlaylist('p')
     expect(replacePlaylistTracks).toHaveBeenCalledWith('p', ['track-on'])
+  })
+
+  it('keeps the areas due a playlist of their own out of the main one', async () => {
+    await syncPlaylist('p')
+    expect(asked).toMatchObject({
+      region: { isPublic: true, slug: { notIn: ['boston', 'cambridge-and-somerville', 'manhattan', 'brooklyn'] } },
+    })
+
+    playlistRegion = 'boston-id'
+    await syncPlaylist('p')
+    expect(asked).toMatchObject({ regionId: 'boston-id' })
+    expect(asked).not.toHaveProperty('region')
+    playlistRegion = null
   })
 
   it('does not look again for songs when an artist was checked and has none', async () => {

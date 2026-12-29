@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { noPlaylistYet } from '~~/shared/utils/mainPlaylist'
+
 interface Region {
   id: string
   name: string
@@ -31,7 +33,7 @@ const enabledPlaylists = computed(() => {
 // Get user's current region from composable
 const { region: currentRegion, loaded: regionLoaded } = useCurrentRegion()
 
-// Selected region (null = All areas/Global)
+// Selected region (null = the site-wide playlist)
 const selectedRegionId = ref<string | null>(null)
 
 // Initialize selection based on user's region
@@ -101,10 +103,11 @@ const showRegionSelector = computed(() => {
   return options > 1
 })
 
-// The menu can't hold an empty value, so every area together has a name of its own
+// The menu can't hold an empty value, so the site-wide playlist has a name of its own.
+// It leaves out the big cities (see shared/utils/mainPlaylist.ts).
 const ALL_AREAS = 'all'
 const areaOptions = computed(() => [
-  ...(hasGlobalPlaylist.value ? [{ label: 'All areas', value: ALL_AREAS }] : []),
+  ...(hasGlobalPlaylist.value ? [{ label: 'Everywhere except Boston and New York', value: ALL_AREAS }] : []),
   ...availableRegions.value.map(r => ({ label: r.name.charAt(0).toUpperCase() + r.name.slice(1), value: r.id })),
 ])
 // Named for the playlist that is showing, which may stand in for an area without one
@@ -112,6 +115,8 @@ const shownArea = computed({
   get: () => playlist.value?.regionId ?? ALL_AREAS,
   set: (value: string) => { selectedRegionId.value = value === ALL_AREAS ? null : value },
 })
+
+const note = computed(() => noPlaylistYet(currentRegion.value, playlist.value))
 
 const updatedOn = computed(() => playlist.value?.lastSyncedAt
   ? new Date(playlist.value.lastSyncedAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
@@ -174,7 +179,7 @@ useHead({
           v-model="shownArea"
           :items="areaOptions"
           aria-label="Area"
-          class="w-full sm:w-72"
+          class="w-full sm:w-96"
         />
         <a
           :href="spotifyUrl"
@@ -183,6 +188,13 @@ useHead({
           class="look-link"
         >Open in Spotify</a>
       </div>
+
+      <p
+        v-if="note"
+        class="mb-4"
+      >
+        {{ note }}
+      </p>
 
       <iframe
         v-if="embedUrl"
