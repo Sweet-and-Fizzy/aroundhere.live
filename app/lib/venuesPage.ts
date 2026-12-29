@@ -1,5 +1,5 @@
 import { areaLabel, type MapBounds, HOLDING_AREA_SLUG } from './area'
-import type { MapAreaFilter } from '~~/shared/utils/mapArea'
+import { inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 // The venues page: which venues it lists, in what order, and the sentence that
 // says so. Kept apart from the page so it can be tested without mounting it.
 
@@ -185,6 +185,15 @@ export function mapViewToOpen(kept: KeptMapView | null, area: string | null, onA
 export function mapView(area: MapAreaFilter): MapBounds | null {
   if (area.kind !== 'bounds') return null
   return { north: area.north, south: area.south, east: area.east, west: area.west }
+}
+
+/** What the map should show to take in the places ticked, or null when it shows them all already. */
+export function viewOfPlaces(venues: VenueListing[], shown: MapAreaFilter | null): MapBounds | null {
+  const placed = venues.filter(v => v.latitude != null && v.longitude != null)
+  if (!placed.length || (shown && placed.every(v => inMapArea(v, shown)))) return null
+  const lats = placed.map(v => v.latitude!)
+  const lngs = placed.map(v => v.longitude!)
+  return { north: Math.max(...lats), south: Math.min(...lats), east: Math.max(...lngs), west: Math.min(...lngs) }
 }
 
 const TILE = 256
