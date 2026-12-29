@@ -12,6 +12,7 @@ import {
   townsByArea,
   venuesHeadline,
   venueFiltersSet,
+  viewOfPlaces,
   type VenueListing,
 } from '../venuesPage'
 
@@ -193,6 +194,28 @@ describe('venue row text', () => {
   it('counts events coming up', () => {
     expect(eventsComingText(18)).toBe('18 events coming up')
     expect(eventsComingText(1)).toBe('1 event coming up')
+  })
+})
+
+describe('moving the map to the places ticked', () => {
+  const at = (id: string, latitude: number | null, longitude: number | null) => venue({ id, latitude, longitude } as Partial<VenueListing> & { id: string })
+  const valley = { kind: 'bounds', north: 42.6, south: 42, east: -72.3, west: -72.9 } as const
+  const shrine = at('shrine', 40.81, -73.94)
+  const racket = at('racket', 40.74, -74.0)
+
+  it('takes in every one of them when any is off the map', () => {
+    expect(viewOfPlaces([shrine, racket], valley)).toEqual({ north: 40.81, south: 40.74, east: -73.94, west: -74.0 })
+    expect(viewOfPlaces([shrine, at('iron-horse', 42.32, -72.63)], valley)).toEqual({ north: 42.32, south: 40.81, east: -72.63, west: -73.94 })
+  })
+
+  it('stays put when they all show already, or none has a place on a map', () => {
+    expect(viewOfPlaces([at('iron-horse', 42.32, -72.63)], valley)).toBeNull()
+    expect(viewOfPlaces([at('nowhere', null, null)], valley)).toBeNull()
+    expect(viewOfPlaces([], valley)).toBeNull()
+  })
+
+  it('is not held up by one with no place on a map', () => {
+    expect(viewOfPlaces([at('iron-horse', 42.32, -72.63), at('nowhere', null, null)], valley)).toBeNull()
   })
 })
 

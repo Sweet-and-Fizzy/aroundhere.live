@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
-import { areaMapView } from '~/lib/area'
+import { areaMapView, type MapBounds } from '~/lib/area'
 import { boundsArea, inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import { venueLinksHtml, type VenueLinkGroup } from '~/lib/venueLinks'
 import type { PinLabel } from '~/lib/venuePins'
@@ -15,6 +15,7 @@ import {
   venueFiltersSet,
   townNames,
   venuesHeadline,
+  viewOfPlaces,
   type KeptMapView,
   type VenueFilters,
   type VenueListing,
@@ -123,6 +124,7 @@ const listArea = computed<MapAreaFilter | null>(() => {
 })
 function onMapArea(area: MapAreaFilter, byPerson: boolean) {
   mapArea.value = area
+  if (byPerson) viewBeforeTowns.value = null
   if (!isWide.value && everywhere.value) {
     // Fitted to everything found: not a place to come back to
     if (!byPerson) return
@@ -138,6 +140,32 @@ const venues = computed(() => {
   return area ? filtered.value.filter(v => inMapArea(v, area)) : filtered.value
 })
 const offMap = computed(() => filtered.value.length - venues.value.length)
+
+// Wide screens: ticking a town that is off the map moves the map to it, or the
+// list beside it would be empty. Unticking the last one goes back to where the
+// map was, unless the person has moved it since.
+const wideMap = ref<{ showView: (view: MapBounds, padding?: number) => void } | null>(null)
+const viewBeforeTowns = useState<KeptMapView | null>('venues-map-before-towns', () => null)
+function showTowns() {
+  const view = viewOfPlaces(filtered.value, mapArea.value)
+  if (!view) return
+  const now = mapArea.value ? mapView(mapArea.value) : null
+  if (now && !viewBeforeTowns.value) viewBeforeTowns.value = { area: areaSlug.value, view: now }
+  wideMap.value?.showView(view, 30)
+}
+watch(() => filters.value.towns, (towns) => {
+  if (!isWide.value) return
+  if (towns.length) return showTowns()
+  const before = viewBeforeTowns.value
+  viewBeforeTowns.value = null
+  if (before && before.area === areaSlug.value) wideMap.value?.showView(before.view)
+}, { flush: 'post' })
+// The map opened (or was shown again) away from towns ticked already
+async function onWideMapReady() {
+  // It starts reporting its moves just after it says it is ready
+  await nextTick()
+  if (isWide.value && filters.value.towns.length && !venues.value.length) showTowns()
+}
 
 const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(listArea.value), names: townNames(allVenues.value) }))
 const headlineText = computed(() => headline.value.map(p => typeof p === 'string' ? p : p.text).join(''))
@@ -481,6 +509,7 @@ useHead({
       <ClientOnly>
         <VenueMap
           v-if="allVenues.length > 0"
+          ref="wideMap"
           :key="`map-${shownArea?.id ?? ''}`"
           :venues="filtered"
           :open-on="openOn"
@@ -490,6 +519,7 @@ useHead({
           :selected-id="selectedId"
           :pin-label="pinLabel"
           @area="onMapArea"
+          @ready="onWideMapReady"
           @pick="selectFromMap"
         />
       </ClientOnly>

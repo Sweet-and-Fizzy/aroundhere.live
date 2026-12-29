@@ -188,8 +188,18 @@ function onRadiusChange(newRadius: MapArea) {
   report(true)
 }
 
-// The person asked for what the map counts now, without moving it
-defineExpose({ listShown: () => onRadiusChange(searchRadius.value) })
+// The page moves the map, to places ticked beside it. Not the person's own move.
+function showView(view: MapBounds, padding = 0) {
+  if (!map.value || !canReport()) return
+  moves.automatic()
+  map.value.fitBounds([[view.south, view.west], [view.north, view.east]], { padding: [padding, padding], maxZoom: 15, animate: false })
+}
+
+defineExpose({
+  // The person asked for what the map counts now, without moving it
+  listShown: () => onRadiusChange(searchRadius.value),
+  showView,
+})
 
 // The narrowing changed somewhere else (cleared from the notice, another
 // panel): the control and the circle follow what is in force
