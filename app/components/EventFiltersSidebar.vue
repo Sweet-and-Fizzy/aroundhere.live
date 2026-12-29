@@ -14,7 +14,7 @@ import {
   type EventFilterState,
   type PlaceLookup,
 } from '~/lib/eventFilters'
-import { areaNameFor } from '~/lib/area'
+import { areaMapView, areaNameFor, onlyAreaShown } from '~/lib/area'
 import type { HeadlineNames } from '~/lib/headline'
 import {
   areasWithTick,
@@ -177,6 +177,28 @@ const mapPanel = ref<HTMLElement | null>(null)
 
 // Shared localStorage key for map bounds
 const MAP_BOUNDS_KEY = 'mapBounds'
+// The one area being listed, when it is only that. The map opens there until it
+// has been moved, and on every venue otherwise or once "Show all" is pressed.
+const onlyArea = computed(() => onlyAreaShown(filters.value, defaultAreaShown(needsArea(), areaSlug.value)))
+const showEvery = ref(false)
+const areaView = computed(() =>
+  showEvery.value ? null : areaMapView(areas.value.find(a => a.slug === onlyArea.value)))
+watch(onlyArea, () => {
+  showEvery.value = false
+}, { flush: 'sync' })
+// Already open when a new visitor's area was found: open it again there, unless
+// they have moved it, now or on an earlier visit. Opening saved the view, so that
+// is forgotten.
+let mapMoved = false
+watch(() => areas.value.find(a => a.slug === areaSlug.value)?.id, () => {
+  if (!showMap.value || mapNarrows.value || mapMoved) return
+  try {
+    localStorage.removeItem(MAP_BOUNDS_KEY)
+  } catch {
+    // Storage can be unavailable
+  }
+  mapResets.value++
+})
 
 // Venues with coordinates for the map
 const venuesWithCoords = computed(() =>
@@ -193,6 +215,13 @@ const mapNotice = computed(() => mapEmpty.value
 
 // Switching the map off stops it narrowing the list
 function setShowMap(on: boolean) {
+  if (on) {
+    try {
+      mapMoved = !!localStorage.getItem(MAP_BOUNDS_KEY)
+    } catch {
+      mapMoved = false
+    }
+  }
   showMap.value = on
   if (!on) {
     showMapModal.value = false
@@ -288,6 +317,7 @@ onBeforeUnmount(() => {
 // person's; nothing else narrows the list
 function onMapArea(area: MapAreaFilter, byPerson: boolean) {
   mapShown.value = area
+  if (byPerson) mapMoved = true
   if (!narrowsList(byPerson, mapQuiet.value)) return
   setMapArea(area, props.venues ?? [], true)
 }
@@ -296,6 +326,7 @@ function onMapArea(area: MapAreaFilter, byPerson: boolean) {
 // The button goes with the narrowing, so the focus moves to one that stays.
 function resetMap() {
   clearMapFilter()
+  showEvery.value = true
   mapResets.value++
   nextTick(() => closeMapButton.value?.focus())
 }
@@ -685,6 +716,7 @@ watch(customDateRange, (newRange) => {
                       :key="`${mapKey}-${mapResets}`"
                       :venues="venuesWithCoords"
                       :persist-key="MAP_BOUNDS_KEY"
+                      :open-on="areaView"
                       :show-controls="true"
                       :scroll-wheel-zoom="showMapModal"
                       :marker-tab-stops="showMapModal"

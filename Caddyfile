@@ -1,7 +1,30 @@
 # Production Caddyfile
 # Set DOMAIN env var for HTTPS, otherwise serves HTTP on port 80
 
+# Roughly where each visitor is, sent by Cloudflare for the app to use as it
+# answers. There is no reason to keep it, so every log leaves it out.
+(without_location) {
+    format filter {
+        wrap json
+        fields {
+            request>headers>Cf-Iplatitude delete
+            request>headers>Cf-Iplongitude delete
+            request>headers>Cf-Ipcity delete
+            request>headers>Cf-Postal-Code delete
+            request>headers>Cf-Metro-Code delete
+            request>headers>Cf-Region delete
+            request>headers>Cf-Region-Code delete
+            request>headers>Cf-Timezone delete
+        }
+    }
+}
+
 {
+    # The server's own log, which errors go to with the request's headers
+    log {
+        import without_location
+    }
+
     servers {
         # All traffic arrives through Cloudflare, so the connecting address is
         # a Cloudflare server. Only believe its CF-Connecting-IP header when the
@@ -49,5 +72,6 @@
             roll_size 10mb
             roll_keep 5
         }
+        import without_location
     }
 }

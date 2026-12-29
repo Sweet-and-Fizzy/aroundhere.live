@@ -26,10 +26,11 @@ vi.stubGlobal('useCurrentRegion', useCurrentRegion)
 vi.stubGlobal('useEventFilters', useEventFilters)
 
 // A stand-in for the server. Every request is recorded so a write would show up.
-let server: { regions: unknown[] | Error, signedInRegions?: unknown[], accountRegion: { id: string } | null, nearest: unknown }
+let server: { regions: unknown[] | Error, signedInRegions?: unknown[], accountRegion: { id: string } | null, nearest: unknown, here: { located: boolean, region: unknown } | Error }
 let requests: Array<{ url: string, method: string, params?: Record<string, number> }> = []
 let hold: Promise<void> | null = null
 let holdNearest: Promise<void> | null = null
+let holdHere: Promise<void> | null = null
 vi.stubGlobal('$fetch', async (url: string, opts: { method?: string, params?: Record<string, number> } = {}) => {
   requests.push({ url, method: opts.method ?? 'GET', params: opts.params })
   const signedIn = session.loggedIn.value
@@ -42,6 +43,11 @@ vi.stubGlobal('$fetch', async (url: string, opts: { method?: string, params?: Re
     if (!signedIn) throw new Error('401')
     return { region: server.accountRegion }
   }
+  if (url === '/api/regions/here') {
+    if (holdHere) await holdHere
+    if (server.here instanceof Error) throw server.here
+    return server.here
+  }
   if (url === '/api/regions/nearest') {
     if (holdNearest) await holdNearest
     return { region: server.nearest, distance: 1 }
@@ -52,7 +58,10 @@ vi.stubGlobal('$fetch', async (url: string, opts: { method?: string, params?: Re
 const savedFilters = () => JSON.parse(localStorage.getItem('eventFilters') ?? 'null')
 const saveFilters = (filters: Record<string, unknown>) => localStorage.setItem('eventFilters', JSON.stringify(filters))
 const openHomePage = () => useEventFilters().restore([])
-const home = () => JSON.parse(localStorage.getItem('area') ?? 'null')
+const home = () => {
+  const stored = JSON.parse(localStorage.getItem('area') ?? 'null')
+  return stored && { slug: stored.slug, chosen: stored.chosen }
+}
 const storeHome = (slug: string, chosen: boolean) => localStorage.setItem('area', JSON.stringify({ slug, chosen }))
 const signIn = (accountRegion: { id: string } | null) => {
   session.loggedIn.value = true
@@ -69,10 +78,11 @@ beforeEach(() => {
   path.value = '/'
   session.loggedIn.value = false
   session.user = ref(null)
-  server = { regions: [boston, valley, upstate], accountRegion: null, nearest: valley }
+  server = { regions: [boston, valley, upstate], accountRegion: null, nearest: valley, here: { located: false, region: null } }
   requests = []
   hold = null
   holdNearest = null
+  holdHere = null
   useCurrentRegion().setRegion(null)
 })
 
@@ -274,6 +284,223 @@ describe('the first value on a device with none', () => {
     // Not checked against a list, so not named
     expect(useCurrentRegion().regionName.value).toBe('Western Massachusetts')
     expect(localStorage.getItem('eventFilters')).toBe(before)
+  })
+})
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+describe('finding a new visitor', () => {
+  const near = (region: unknown) => { server.here = { located: true, region } }
+  const california = () => near(null)
+
+  it('opens on the area near them, and says it is a guess', async () => {
+    near(boston)
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(boston)
+    expect(home()).toEqual({ slug: 'boston', chosen: false })
+    expect(note.value).toBe('near')
+    // The site's default is not looked up as well
+    expect(requests.some(r => r.url === '/api/regions/nearest')).toBe(false)
+  })
+
+  it('opens on the default for someone too far from every area, and says so', async () => {
+    california()
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe('far')
+  })
+
+  it.each([
+    ['cannot be placed', () => {}],
+    ['the lookup fails', () => { server.here = new Error('down') }],
+    ['the area found is not in their list', () => near(hidden)],
+  ])('opens on the default when they %s', async (_name, arrange) => {
+    arrange()
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe('near')
+  })
+
+  it('says so again on the next visit, without asking again, until they choose or dismiss it', async () => {
+    near(boston)
+    await useArea().load()
+    requests = []
+    store.clear()
+    await useArea().load()
+    expect(useArea().note.value).toBe('near')
+    expect(requests.some(r => r.url === '/api/regions/here')).toBe(false)
+
+    useArea().dismissNote()
+    expect(useArea().note.value).toBeNull()
+    store.clear()
+    await useArea().load()
+    expect(useArea().note.value).toBeNull()
+    expect(home()).toEqual({ slug: 'boston', chosen: false })
+  })
+
+  it('says nothing once they choose an area', async () => {
+    near(boston)
+    const { note, load, choose } = useArea()
+    await load()
+    choose(boston)
+    expect(note.value).toBeNull()
+  })
+
+  it('says nothing to someone signed in, whose account has an area', async () => {
+    near(boston)
+    signIn({ id: 'r3' })
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(upstate)
+    expect(note.value).toBeNull()
+  })
+
+  it('goes by the map they left when there is one, and tells them when they are near another area', async () => {
+    near(boston)
+    localStorage.setItem('mapBounds', MAP_VIEW)
+    const { current, note, load } = useArea()
+    await load()
+    await settle()
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe('near')
+  })
+
+  it('keeps an area chosen while the default was still being looked up', async () => {
+    near(hidden)
+    let release!: () => void
+    holdNearest = new Promise(resolve => (release = resolve))
+    const { areas, current, load, choose } = useArea()
+    const loading = load()
+    await settle()
+    expect(areas.value.length).toBe(3)
+    choose(upstate)
+    release()
+    await loading
+    expect(current.value).toEqual(upstate)
+    expect(home()).toEqual({ slug: 'upstate', chosen: true })
+  })
+})
+
+describe('an area chosen in another tab while this one was still looking', () => {
+  it.each([
+    ['on a first visit', () => { server.here = { located: true, region: hidden } }],
+    ['when the stored area is no longer offered', () => storeHome('nyc', false)],
+  ])('is shown in this tab too, %s', async (_name, arrange) => {
+    arrange()
+    let release!: () => void
+    holdNearest = new Promise(resolve => (release = resolve))
+    const { current, load } = useArea()
+    const loading = load()
+    await settle()
+    storeHome('boston', true)
+    release()
+    await loading
+    expect(current.value).toEqual(boston)
+    expect(home()).toEqual({ slug: 'boston', chosen: true })
+  })
+})
+
+describe('someone given the default before visitors were looked up', () => {
+  beforeEach(() => storeHome('pioneer-valley', false))
+
+  it.each([
+    ['nearer another area', { located: true, region: boston }, 'near'],
+    ['far from every area', { located: true, region: null }, 'far'],
+    ['near the area they have', { located: true, region: valley }, null],
+    ['somewhere unknown', { located: false, region: null }, null],
+  ])('is told when %s, and is never moved', async (_name, here, expected) => {
+    server.here = here
+    const { current, note, load } = useArea()
+    await load()
+    await settle()
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe(expected)
+  })
+
+  it('is not looked up when they chose their area', async () => {
+    storeHome('pioneer-valley', true)
+    server.here = { located: true, region: boston }
+    const { note, load } = useArea()
+    await load()
+    await settle()
+    expect(note.value).toBeNull()
+    expect(requests.some(r => r.url === '/api/regions/here')).toBe(false)
+  })
+
+  it('does not undo a choice made while it was looking', async () => {
+    server.here = { located: true, region: boston }
+    const { load, choose, note } = useArea()
+    const loading = load().then(() => { choose(upstate) })
+    await loading
+    await settle()
+    expect(home()).toEqual({ slug: 'upstate', chosen: true })
+    expect(note.value).toBeNull()
+  })
+})
+
+describe('someone told there is nothing near them', () => {
+  const farAway = () => localStorage.setItem('area', JSON.stringify({ slug: 'pioneer-valley', chosen: false, note: 'far' }))
+
+  it.each([
+    ['an area has opened near them', { located: true, region: boston }, 'near'],
+    ['they are now near the area shown', { located: true, region: valley }, null],
+    ['they are still far away', { located: true, region: null }, 'far'],
+    ['it is not known where they are', { located: false, region: null }, 'far'],
+  ])('is looked up again on the next visit: %s', async (_name, here, expected) => {
+    farAway()
+    server.here = here
+    const { current, note, load } = useArea()
+    await load()
+    await settle()
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe(expected)
+  })
+})
+
+describe('someone whose area came from their account', () => {
+  const signOut = () => { session.loggedIn.value = false }
+
+  it.each([
+    ['on a new device', () => {}],
+    ['on a device with a default', () => storeHome('pioneer-valley', false)],
+    ['on a device already on that area', () => storeHome('boston', false)],
+  ])('is not asked about it after signing out, %s', async (_name, arrange) => {
+    arrange()
+    server.here = { located: true, region: valley }
+    signIn({ id: 'r2' })
+    await useArea().load()
+    signOut()
+    await useArea().load()
+    await settle()
+    expect(home()).toEqual({ slug: 'boston', chosen: false })
+    expect(useArea().note.value).toBeNull()
+  })
+
+  it('nor after saving it in their settings', async () => {
+    server.here = { located: true, region: valley }
+    signIn(null)
+    await useArea().load()
+    useArea().followAccountArea('boston')
+    signOut()
+    await useArea().load()
+    await settle()
+    expect(useArea().note.value).toBeNull()
+  })
+})
+
+describe('dismissing the note', () => {
+  it('works in a tab left open while an area was chosen in another, and leaves that choice', async () => {
+    server.here = { located: true, region: boston }
+    const { note, load, dismissNote } = useArea()
+    await load()
+    expect(note.value).toBe('near')
+    storeHome('upstate', true)
+    dismissNote()
+    expect(note.value).toBeNull()
+    expect(home()).toEqual({ slug: 'upstate', chosen: true })
   })
 })
 
@@ -683,7 +910,7 @@ describe('browsing is not choosing', () => {
   })
 
   it('offers nothing for filters to feed the home area with', () => {
-    expect(Object.keys(useArea()).sort()).toEqual(['areaPending', 'areaSlug', 'areas', 'canChange', 'choose', 'current', 'followAccountArea', 'listed', 'load', 'picks', 'refresh', 'setHomeArea', 'start'])
+    expect(Object.keys(useArea()).sort()).toEqual(['areaPending', 'areaSlug', 'areas', 'canChange', 'choose', 'current', 'dismissNote', 'followAccountArea', 'listed', 'load', 'note', 'picks', 'refresh', 'setHomeArea', 'start'])
   })
 })
 

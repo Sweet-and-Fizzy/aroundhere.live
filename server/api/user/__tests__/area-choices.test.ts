@@ -6,17 +6,11 @@ import { HOLDING_REGION_SLUG } from '../../../utils/geo'
 const regionFindMany = vi.fn()
 const userFindUnique = vi.fn()
 const getUserSession = vi.fn()
-const suggestAreaFromRequest = vi.fn()
-let ip = '203.0.113.5'
+const areaNearVisitor = vi.fn()
 
 const prismaFake = { region: { findMany: regionFindMany }, user: { findUnique: userFindUnique } }
 vi.mock('../../../utils/prisma', () => ({ prisma: prismaFake, default: prismaFake }))
-vi.mock('../../../utils/suggest-area', () => ({ suggestAreaFromRequest }))
-vi.mock('h3', async importOriginal => ({
-  ...(await importOriginal<typeof import('h3')>()),
-  getRequestIP: () => ip,
-}))
-
+vi.mock('../../../utils/suggest-area', () => ({ areaNearVisitor }))
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('getUserSession', getUserSession)
 vi.stubGlobal('createError', (e: { statusCode: number; message: string }) => Object.assign(new Error(e.message), e))
@@ -37,13 +31,11 @@ let account = 0
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // A fresh account and address each time, so the limit under test is the only one in play
   account += 1
-  ip = `203.0.113.${account}`
   getUserSession.mockResolvedValue({ user: { id: `u${account}`, role: 'USER' } })
   regionFindMany.mockResolvedValue([ct, pv])
   userFindUnique.mockResolvedValue({ region: null, enableRecommendations: true })
-  suggestAreaFromRequest.mockResolvedValue(null)
+  areaNearVisitor.mockResolvedValue({ located: false, region: null })
 })
 
 describe('the areas offered on "Choose your area"', () => {
@@ -51,7 +43,7 @@ describe('the areas offered on "Choose your area"', () => {
     getUserSession.mockResolvedValue({})
     await expect(choices({})).rejects.toMatchObject({ statusCode: 401 })
     expect(regionFindMany).not.toHaveBeenCalled()
-    expect(suggestAreaFromRequest).not.toHaveBeenCalled()
+    expect(areaNearVisitor).not.toHaveBeenCalled()
   })
 
   it('lists active, public areas, without the holding region', async () => {
@@ -87,12 +79,12 @@ describe('the areas offered on "Choose your area"', () => {
   })
 
   it('passes on the suggested area when it is one of those offered', async () => {
-    suggestAreaFromRequest.mockResolvedValue(pv)
+    areaNearVisitor.mockResolvedValue({ located: true, region: pv })
     expect((await choices({})).suggestedId).toBe('pv')
   })
 
   it('drops a suggestion that is not on the list', async () => {
-    suggestAreaFromRequest.mockResolvedValue({ id: 'boston', name: 'Boston', slug: 'boston' })
+    areaNearVisitor.mockResolvedValue({ located: true, region: { id: 'boston', name: 'Boston', slug: 'boston' } })
     expect((await choices({})).suggestedId).toBeNull()
   })
 
@@ -100,11 +92,6 @@ describe('the areas offered on "Choose your area"', () => {
     const results = []
     for (let i = 0; i < 80; i++) results.push((await choices({})).areas.length)
     expect(new Set(results)).toEqual(new Set([2]))
-  })
-
-  it('leaves the limit on location lookups to the lookup, telling it who is asking', async () => {
-    await choices({})
-    expect(suggestAreaFromRequest.mock.lastCall![2]).toEqual({ userId: `u${account}` })
   })
 
   it('says whether the address is confirmed, so the step can say when the email will start', async () => {

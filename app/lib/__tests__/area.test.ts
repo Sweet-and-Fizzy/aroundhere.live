@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaChoices, areaLabel, areaMapView, areaNameFor, areaNameInSentence, boundsAround, footerArea, listedArea, savedMapCentre } from '../area'
+import { areaChoices, areaLabel, areaMapView, areaNameFor, areaNameInSentence, areaNoteText, boundsAround, footerArea, listedArea, onlyAreaShown, savedMapCentre } from '../area'
 
 const valley = { id: 'r1', name: 'the Pioneer Valley', slug: 'pioneer-valley', centroidLat: 42.32, centroidLng: -72.63, defaultRadius: 25 }
 const boston = { id: 'r2', name: 'Boston', slug: 'boston', centroidLat: 42.36, centroidLng: -71.06, defaultRadius: 15 }
@@ -153,5 +153,38 @@ describe('an area\'s name inside a sentence', () => {
 
   it('is never the slug, which could be a hidden area\'s', () => {
     expect(areaNameInSentence('nyc', {}, areaChoices([boston, valley]))).toBeNull()
+  })
+})
+
+describe('areaNoteText', () => {
+  const valley = { id: 'pv', name: 'the Pioneer Valley', slug: 'pioneer-valley' }
+
+  it('names the area shown and offers another', () => {
+    expect(areaNoteText('near', valley)).toEqual({ before: 'Showing events around the Pioneer Valley. Not your area?', change: 'Change it' })
+  })
+
+  it('tells someone far away why they see it', () => {
+    expect(areaNoteText('far', valley)).toEqual({ before: 'We don\'t have events near you yet, so this is the Pioneer Valley.', change: 'Pick another area' })
+  })
+
+  it('is nothing without a note or an area', () => {
+    expect(areaNoteText(null, valley)).toBeNull()
+    expect(areaNoteText('near', null)).toBeNull()
+  })
+})
+
+describe('onlyAreaShown', () => {
+  const none = { selectedRegions: [] as string[], selectedCities: [] as string[], selectedVenueIds: [] as string[] }
+
+  it('is the one area listed, named or by default', () => {
+    expect(onlyAreaShown({ ...none, selectedRegions: ['boston'] }, null)).toBe('boston')
+    expect(onlyAreaShown(none, 'brooklyn')).toBe('brooklyn')
+  })
+
+  it('is none for several areas, everywhere, or towns and venues', () => {
+    expect(onlyAreaShown({ ...none, selectedRegions: ['boston', 'manhattan'] }, null)).toBeNull()
+    expect(onlyAreaShown(none, null)).toBeNull()
+    expect(onlyAreaShown({ ...none, selectedCities: ['Boston'] }, null)).toBeNull()
+    expect(onlyAreaShown({ ...none, selectedRegions: ['boston'], selectedVenueIds: ['v'] }, null)).toBeNull()
   })
 })
