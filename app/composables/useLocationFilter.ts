@@ -31,6 +31,7 @@ export interface RegionGroup {
   regionName: string  // display name
   cities: CityVenues[]
   totalEvents: number
+  oneTown: boolean    // its venues are all in one town, so the town need not be shown
 }
 
 export function useLocationFilter(
@@ -104,7 +105,9 @@ export function useLocationFilter(
         region: regionSlug,
         regionName: regionNamesMap[regionSlug] || areas.value.find(a => a.slug === regionSlug)?.name || regionSlug,
         cities: cities.sort((a, b) => a.city.localeCompare(b.city)),
-        totalEvents
+        totalEvents,
+        // By every venue, not only those the filters leave in. The holding area says nothing of where.
+        oneTown: regionSlug !== HOLDING_AREA_SLUG && Object.values(knownTownAreas.value).filter(slug => slug === regionSlug).length === 1
       })
     })
 

@@ -84,7 +84,7 @@ defineExpose({ showSection })
           class="venue-filters-area"
         >
           <h4
-            v-if="areaTowns.length > 1"
+            v-if="areaTowns.length > 1 && !group.oneTown"
             class="venue-filters-area-name"
           >
             {{ group.area }}
@@ -100,7 +100,7 @@ defineExpose({ showSection })
                   :checked="townTicked(town.name)"
                   @change="toggleTown(town.name)"
                 >
-                <span>{{ town.name }}</span>
+                <span>{{ group.oneTown ? group.area : town.name }}</span>
                 <span class="venue-filters-count">{{ town.count }}</span>
               </label>
             </li>
