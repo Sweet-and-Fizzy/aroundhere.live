@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
 import { areaMapView } from '~/lib/area'
-import { inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
+import { boundsArea, inMapArea, type MapAreaFilter } from '~~/shared/utils/mapArea'
 import { venueLinksHtml, type VenueLinkGroup } from '~/lib/venueLinks'
 import type { PinLabel } from '~/lib/venuePins'
 import {
   DEFAULT_VENUE_FILTERS,
   filterVenues,
+  fittedView,
   kindLabel,
   mapView,
   mapViewToOpen,
@@ -91,31 +92,53 @@ const sheetOpen = ref(false)
 const isWide = ref(false)
 let wideQuery: ReturnType<typeof window.matchMedia> | undefined
 const onWide = (q: { matches: boolean }) => { isWide.value = q.matches }
+// The box the map has on a phone (65dvh, in the styles below)
+const phoneBox = ref({ width: 0, height: 0 })
+const listEl = ref<HTMLElement | null>(null)
 onMounted(() => {
+  phoneBox.value = { width: listEl.value?.clientWidth ?? 0, height: window.innerHeight * 0.65 }
   wideQuery = window.matchMedia('(min-width: 1024px)')
   onWide(wideQuery)
   wideQuery.addEventListener('change', onWide)
 })
 onUnmounted(() => wideQuery?.removeEventListener('change', onWide))
 
-// What the map shows narrows the list on wide screens, where both are in view.
-// A phone shows one or the other, so there the map narrows nothing.
+// What the map shows narrows the list. A phone shows one or the other, and its
+// list goes by where the map is or would open, so the two always agree.
 const mapArea = ref<MapAreaFilter | null>(null)
-const mapShown = computed(() => isWide.value && mapMode.value !== 'hidden')
-function onMapArea(area: MapAreaFilter) {
+// Phones: every venue that matches, wherever it is, with the map fitted to them.
+// From "Show all", or from naming a town or venue, until the map is next moved.
+const everywhere = ref(filters.value.towns.length > 0)
+const refits = ref(0)
+function showEverywhere(on: boolean) {
+  everywhere.value = on
+  // A map already open is opened again to fit
+  refits.value++
+}
+watch(() => filters.value.towns.length > 0 || query.value.trim() !== '', showEverywhere)
+const listArea = computed<MapAreaFilter | null>(() => {
+  if (isWide.value) return mapMode.value === 'hidden' ? null : mapArea.value
+  return everywhere.value || !openOn.value ? null : boundsArea(fittedView(openOn.value, phoneBox.value))
+})
+function onMapArea(area: MapAreaFilter, byPerson: boolean) {
   mapArea.value = area
+  if (!isWide.value && everywhere.value) {
+    // Fitted to everything found: not a place to come back to
+    if (!byPerson) return
+    everywhere.value = false
+  }
   const view = mapView(area)
   if (view) keptView.value = { area: areaSlug.value, view }
 }
 
 const filtered = computed(() => sortVenues(filterVenues(allVenues.value, effective.value, { query: query.value, favoriteIds: favoriteIds.value })))
 const venues = computed(() => {
-  const area = mapArea.value
-  return area && mapShown.value ? filtered.value.filter(v => inMapArea(v, area)) : filtered.value
+  const area = listArea.value
+  return area ? filtered.value.filter(v => inMapArea(v, area)) : filtered.value
 })
 const offMap = computed(() => filtered.value.length - venues.value.length)
 
-const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(mapArea.value && mapShown.value) }))
+const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(listArea.value) }))
 const headlineText = computed(() => headline.value.map(p => typeof p === 'string' ? p : p.text).join(''))
 const setCount = computed(() => venueFiltersSet(effective.value))
 const filtersLabel = computed(() => setCount.value ? `Filters (${setCount.value})` : 'Filters')
@@ -169,8 +192,7 @@ async function selectFromMap(id: string) {
 
 const byId = computed(() => new Map(allVenues.value.map(v => [v.id, v])))
 const selectedVenue = computed(() => selectedId.value ? byId.value.get(selectedId.value) ?? null : null)
-// A venue filtered out of the list is no longer selected or lit. On phones the
-// selection is kept, since the list there is not narrowed by the map.
+// A venue no longer in the list is no longer selected or lit
 watch(venues, (list) => {
   if (selectedId.value && !list.some(v => v.id === selectedId.value)) selectedId.value = null
   if (pointedId.value && !list.some(v => v.id === pointedId.value)) pointedId.value = null
@@ -265,7 +287,10 @@ useHead({
       />
     </aside>
 
-    <div class="venues-list">
+    <div
+      ref="listEl"
+      class="venues-list"
+    >
       <!-- Phones read the sentence as plain words; its buttons are for wider screens -->
       <h1 class="sr-only lg:hidden">
         {{ headlineText }}
@@ -345,7 +370,15 @@ useHead({
         role="status"
       >
         <template v-if="offMap > 0">
-          {{ offMap }} more outside the map's view. Move the map to see them.
+          {{ offMap }} more outside the map's view.
+          <span class="hidden lg:inline">Move the map to see them.</span>
+          <button
+            type="button"
+            class="look-link lg:hidden"
+            @click="showEverywhere(true)"
+          >
+            Show all
+          </button>
         </template>
       </p>
 
@@ -356,7 +389,7 @@ useHead({
           v-if="venues.length === 0"
           class="venues-empty"
         >
-          No venues match.
+          {{ offMap > 0 ? "No venues in the map's view." : 'No venues match.' }}
           <button
             v-if="setCount || query"
             type="button"
@@ -389,9 +422,9 @@ useHead({
         <ClientOnly>
           <VenueMap
             v-if="allVenues.length > 0"
-            :key="`phone-${shownArea?.id ?? ''}`"
+            :key="`phone-${shownArea?.id ?? ''}-${refits}`"
             :venues="filtered"
-            :open-on="openOn"
+            :open-on="everywhere ? null : openOn"
             :dots="true"
             :selected-id="selectedId"
             :pin-label="noLabel"
