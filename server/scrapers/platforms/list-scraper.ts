@@ -55,7 +55,7 @@ export function listedDate(month: string, day: number, given: { year?: number; w
     return weekday && dateByWeekday(weekday, monthName, day, given.year, now)
   }
   const thisYear = now.getUTCFullYear()
-  for (const year of given.year ? [given.year] : [thisYear, thisYear + 1]) {
+  for (const year of given.year ? [given.year] : [thisYear - 1, thisYear, thisYear + 1]) {
     const date = new Date(Date.UTC(year, MONTHS.indexOf(monthName), day))
     // A day the month does not have rolls into the next one
     if (date.getUTCDate() !== day) continue
@@ -74,6 +74,20 @@ export function doorsBefore(startsAt: Date, date: string, clock: string | undefi
   const doorsAt = atVenue(date, clock, timezone)
   const early = startsAt.getTime() - doorsAt.getTime()
   return early > 0 && early <= LONGEST_DOORS_MS ? doorsAt : undefined
+}
+
+/** The time a show ends, which is the next day when it is not after the start. */
+export function endAfter(startsAt: Date, date: string, clock: string | undefined, timezone: string): Date | undefined {
+  if (!clock) return undefined
+  const sameDay = atVenue(date, clock, timezone)
+  return sameDay > startsAt ? sameDay : atVenue(nextDay(date), clock, timezone)
+}
+
+/** 2027-01-31 as 2027-02-01 */
+export function nextDay(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + 1)
+  return day.toISOString().slice(0, 10)
 }
 
 export const inWindow = (startsAt: Date, options: ReadOptions) => startsAt >= options.now && startsAt <= options.until
