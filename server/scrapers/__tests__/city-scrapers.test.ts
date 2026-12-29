@@ -5,12 +5,12 @@ import { scraperSource } from '../scraper-source'
 describe('the city scrapers', () => {
   const configs = cityScrapers.map(scraper => scraper.config)
 
-  it('are all on but the one that could not be read', () => {
-    expect(configs.filter(config => !config.enabled).map(config => config.id)).toEqual(['lizard-lounge'])
+  it('are all on', () => {
+    expect(configs.filter(config => !config.enabled).map(config => config.id)).toEqual([])
   })
 
-  it('are known as switched off, so the health check does not call them stale', () => {
-    expect(switchedOffScrapers().has('lizard-lounge')).toBe(true)
+  it('are none of them left out of the health check', () => {
+    expect(switchedOffScrapers().size).toBe(0)
     expect(switchedOffScrapers().has('royale')).toBe(false)
     expect(switchedOffScrapers().has('iron-horse')).toBe(false)
   })
