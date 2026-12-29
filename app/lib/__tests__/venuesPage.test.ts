@@ -3,6 +3,7 @@ import {
   DEFAULT_VENUE_FILTERS,
   eventsComingText,
   filterVenues,
+  fittedView,
   mapView,
   mapViewToOpen,
   nextEventText,
@@ -189,5 +190,31 @@ describe('where the venues map opens on coming back', () => {
   it('keeps the edges of what the map shows', () => {
     expect(mapView({ kind: 'bounds', ...moved })).toEqual(moved)
     expect(mapView({ kind: 'near', lat: 42.3, lng: -72.6, miles: 5 })).toBeNull()
+  })
+})
+
+describe('fittedView', () => {
+  const view = { north: 42.6, south: 42.1, east: -72.2, west: -73.0 }
+
+  it('is what a map of that size shows when it is fitted to the view: all of it, and more', () => {
+    const shown = fittedView(view, { width: 358, height: 507 })
+    expect(shown.west).toBeLessThanOrEqual(view.west)
+    expect(shown.east).toBeGreaterThanOrEqual(view.east)
+    expect(shown.south).toBeLessThanOrEqual(view.south)
+    expect(shown.north).toBeGreaterThanOrEqual(view.north)
+    // 358 pixels at zoom 9, the closest whole zoom that fits 0.8 degrees across
+    expect(shown.east - shown.west).toBeCloseTo(358 * 360 / (256 * 2 ** 9), 6)
+    expect((shown.east + shown.west) / 2).toBeCloseTo(-72.6, 6)
+  })
+
+  it('stays the same when it is fitted again', () => {
+    const size = { width: 358, height: 507 }
+    const once = fittedView(view, size)
+    const twice = fittedView(once, size)
+    for (const edge of ['north', 'south', 'east', 'west'] as const) expect(twice[edge]).toBeCloseTo(once[edge], 6)
+  })
+
+  it('is the view itself for a box with no size', () => {
+    expect(fittedView(view, { width: 0, height: 0 })).toEqual(view)
   })
 })

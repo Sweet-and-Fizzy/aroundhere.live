@@ -168,3 +168,30 @@ export function mapView(area: MapAreaFilter): MapBounds | null {
   if (area.kind !== 'bounds') return null
   return { north: area.north, south: area.south, east: area.east, west: area.west }
 }
+
+const TILE = 256
+const DEGREE = Math.PI / 180
+
+/**
+ * What a map in a box of this many pixels shows once it is fitted to a view: the
+ * same middle, at the closest whole zoom that takes the view in. The same sums
+ * as Leaflet's fitBounds, so a list can match a map that is not on screen yet.
+ */
+export function fittedView(view: MapBounds, box: { width: number, height: number }): MapBounds {
+  if (!(box.width > 0 && box.height > 0)) return view
+  // Places on a world one unit across
+  const x = (lng: number) => lng / 360 + 0.5
+  const y = (lat: number) => 0.5 - Math.asinh(Math.tan(lat * DEGREE)) / (2 * Math.PI)
+  const lng = (at: number) => (at - 0.5) * 360
+  const lat = (at: number) => Math.atan(Math.sinh((0.5 - at) * 2 * Math.PI)) / DEGREE
+
+  const [west, east, north, south] = [x(view.west), x(view.east), y(view.north), y(view.south)]
+  const closest = Math.log2(Math.min(box.width / (east - west), box.height / (south - north)) / TILE)
+  if (!Number.isFinite(closest)) return view
+  // Within a hundredth of a zoom counts as fitting, so a view fits its own box
+  const zoom = Math.floor(Math.round(closest * 100) / 100)
+  const world = TILE * 2 ** zoom
+  const [halfWidth, halfHeight] = [box.width / world / 2, box.height / world / 2]
+  const [midX, midY] = [(west + east) / 2, (north + south) / 2]
+  return { west: lng(midX - halfWidth), east: lng(midX + halfWidth), north: lat(midY - halfHeight), south: lat(midY + halfHeight) }
+}
