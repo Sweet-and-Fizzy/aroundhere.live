@@ -13,6 +13,7 @@ import {
   mapViewToOpen,
   sortVenues,
   venueFiltersSet,
+  townNames,
   venuesHeadline,
   type KeptMapView,
   type VenueFilters,
@@ -138,7 +139,7 @@ const venues = computed(() => {
 })
 const offMap = computed(() => filtered.value.length - venues.value.length)
 
-const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(listArea.value) }))
+const headline = computed(() => venuesHeadline(effective.value, { count: venues.value.length, onMap: Boolean(listArea.value), names: townNames(allVenues.value) }))
 const headlineText = computed(() => headline.value.map(p => typeof p === 'string' ? p : p.text).join(''))
 const setCount = computed(() => venueFiltersSet(effective.value))
 const filtersLabel = computed(() => setCount.value ? `Filters (${setCount.value})` : 'Filters')

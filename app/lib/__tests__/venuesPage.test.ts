@@ -8,6 +8,7 @@ import {
   mapViewToOpen,
   nextEventText,
   sortVenues,
+  townNames,
   townsByArea,
   venuesHeadline,
   venueFiltersSet,
@@ -134,9 +135,9 @@ describe('townsByArea', () => {
 
   it('groups the towns under their areas by short name, the visitor\'s area first and the rest by name', () => {
     expect(townsByArea(all, all, [], 'boston')).toEqual([
-      { area: 'Boston', towns: [{ name: 'Cambridge', count: 1 }] },
-      { area: 'Berkshires', towns: [{ name: 'Pittsfield', count: 1 }] },
-      { area: 'Pioneer Valley', towns: [{ name: 'Amherst', count: 1 }, { name: 'Northampton', count: 2 }] },
+      { area: 'Boston', oneTown: true, towns: [{ name: 'Cambridge', count: 1 }] },
+      { area: 'Berkshires', oneTown: true, towns: [{ name: 'Pittsfield', count: 1 }] },
+      { area: 'Pioneer Valley', oneTown: false, towns: [{ name: 'Amherst', count: 1 }, { name: 'Northampton', count: 2 }] },
     ])
   })
 
@@ -144,7 +145,31 @@ describe('townsByArea', () => {
     const shown = all.filter(x => x.id !== 'd')
     const groups = townsByArea(shown, all, ['Pittsfield'], 'pioneer-valley')
     expect(groups.map(g => g.area)).toEqual(['Pioneer Valley', 'Berkshires', 'Boston'])
-    expect(groups[1]).toEqual({ area: 'Berkshires', towns: [{ name: 'Pittsfield', count: 0 }] })
+    expect(groups[1]).toEqual({ area: 'Berkshires', oneTown: true, towns: [{ name: 'Pittsfield', count: 0 }] })
+  })
+})
+
+describe('an area with one town', () => {
+  const v = (id: string, city: string, slug: string, name: string) =>
+    ({ id, name: id, slug: id, city, region: { slug, name } }) as unknown as VenueListing
+  const all = [
+    v('a', 'Northampton', 'pioneer-valley', 'the Pioneer Valley'),
+    v('b', 'Amherst', 'pioneer-valley', 'the Pioneer Valley'),
+    v('c', 'New York', 'manhattan', 'Manhattan'),
+    v('d', 'Groton', 'other', 'Other'),
+  ]
+
+  it('gives the town its area\'s name, except in the holding area', () => {
+    expect(townNames(all)).toEqual({ 'New York': 'Manhattan' })
+  })
+
+  it('goes by every venue, so an area narrowed to one town keeps its heading', () => {
+    expect(townsByArea([all[0]!, all[2]!], all, [], null).map(g => [g.area, g.oneTown])).toEqual([['Manhattan', true], ['Pioneer Valley', false]])
+  })
+
+  it('is named the same in the sentence', () => {
+    const filters = { ...DEFAULT_VENUE_FILTERS, towns: ['New York', 'Amherst'] }
+    expect(words(venuesHeadline(filters, { count: 9, onMap: false, names: townNames(all) }))).toBe('9 venues [with events coming up] in [Manhattan and Amherst].')
   })
 })
 

@@ -1,4 +1,4 @@
-import { areaLabel, type MapBounds } from './area'
+import { areaLabel, type MapBounds, HOLDING_AREA_SLUG } from './area'
 import type { MapAreaFilter } from '~~/shared/utils/mapArea'
 // The venues page: which venues it lists, in what order, and the sentence that
 // says so. Kept apart from the page so it can be tested without mounting it.
@@ -88,7 +88,8 @@ function joinWords(items: string[]): string {
 export function venuesHeadline(
   filters: VenueFilters,
   // onMap: the list is what the map beside it shows
-  { count, onMap }: { count: number, onMap: boolean },
+  // names: what to call a town that is not called by its own name
+  { count, onMap, names = {} }: { count: number, onMap: boolean, names?: Record<string, string> },
 ): VenueHeadlinePart[] {
   const parts: VenueHeadlinePart[] = [`${count} `]
   if (filters.mineOnly) parts.push('of ', { text: 'your', section: 'show' }, ' ')
@@ -101,7 +102,7 @@ export function venuesHeadline(
     parts.push(count === 1 && !filters.mineOnly ? 'venue' : 'venues')
   }
   if (filters.upcomingOnly) parts.push(' ', { text: 'with events coming up', section: 'show' })
-  if (filters.towns.length) parts.push(' in ', { text: joinWords(filters.towns), section: 'where' })
+  if (filters.towns.length) parts.push(' in ', { text: joinWords(filters.towns.map(town => names[town] ?? town)), section: 'where' })
   else if (onMap) parts.push(' on the map')
   parts.push('.')
   return parts
@@ -119,7 +120,26 @@ export function eventsComingText(count: number): string {
 
 export interface AreaTowns {
   area: string
+  // All the area's venues are in this one town, so the area's name is enough
+  oneTown: boolean
   towns: Array<{ name: string, count: number }>
+}
+
+/** The area each town is in, by its short name. */
+function areasOfTowns(venues: VenueListing[]): Map<string, { slug: string, name: string }> {
+  const areas = new Map<string, { slug: string, name: string }>()
+  for (const v of venues) {
+    if (v.city && v.region && !areas.has(v.city)) areas.set(v.city, { slug: v.region.slug, name: areaLabel(v.region.name) })
+  }
+  return areas
+}
+
+/** A town that is all of its area goes by the area's name: New York is Manhattan. `all` is every venue. */
+export function townNames(all: VenueListing[]): Record<string, string> {
+  const areas = [...areasOfTowns(all)]
+  return Object.fromEntries(areas
+    .filter(([, area]) => area.slug !== HOLDING_AREA_SLUG && areas.filter(([, other]) => other.slug === area.slug).length === 1)
+    .map(([town, area]) => [town, area.name]))
 }
 
 /**
@@ -128,10 +148,8 @@ export interface AreaTowns {
  * stays listed with none. `all` says which area a town is in.
  */
 export function townsByArea(shown: VenueListing[], all: VenueListing[], ticked: string[], homeSlug: string | null): AreaTowns[] {
-  const areaOf = new Map<string, { slug: string, name: string }>()
-  for (const v of all) {
-    if (v.city && v.region && !areaOf.has(v.city)) areaOf.set(v.city, { slug: v.region.slug, name: areaLabel(v.region.name) })
-  }
+  const areaOf = areasOfTowns(all)
+  const names = townNames(all)
   const counts = new Map<string, number>(ticked.map(t => [t, 0]))
   for (const v of shown) {
     if (v.city) counts.set(v.city, (counts.get(v.city) ?? 0) + 1)
@@ -140,13 +158,13 @@ export function townsByArea(shown: VenueListing[], all: VenueListing[], ticked: 
   for (const [name, count] of counts) {
     const area = areaOf.get(name)
     if (!area) continue
-    const group = groups.get(area.slug) ?? { slug: area.slug, area: area.name, towns: [] }
+    const group = groups.get(area.slug) ?? { slug: area.slug, area: area.name, oneTown: name in names, towns: [] }
     group.towns.push({ name, count })
     groups.set(area.slug, group)
   }
   return [...groups.values()]
     .sort((a, b) => Number(b.slug === homeSlug) - Number(a.slug === homeSlug) || a.area.localeCompare(b.area))
-    .map(({ area, towns }) => ({ area, towns: towns.sort((a, b) => a.name.localeCompare(b.name)) }))
+    .map(({ area, oneTown, towns }) => ({ area, oneTown, towns: towns.sort((a, b) => a.name.localeCompare(b.name)) }))
 }
 
 /** The map view the venues page keeps for the visit, and the area it was in */
