@@ -10,6 +10,7 @@ import { prisma } from '../../utils/prisma'
 import { spotifyService } from './index'
 import { decideSpotifyMatch, AiCheckError } from '../artist-match/spotify-decision'
 import type { Decision } from '../artist-match/decide'
+import { soonestShowFirst } from '../artist-match/soonest-show'
 import { SpotifyRateLimitError, SpotifyReleasesUnavailableError, type PopularTrack } from './types'
 import type { Prisma, SpotifyMatchStatus } from '@prisma/client'
 import { PUBLIC_ONLY } from '../../utils/region-visibility'
@@ -105,6 +106,22 @@ function findPendingMusicians(take: number, event: Prisma.EventWhereInput, exclu
     take,
     orderBy: [NEVER_TRIED_FIRST, { createdAt: 'asc' }],
   })
+}
+
+/** Of those with a show coming up, the ones playing soonest. */
+async function findPendingPlayingSoonest(take: number, where: Prisma.EventWhereInput, excludeIds: string[] = []) {
+  const event = { ...where, ...UPCOMING_MUSIC() }
+  const artists = await prisma.artist.findMany({
+    where: {
+      spotifyMatchStatus: 'PENDING',
+      id: { notIn: excludeIds },
+      AND: [notTriedLately()],
+      eventArtists: { some: { event } },
+    },
+    orderBy: [NEVER_TRIED_FIRST, { createdAt: 'asc' }],
+    select: { id: true, name: true, spotifyMatchTriedAt: true, eventArtists: { where: { event }, select: { event: { select: { startsAt: true } } } } },
+  })
+  return soonestShowFirst(artists, artist => artist.spotifyMatchTriedAt !== null).slice(0, take)
 }
 
 /**
@@ -245,7 +262,7 @@ export async function matchPendingArtists(
 
   // Artists with upcoming shows in regions people can see first, since they feed the playlists.
   // Those of a city still being built wait until the public work below is done.
-  const upcoming = await findPendingMusicians(limit, { ...PUBLIC_ONLY.event, startsAt: { gte: new Date() } })
+  const upcoming = await findPendingPlayingSoonest(limit, { ...PUBLIC_ONLY.event })
   await match(upcoming)
 
   if (!result.rateLimited && !result.budgetReached) await repickSongs(result, mayContinueWithoutAi)
@@ -256,7 +273,7 @@ export async function matchPendingArtists(
 
   if (!stopped() && upcoming.length < limit) {
     // Upcoming shows in hidden regions, then the backlog
-    const elsewhere = await findPendingMusicians(limit - upcoming.length, { startsAt: { gte: new Date() } }, upcoming.map(a => a.id))
+    const elsewhere = await findPendingPlayingSoonest(limit - upcoming.length, {}, upcoming.map(a => a.id))
     await match(elsewhere)
     const started = [...upcoming, ...elsewhere]
     if (!stopped() && started.length < limit) {
