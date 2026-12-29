@@ -310,6 +310,8 @@ useHead({
           :loading="loading || waitingForArea"
         />
 
+        <HomeAreaNote />
+
         <HomeHeadline
           v-model:view-mode="viewMode"
           :venues="venues"

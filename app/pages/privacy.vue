@@ -28,7 +28,7 @@ useSeoMeta({
           <li><strong>Your area</strong>, and any others you include: so we can show you relevant local events</li>
           <li><strong>Your own words</strong>: if you describe what you like, we use it to choose picks for you</li>
           <li><strong>Chat conversations</strong>: when you use the AI assistant, we log conversations to manage costs and improve the service. These logs are not linked to your account.</li>
-          <li><strong>IP address</strong>: for rate limiting and to suggest an area when you choose one</li>
+          <li><strong>IP address</strong>: for rate limiting and to open the site on an area near you</li>
         </ul>
       </section>
 
@@ -69,7 +69,7 @@ useSeoMeta({
           <li><strong>Resend</strong>: delivers our emails</li>
           <li><strong>Anthropic (Claude)</strong>: powers the AI chat and recommendations</li>
           <li><strong>OpenAI</strong>: turns what you've told us you like into a form we can compare with events, to choose your picks</li>
-          <li><strong>ip-api.com</strong>: determines your approximate location from your IP address</li>
+          <li><strong>Cloudflare</strong>: carries traffic to and from the site, and tells us roughly where you are from your IP address</li>
         </ul>
       </section>
 

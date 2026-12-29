@@ -6,7 +6,8 @@
  * playlist page keeps its own choice of region, defaulting to this one.) It is
  * chosen in the footer's "Change area" (or by setHomeArea). Until then it is a
  * default: the account's area for someone signed in, else the region nearest
- * the saved map position when the device was first seen.
+ * the visitor when the device was first seen (by the map position saved then, or
+ * by roughly where they are), else the site's own. `note` says when it was a guess.
  *
  * Changing it resets where the home page list looks. Nothing flows the other
  * way: filters, addresses and maps never change the home area, loading a page
@@ -21,10 +22,13 @@
  * it arrives, unless a newer load has started since.
  */
 import { computed, watch } from 'vue'
-import { areaChoices, areaMapView, DEFAULT_MAP_CENTRE, HOLDING_AREA_SLUG, listedArea, savedMapCentre, type Area } from '../lib/area'
+import { areaChoices, areaMapView, DEFAULT_MAP_CENTRE, HOLDING_AREA_SLUG, listedArea, savedMapCentre, type Area, type AreaNote } from '../lib/area'
 import { parseFiltersFromQuery } from '../lib/eventFilters'
 
-// { slug, chosen }: chosen once the person has picked it, false while it is a default
+// { slug, chosen, note }: chosen once the person has picked it, false while it is a
+// default. The note is what to tell someone not signed in about a default, or 'done'
+// when there is nothing to say: they dismissed it, it is right, or it is their
+// account's area. A default with no note is from before visitors were looked up.
 const HOME_KEY = 'area'
 // The map view every map on the site opens with (VenueMap's persist key)
 const MAP_BOUNDS_KEY = 'mapBounds'
@@ -32,6 +36,7 @@ const MAP_BOUNDS_KEY = 'mapBounds'
 interface StoredHome {
   slug: string
   chosen: boolean
+  note?: AreaNote | 'done'
 }
 
 // How long pages wait for the home area on a first visit before showing the
@@ -70,8 +75,9 @@ function parseHome(raw: string | null): StoredHome | null {
   try {
     const value: unknown = JSON.parse(raw ?? 'null')
     if (!value || typeof value !== 'object') return null
-    const { slug, chosen } = value as Record<string, unknown>
-    return typeof slug === 'string' && slug ? { slug, chosen: chosen === true } : null
+    const { slug, chosen, note } = value as Record<string, unknown>
+    if (typeof slug !== 'string' || !slug) return null
+    return { slug, chosen: chosen === true, ...(note === 'near' || note === 'far' || note === 'done' ? { note } : {}) }
   } catch {
     return null
   }
@@ -109,6 +115,12 @@ export function useArea() {
   const retried = useState('area-retried', () => false)
 
   const readHome = (): StoredHome | null => unsaved.value ?? parseHome(read(HOME_KEY))
+
+  // What was stored about the guess, for the area on screen
+  const storedNote = useState<StoredHome['note'] | null>('area-note', () => null)
+  // What to tell this visitor about their area. An account has an area of its own.
+  const note = computed<AreaNote | null>(() =>
+    loggedIn.value || !storedNote.value || storedNote.value === 'done' ? null : storedNote.value)
 
   // The area to show. Null until the list has it, so one the list lacks is never named.
   const current = computed(() => listedArea(region.value, areas.value))
@@ -170,10 +182,51 @@ export function useArea() {
     }
   }
 
-  function storeHome(area: Area, chosen: boolean) {
-    const home = { slug: area.slug, chosen }
+  // Where this visitor is: near an area, near none, or not known
+  async function fetchHere(): Promise<{ located: boolean, region: { id: string, slug: string } | null }> {
+    try {
+      return await $fetch<{ located: boolean, region: Area | null }>('/api/regions/here')
+    } catch {
+      return { located: false, region: null }
+    }
+  }
+
+  // For a device with no area: the one to open on, and what to say about it
+  async function firstGuess(): Promise<{ area: { id: string } | null, note?: AreaNote }> {
+    const left = savedMapCentre(read(MAP_BOUNDS_KEY))
+    if (left) return { area: await fetchNearest(left) }
+    const here = await fetchHere()
+    if (here.region) return { area: here.region, note: 'near' }
+    return { area: await fetchNearest(DEFAULT_MAP_CENTRE), note: here.located ? 'far' : 'near' }
+  }
+
+  function storeHome(area: Area, chosen: boolean, note?: StoredHome['note']) {
+    const home: StoredHome = { slug: area.slug, chosen, ...(note ? { note } : {}) }
     unsaved.value = write(HOME_KEY, JSON.stringify(home)) ? null : home
+    storedNote.value = note ?? null
     setRegion(area)
+  }
+
+  /** The person has read the note about their area and wants it gone. */
+  function dismissNote() {
+    storedNote.value = 'done'
+    // Not over an area chosen in another tab since
+    const home = readHome()
+    if (home && !home.chosen && current.value?.slug === home.slug) storeHome(current.value, false, 'done')
+  }
+
+  // Someone given the site's default before visitors were looked up may be nowhere
+  // near it. They are told, and never moved: it may be what they come here for.
+  // Someone told there is nothing near them is looked up again, as areas open.
+  const worthChecking = (home: StoredHome | null): home is StoredHome =>
+    !!home && !home.chosen && (!home.note || home.note === 'far')
+  async function checkDefault(run: number) {
+    if (loggedIn.value || !worthChecking(readHome())) return
+    const here = await fetchHere()
+    const home = readHome()
+    if (run !== loads || !here.located || !worthChecking(home)) return
+    if (current.value?.slug !== home.slug) return
+    storeHome(current.value, false, !here.region ? 'far' : here.region.slug === home.slug ? 'done' : 'near')
   }
 
   // Whether the address the page was loaded with names an area, town or venue
@@ -213,6 +266,8 @@ export function useArea() {
     busySince.value = null
     waited.value = true
     checked.value = found
+    // Nothing waits for this
+    if (found) void checkDefault(run)
     if (!found && !retried.value) {
       retried.value = true
       setTimeout(() => {
@@ -265,7 +320,7 @@ export function useArea() {
     const [list, account, guess] = await Promise.all([
       fetchAreas(),
       loggedIn.value ? fetchAccountArea() : null,
-      readHome() ? null : fetchNearest(savedMapCentre(read(MAP_BOUNDS_KEY)) ?? DEFAULT_MAP_CENTRE),
+      readHome() ? null : firstGuess(),
     ])
     if (run !== loads) return false
     // Read now, not before the requests: a choice made while they were on their
@@ -278,7 +333,7 @@ export function useArea() {
     if (list.length === 0) {
       if (personChanged) return false
       if (stored && region.value?.slug !== stored.slug) setRegion({ id: '', name: '', slug: stored.slug })
-      if (!stored) setRegion(guess && { ...guess, name: '' })
+      if (!stored) setRegion(guess?.area ? { ...guess.area as Area, name: '' } : null)
       return false
     }
     areas.value = list
@@ -286,22 +341,33 @@ export function useArea() {
     // An account can hold an area that has since been hidden; it is not used
     const mine = listedArea(account, list)
     const home = list.find(a => a.slug === stored?.slug)
+    storedNote.value = (home && stored?.note) || null
 
     if (home && stored?.chosen) {
       setRegion(home)
     } else if (home) {
       // Still a default: it follows the account, which is how signing in is noticed
       if (mine && mine.id !== home.id) {
-        storeHome(mine, false)
+        storeHome(mine, false, 'done')
         // A link that names a place decides what is shown; the home area still follows
         if (!addressNamesPlace()) resetTo(mine, true)
+      } else if (mine) {
+        storeHome(home, false, 'done')
       } else {
         setRegion(home)
       }
     } else if (!stored) {
       // First seen on this device
-      const first = mine ?? listedArea(guess, list)
-      if (first) storeHome(first, false)
+      let guessed = listedArea(guess?.area, list)
+      if (!mine && !guessed && guess?.note) {
+        // An area near them that this list lacks: they get the site's own
+        guessed = listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
+        if (run !== loads) return false
+        // Chosen while that was on its way, here or in another tab: go by that
+        if (readHome()) return findHome(run)
+      }
+      const first = mine ?? guessed
+      if (first) storeHome(first, false, mine ? 'done' : guess?.note)
       else setRegion(null)
     } else {
       // What was stored is not offered to this visitor (an admin who chose a hidden
@@ -312,10 +378,11 @@ export function useArea() {
       // view the old area left behind.
       const replacement = mine ?? listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
       if (run !== loads) return false
+      if (readHome()?.slug !== stored.slug) return findHome(run)
       // The map narrowing goes whether or not there is a replacement to reset to
       dropMapNarrowing()
       if (replacement) {
-        storeHome(replacement, false)
+        storeHome(replacement, false, mine ? 'done' : undefined)
         resetTo(replacement, true)
       } else {
         unsaved.value = null
@@ -352,7 +419,7 @@ export function useArea() {
     const area = areas.value.find(a => a.slug === slug)
     if (!area) return false
     const before = readHome()
-    storeHome(area, chosen)
+    storeHome(area, chosen, chosen ? undefined : 'done')
     const reset = resetTo(area)
     return reset || before?.slug !== area.slug || before.chosen !== chosen
   }
@@ -370,6 +437,8 @@ export function useArea() {
     listed,
     areaSlug,
     areaPending,
+    note,
+    dismissNote,
     load,
     refresh,
     start,

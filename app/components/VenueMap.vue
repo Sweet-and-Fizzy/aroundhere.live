@@ -26,7 +26,7 @@ interface MapBounds {
 const props = withDefaults(defineProps<{
   venues: Venue[]
   persistKey?: string // localStorage key for persisting map bounds
-  openOn?: MapBounds | null // Open on this view; for a map with no persistKey
+  openOn?: MapBounds | null // Open on this view, unless the persistKey has one
   showControls?: boolean // Show search, locate, and radius controls
   forceCenter?: boolean // Force center on venues, ignore saved bounds
   // False where the page should keep scrolling over the map; the wheel zooms by default
@@ -230,7 +230,7 @@ const mapContainer = ref<HTMLElement | null>(null)
 // track of its map and zooming throws
 const map = shallowRef<LeafletMap | null>(null)
 let resizeObserver: ResizeObserver | undefined
-// Mounting waits on imports and a location lookup; the map can be gone by then
+// Mounting waits on imports; the map can be gone by then
 let unmounted = false
 
 // Whether the markers can be tabbed to. It can change on a live map: the
@@ -452,8 +452,7 @@ onMounted(async () => {
     maxZoom: 20
   }).addTo(map.value as LeafletMap)
 
-  // What the person does to the map, as it starts. Registered before anything
-  // below waits, so a drag made during the location lookup is known.
+  // What the person does to the map, as it starts
   const mapEl = mapContainer.value
   const note = (event: Event) => {
     const target = event.target instanceof HTMLElement ? event.target : null
@@ -484,58 +483,14 @@ onMounted(async () => {
 
   placeMarkers()
 
-  // If no saved bounds, fit to venues or user location
+  // Nowhere to open on: show every venue
   if (!savedBounds.value && mappableVenues.value.length > 1) {
     // Fit bounds to show all markers if multiple venues
     const bounds = L.latLngBounds(
       mappableVenues.value.map(v => [v.latitude!, v.longitude!] as [number, number])
     )
     map.value.fitBounds(bounds, { padding: [30, 30] })
-
-    // Try to center on user's approximate location via IP geolocation (no permissions needed)
-    const currentMap = map.value
-    try {
-      const response = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) })
-      if (response.ok) {
-        const data = await response.json()
-        if (data.latitude && data.longitude) {
-          const userLat = data.latitude
-          const userLng = data.longitude
-
-          // Find the closest venue to the user
-          let closestVenue: typeof mappableVenues.value[0] | null = null
-          let closestDistance = Infinity
-          for (const v of mappableVenues.value) {
-            if (!v.latitude || !v.longitude) continue
-            const latDiff = v.latitude - userLat
-            const lngDiff = v.longitude - userLng
-            const distance = Math.sqrt(latDiff * latDiff + lngDiff * lngDiff)
-            if (distance < closestDistance) {
-              closestDistance = distance
-              closestVenue = v
-            }
-          }
-
-          // Only recenter if user is reasonably close to any venue (within ~100 miles / ~1.5 degrees)
-          // Not once the person has moved the map themselves
-          if (closestVenue && closestDistance < 1.5 && currentMap && !moves.byPerson()) {
-            moves.automatic()
-            // Create bounds that include user location and closest venue
-            const bounds = L.latLngBounds([
-              [userLat, userLng],
-              [closestVenue.latitude!, closestVenue.longitude!],
-            ])
-            currentMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 })
-          }
-        }
-      }
-    } catch {
-      // IP geolocation failed - keep default view
-    }
   }
-
-  // Removed while the lookup was awaited: nothing more to set up or watch
-  if (unmounted) return
 
   // Show/hide labels based on zoom level using CSS class
   const LABEL_MIN_ZOOM = 11

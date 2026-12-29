@@ -79,6 +79,33 @@ export function footerArea(choices: Area[], current: { id: string } | null | und
   }
 }
 
+/**
+ * Why a device shows an area nobody chose: it is a guess for this visitor
+ * ('near'), or they are too far from every area to have one ('far').
+ */
+export type AreaNote = 'near' | 'far'
+
+/** The line above the list for someone whose area was guessed. */
+export function areaNoteText(note: AreaNote | null, area: Pick<Area, 'name'> | null): { before: string, change: string } | null {
+  if (!note || !area) return null
+  return note === 'far'
+    ? { before: `We don't have events near you yet, so this is ${area.name}.`, change: 'Pick another area' }
+    : { before: `Showing events around ${area.name}. Not your area?`, change: 'Change it' }
+}
+
+/**
+ * The one area the list shows, when that is all that decides where it looks: not
+ * several, nor a town or venue. `byDefault` is the area it shows while the
+ * filters name no place.
+ */
+export function onlyAreaShown(
+  filters: { selectedRegions: string[], selectedCities: string[], selectedVenueIds: string[] },
+  byDefault: string | null,
+): string | null {
+  if (filters.selectedCities.length > 0 || filters.selectedVenueIds.length > 0 || filters.selectedRegions.length > 1) return null
+  return filters.selectedRegions[0] ?? byDefault
+}
+
 /** The centre of the map view saved on this device, if there is one. */
 export function savedMapCentre(raw: string | null): { lat: number, lng: number } | null {
   if (!raw) return null
