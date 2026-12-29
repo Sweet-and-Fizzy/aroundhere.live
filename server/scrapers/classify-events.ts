@@ -448,6 +448,17 @@ async function classifyInBatches(
       totalClassified += results.length
       totalMusic += musicCount
       console.log(`[Classify] Batch done: ${results.length} classified (${musicCount} music)`)
+
+      // An event left out of the answer counts as a failed attempt, or it would be asked about for ever
+      const answered = new Set(results.map(r => r.eventId))
+      const leftOut = unclassified.filter(e => !answered.has(e.id)).map(e => e.id)
+      if (leftOut.length > 0) {
+        console.warn(`[Classify] ${leftOut.length} events left out of the answer`)
+        await prisma.event.updateMany({
+          where: { id: { in: leftOut } },
+          data: { classificationAttempts: { increment: 1 } },
+        })
+      }
     } catch (error) {
       console.error('[Classify] Batch failed:', error)
 

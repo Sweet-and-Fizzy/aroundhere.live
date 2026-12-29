@@ -16,8 +16,7 @@ export const obriensPubConfig: ScraperConfig = {
   name: 'O\'Brien\'s Pub',
   venueSlug: 'obriens-pub',
   url: 'https://obrienspubboston.com/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

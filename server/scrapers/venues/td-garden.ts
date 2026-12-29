@@ -18,8 +18,7 @@ export const tdGardenConfig: ScraperConfig = {
   name: 'TD Garden',
   venueSlug: 'td-garden',
   url: 'https://www.tdgarden.com/events',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

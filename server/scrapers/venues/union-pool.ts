@@ -9,8 +9,7 @@ export const unionPoolConfig: DiceScraperConfig = {
   name: 'Union Pool',
   venueSlug: 'union-pool',
   url: 'https://dice.fm/venue/union-pool-nbvl',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

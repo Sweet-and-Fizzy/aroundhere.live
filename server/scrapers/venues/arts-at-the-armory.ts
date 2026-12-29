@@ -18,8 +18,7 @@ export const artsAtTheArmoryConfig: ScraperConfig = {
   name: 'Arts at the Armory',
   venueSlug: 'arts-at-the-armory',
   url: 'https://artsatthearmory.org/upcoming-events/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

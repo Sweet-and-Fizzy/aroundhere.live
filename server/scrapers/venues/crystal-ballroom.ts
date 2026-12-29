@@ -17,8 +17,7 @@ export const crystalBallroomConfig: ScraperConfig = {
   name: 'Crystal Ballroom',
   venueSlug: 'crystal-ballroom',
   url: 'https://www.crystalballroomboston.com/events/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

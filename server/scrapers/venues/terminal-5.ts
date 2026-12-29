@@ -12,8 +12,7 @@ export const terminal5Config: AegScraperConfig = {
   name: 'Terminal 5',
   venueSlug: 'terminal-5',
   url: 'https://www.bowerypresents.com/shows/terminal-5/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

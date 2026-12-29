@@ -10,8 +10,7 @@ export const squareRootConfig: TockifyScraperConfig = {
   name: 'Square Root',
   venueSlug: 'square-root',
   url: 'https://squarerootrozzie.com/events/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

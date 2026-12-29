@@ -23,8 +23,7 @@ export const barBayeuxConfig: SquarespaceListConfig = {
   name: 'Bar Bayeux',
   venueSlug: 'bar-bayeux',
   url: 'https://www.barbayeux.com/jazz',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

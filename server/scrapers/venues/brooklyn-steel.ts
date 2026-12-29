@@ -12,8 +12,7 @@ export const brooklynSteelConfig: AegScraperConfig = {
   name: 'Brooklyn Steel',
   venueSlug: 'brooklyn-steel',
   url: 'https://www.bowerypresents.com/venues/brooklyn-steel',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

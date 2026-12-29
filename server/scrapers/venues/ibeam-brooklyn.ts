@@ -9,8 +9,7 @@ export const ibeamBrooklynConfig: SquarespaceListConfig = {
   name: 'IBeam Brooklyn',
   venueSlug: 'ibeam-brooklyn',
   url: 'https://www.ibeambrooklyn.com/',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',

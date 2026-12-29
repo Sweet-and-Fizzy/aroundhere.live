@@ -10,8 +10,7 @@ export const wondervilleConfig: SquarespaceListConfig = {
   name: 'Wonderville',
   venueSlug: 'wonderville',
   url: 'https://www.wonderville.nyc/events',
-  // Off until its area and venue have been added and a first run by hand looks right
-  enabled: false,
+  enabled: true,
   category: 'VENUE',
   priority: 10,
   timezone: 'America/New_York',
