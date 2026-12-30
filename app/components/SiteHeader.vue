@@ -214,7 +214,6 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-on-header font-semibold hover:bg-ma
                     :key="link.to"
                     :link="link"
                     :class="menuRow"
-                    active-class="shadow-[inset_3px_0_0_var(--look-marker)]"
                     @click="menuOpen = false"
                   >
                     <UIcon
@@ -223,7 +222,7 @@ const menuRow = 'px-3 py-2.5 rounded-lg text-on-header font-semibold hover:bg-ma
                       class="w-4 h-4"
                       aria-hidden="true"
                     />
-                    {{ link.label }}
+                    <span class="look-menu-label">{{ link.label }}</span>
                   </SiteNavLink>
 
                   <!-- The chat, in place of the old floating button -->

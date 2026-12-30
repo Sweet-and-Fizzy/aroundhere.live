@@ -2,7 +2,7 @@
 import { showBackToTop } from '~/lib/backToTop'
 
 // A small round button, bottom right on every page, once the visitor has scrolled
-// well down. It sits above the chat button on the pages that have one.
+// well down.
 const isVisible = ref(false)
 
 function checkScroll() {
@@ -31,7 +31,7 @@ onUnmounted(() => {
     <button
       v-if="isVisible"
       type="button"
-      class="fixed bottom-[5.5rem] right-6 z-40 w-11 h-11 flex items-center justify-center rounded-full bg-paper text-ink ring-[1.5px] ring-ink hover:bg-marker hover:text-on-marker transition-colors"
+      class="fixed bottom-6 right-6 z-40 w-11 h-11 flex items-center justify-center rounded-full bg-paper text-ink ring-[1.5px] ring-ink hover:bg-marker hover:text-on-marker transition-colors"
       aria-label="Back to top"
       @click="scrollToTop"
     >
