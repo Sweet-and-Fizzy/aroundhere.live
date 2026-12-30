@@ -87,7 +87,7 @@ describe('a map view around an area', () => {
 describe('the footer\'s area line and its dialog', () => {
   it('names the current area and offers every area as a radio, the current one checked', () => {
     expect(footerArea(areaChoices([boston, valley]), valley)).toEqual({
-      name: 'Pioneer Valley',
+      name: 'the Pioneer Valley',
       canChange: true,
       options: [
         { id: 'r2', label: 'Boston', current: false },
@@ -97,7 +97,7 @@ describe('the footer\'s area line and its dialog', () => {
   })
 
   it('shows the name alone when there is only one area', () => {
-    expect(footerArea(areaChoices([valley]), valley)).toMatchObject({ name: 'Pioneer Valley', canChange: false })
+    expect(footerArea(areaChoices([valley]), valley)).toMatchObject({ name: 'the Pioneer Valley', canChange: false })
   })
 
   it('shows nothing until an area is known', () => {
@@ -161,6 +161,11 @@ describe('areaNoteText', () => {
 
   it('names the area shown and offers another', () => {
     expect(areaNoteText('near', valley)).toEqual({ before: 'Showing events around the Pioneer Valley. Not your area?', change: 'Change it' })
+  })
+
+  it('says venues on the venues page', () => {
+    expect(areaNoteText('near', valley, 'venues')?.before).toBe('Showing venues around the Pioneer Valley. Not your area?')
+    expect(areaNoteText('far', valley, 'venues')?.before).toBe('We don\'t have venues near you yet, so this is the Pioneer Valley.')
   })
 
   it('tells someone far away why they see it', () => {

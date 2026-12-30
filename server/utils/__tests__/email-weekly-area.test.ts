@@ -282,3 +282,29 @@ describe('the weekly email for an account that follows other areas too', () => {
     }
   })
 })
+
+describe('the links in the weekly email', () => {
+  const pick = { event: { ...savedEvent, id: 'p', title: 'A Pick', slug: 'a-pick', coverCharge: null, summary: null, eventType: null, artists: [] } }
+  const everything = {
+    ...nothing, areaName: 'the Pioneer Valley', areaSlug: 'pioneer-valley', fullWeekendListings: listings, upcomingAttendanceEvents: [savedEvent],
+    favoriteArtistEvents: [pick], weekendPicks: [pick], comingUpPicks: [pick],
+    otherAreas: [{ name: 'Boston', path: '/?regions=boston', picks: [pick] }, { name: 'Brooklyn', path: '/?regions=brooklyn' }],
+    otherKinds: { text: 'Also this week: Comedy (2).', path: '/?regions=pioneer-valley&types=COMEDY' },
+  }
+
+  it('say which area the email was for, so the site opens there without signing in', async () => {
+    const { html, text } = await sent(everything)
+    for (const body of [html, text]) {
+      const events = body.match(/https:\/\/x\.test\/events\/[^"\s<]*/g)!
+      expect(events.length).toBeGreaterThanOrEqual(5)
+      expect(events.every(url => url.endsWith('?area=pioneer-valley'))).toBe(true)
+      expect(body).toContain('https://x.test/?area=pioneer-valley')
+      // The logo and "See all events" too
+      expect(body).not.toMatch(/https:\/\/x\.test\/?["\s]/)
+      // A list elsewhere, from someone whose own area is still this one
+      for (const list of ['regions=boston', 'regions=brooklyn', 'regions=pioneer-valley&types=COMEDY']) {
+        expect(body.replaceAll('&amp;', '&')).toContain(`https://x.test/?${list}&area=pioneer-valley`)
+      }
+    }
+  })
+})

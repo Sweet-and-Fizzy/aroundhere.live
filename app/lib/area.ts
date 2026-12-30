@@ -61,6 +61,7 @@ export function areaNameFor(slug: string, names: Record<string, string>, choices
 }
 
 export interface FooterArea {
+  /** As it reads in a sentence. */
   name: string
   /** There is another area to change to. */
   canChange: boolean
@@ -73,7 +74,7 @@ export function footerArea(choices: Area[], current: { id: string } | null | und
   const area = listedArea(current, choices)
   if (!area) return null
   return {
-    name: areaLabel(area.name),
+    name: area.name,
     canChange: choices.length > 1,
     options: choices.map(c => ({ id: c.id, label: areaLabel(c.name), current: c.id === area.id })),
   }
@@ -85,12 +86,12 @@ export function footerArea(choices: Area[], current: { id: string } | null | und
  */
 export type AreaNote = 'near' | 'far'
 
-/** The line above the list for someone whose area was guessed. */
-export function areaNoteText(note: AreaNote | null, area: Pick<Area, 'name'> | null): { before: string, change: string } | null {
+/** The line above a list of events or venues for someone whose area was guessed. */
+export function areaNoteText(note: AreaNote | null, area: Pick<Area, 'name'> | null, list: 'events' | 'venues' = 'events'): { before: string, change: string } | null {
   if (!note || !area) return null
   return note === 'far'
-    ? { before: `We don't have events near you yet, so this is ${area.name}.`, change: 'Pick another area' }
-    : { before: `Showing events around ${area.name}. Not your area?`, change: 'Change it' }
+    ? { before: `We don't have ${list} near you yet, so this is ${area.name}.`, change: 'Pick another area' }
+    : { before: `Showing ${list} around ${area.name}. Not your area?`, change: 'Change it' }
 }
 
 /**

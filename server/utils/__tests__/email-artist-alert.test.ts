@@ -268,3 +268,14 @@ describe('mail withheld on the dev server', () => {
     expect(send).toHaveBeenCalledOnce()
   })
 })
+
+describe('the links in an artist alert', () => {
+  it('say which area the account is in', async () => {
+    await sendFavoriteNotificationEmail('someone@example.com', { userId: 'u1', events: [show()], moreCount: 0, areaSlug: 'pioneer-valley' })
+    const { html, text } = send.mock.lastCall![0] as Sent
+    for (const body of [html, text]) {
+      expect(body).toContain('https://x.test/events/touring-band?area=pioneer-valley')
+      expect(body).toContain('https://x.test/?area=pioneer-valley')
+    }
+  })
+})

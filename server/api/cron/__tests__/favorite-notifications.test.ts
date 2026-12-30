@@ -319,6 +319,7 @@ describe('which shows an alert lists', () => {
     expect(data.userId).toBe('u1')
     expect(data.moreCount).toBe(0)
     expect(data.severalAreas).toBe(false)
+    expect(data.areaSlug).toBe('pioneer-valley')
     expect(data.events).toEqual([expect.objectContaining({
       id: 'e1',
       title: 'Show e1',

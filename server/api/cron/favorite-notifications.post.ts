@@ -202,7 +202,8 @@ export default defineEventHandler(async (event) => {
       })
 
       // No area, no alert: there is no area whose shows this account asked for
-      const areaIds = areasOf(user).map(area => area.id)
+      const areas = areasOf(user)
+      const areaIds = areas.map(area => area.id)
       const artistIds = user ? user.favoriteArtists.map(fa => fa.artistId) : []
       if (!user || areaIds.length === 0 || artistIds.length === 0) {
         results.usersSkipped++
@@ -269,6 +270,7 @@ export default defineEventHandler(async (event) => {
           userId: user.id,
           moreCount: heldOver,
           severalAreas: areaIds.length > 1,
+          areaSlug: areas[0]?.slug,
           events: batch.filter(show => claimedShows.has(show.id)).map(show => ({
             id: show.id,
             title: show.title,

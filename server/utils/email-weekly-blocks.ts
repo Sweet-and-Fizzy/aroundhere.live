@@ -104,13 +104,13 @@ export function areaNoteText(areaName: string, baseUrl: string, alsoCovers: stri
 export interface OtherArea { name: string; path: string }
 const OTHER_AREAS_LEAD = 'This week in your other areas:'
 
-export function renderOtherAreas(areas: OtherArea[], baseUrl: string): string {
+export function renderOtherAreas(areas: OtherArea[], listUrl: (path: string) => string): string {
   if (areas.length === 0) return ''
-  return note(`${OTHER_AREAS_LEAD} ${areas.map(area => link(`${baseUrl}${area.path}`, escapeHtml(area.name))).join(', ')}`)
+  return note(`${OTHER_AREAS_LEAD} ${areas.map(area => link(listUrl(area.path), escapeHtml(area.name))).join(', ')}`)
 }
 
-export function otherAreasText(areas: OtherArea[], baseUrl: string): string {
-  return [OTHER_AREAS_LEAD, ...areas.map(area => `${area.name}: ${baseUrl}${area.path}`)].join('\n')
+export function otherAreasText(areas: OtherArea[], listUrl: (path: string) => string): string {
+  return [OTHER_AREAS_LEAD, ...areas.map(area => `${area.name}: ${listUrl(area.path)}`)].join('\n')
 }
 
 function interestsNoteCopy(hasTasteProfile: boolean): { lead: string; link: string } {

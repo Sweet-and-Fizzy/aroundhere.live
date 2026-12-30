@@ -80,6 +80,7 @@ describe('afterSignInPath', () => {
 describe('afterAreaChosenPath', () => {
   it('drops the area, towns and venues the address named, since the area just chosen decides where the list looks', () => {
     expect(afterAreaChosenPath('/?regions=pioneer-valley')).toBe('/')
+    expect(afterAreaChosenPath('/events/a-show?area=pioneer-valley')).toBe('/events/a-show')
     expect(afterAreaChosenPath('/?regions=a,b&cities=Northampton&venues=iron-horse&venueIds=v1')).toBe('/')
   })
 
