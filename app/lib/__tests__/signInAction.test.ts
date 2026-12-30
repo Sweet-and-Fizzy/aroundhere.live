@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
+import { askLink,
   PENDING_LIFETIME_MS,
   doneMessage,
   linkAction,
@@ -122,5 +122,22 @@ describe('a link that asks the visitor to act', () => {
 
   it('comes off the address once answered, leaving the rest', () => {
     expect(withoutLinkAction({ do: 'add', ref: 'poster' })).toEqual({ ref: 'poster' })
+  })
+})
+
+describe('a link to share that asks people to act', () => {
+  const base = 'https://aroundhere.live'
+
+  it.each([
+    ['venue', 'add-venue', '/venues/iron-horse', '/venues/iron-horse?do=add'],
+    ['artist', 'follow-artist', '/artists/a-band', '/artists/a-band?do=follow'],
+  ] as const)('for a %s asks to %s, and is understood by the page it opens', (page, kind, path, expected) => {
+    const link = askLink(base + path, page, kind)
+    expect(link).toBe(base + expected)
+    expect(linkAction(Object.fromEntries(new URL(link).searchParams), page)).toBe(kind)
+  })
+
+  it('is the plain page when that page cannot ask for it', () => {
+    expect(askLink(`${base}/venues/iron-horse`, 'venue', 'going')).toBe(`${base}/venues/iron-horse`)
   })
 })

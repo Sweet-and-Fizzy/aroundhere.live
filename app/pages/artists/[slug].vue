@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '~/composables/useEvents'
+import { askLink } from '~/lib/signInAction'
 import { artistFacts, artistLinks, elsewhereLine, showsHeading, splitShowsByArea } from '~/lib/artistPage'
 
 const route = useRoute()
@@ -160,6 +161,7 @@ const seoDescription = computed(() => {
 })
 
 const canonicalUrl = computed(() => `${config.public.siteUrl}/artists/${artist.value?.slug}`)
+const copyLink = useCopyLink()
 
 useSeoMeta({
   title: () => `${artist.value?.name} - Artist`,
@@ -426,6 +428,17 @@ useHead({
         @follow="handleFollow"
       />
     </div>
+
+    <!-- For the artist, not the visitor, so it is quiet and last -->
+    <p class="mt-12 border-t border-line pt-6 text-sm text-mute">
+      Are you {{ artist.name }}? <button
+        type="button"
+        class="look-link"
+        @click="copyLink(askLink(canonicalUrl, 'artist', 'follow-artist'))"
+      >
+        Copy a link that asks people to follow you
+      </button>
+    </p>
   </div>
 </template>
 

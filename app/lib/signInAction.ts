@@ -129,6 +129,12 @@ export function linkAction(query: Record<string, unknown>, page: LinkPage): Acti
   return Object.hasOwn(LINK_ACTIONS[page], asked) ? LINK_ACTIONS[page][asked]! : null
 }
 
+/** The address of a page that asks its visitor to do this: the other way round from linkAction */
+export function askLink(pageUrl: string, page: LinkPage, kind: ActionKind): string {
+  const asked = Object.entries(LINK_ACTIONS[page]).find(([, does]) => does === kind)?.[0]
+  return asked ? `${pageUrl}?do=${asked}` : pageUrl
+}
+
 export function linkPrompt(kind: ActionKind, name: string): string {
   switch (kind) {
     case 'add-venue': return `Add ${name} to your venues?`
