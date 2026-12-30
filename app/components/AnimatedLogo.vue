@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { beatLevels } from '~/lib/logoBeat'
+
 const props = defineProps<{
   playing?: boolean
   width?: number | string
@@ -90,7 +92,7 @@ const stacks = [
 ]
 
 // Levels for each stack (0-1, representing how "full" the meter is). Fixed so the
-// server and client render the same bars; the animation randomizes them after mount.
+// server and client render the same bars; the beat moves them after mount.
 const levels = ref<number[]>([0.5, 0.75, 0.45, 0.6, 0.8, 0.55])
 
 // True when the device asks for less motion: the bars then all show and hold still
@@ -100,14 +102,11 @@ let motionQuery: ReturnType<typeof window.matchMedia> | null = null
 // Animation interval
 let animationInterval: ReturnType<typeof setInterval> | null = null
 
+// The beat goes by the clock, so a slow page misses frames and not the time
+let startedAt = 0
+const FRAME_MS = 1000 / 24
 function updateLevels() {
-  levels.value = levels.value.map((level) => {
-    // Create organic movement - tendency to stay near current level with occasional jumps
-    const change = (Math.random() - 0.5) * 0.4
-    const newLevel = level + change
-    // Clamp between 0.1 and 1, with bias toward middle values
-    return Math.max(0.1, Math.min(1, newLevel))
-  })
+  levels.value = beatLevels((window.performance.now() - startedAt) / 1000)
 }
 
 // Check if a bar should be visible based on its position in the stack
@@ -128,8 +127,9 @@ function setPlaying(playing: boolean | undefined) {
     animationInterval = null
   }
   if (playing && !still.value) {
+    startedAt = window.performance.now()
     updateLevels()
-    animationInterval = setInterval(updateLevels, 150)
+    animationInterval = setInterval(updateLevels, FRAME_MS)
   }
 }
 
@@ -191,6 +191,6 @@ onUnmounted(() => {
 
 <style scoped>
 .vu-bar {
-  transition: opacity 0.1s ease-out;
+  transition: opacity 0.05s linear;
 }
 </style>
