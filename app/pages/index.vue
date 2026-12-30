@@ -372,13 +372,14 @@ useHead({
           v-if="pagination.hasMore && !loading"
           class="mt-6 text-center"
         >
-          <button
-            type="button"
-            class="look-choice"
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="lg"
             @click="loadMore"
           >
             Show more days
-          </button>
+          </UButton>
           <p class="mt-2 text-sm text-mute">
             Showing {{ events.length }} of {{ pagination.total }} events
           </p>

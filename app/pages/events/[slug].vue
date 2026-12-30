@@ -972,52 +972,52 @@ useHead({
             </button>
           </div>
 
+          <ul
+            v-if="event.eventArtists?.length"
+            class="border-t border-line"
+            aria-label="Lineup"
+          >
+            <li
+              v-for="(ea, index) in event.eventArtists"
+              :key="ea.artist.id"
+              class="flex items-center justify-between gap-3 border-b border-line py-3"
+            >
+              <span class="flex min-w-0 items-baseline gap-4">
+                <NuxtLink
+                  :to="`/artists/${ea.artist.slug}`"
+                  class="look-link truncate"
+                  :class="index === 0 && event.eventArtists.length > 1 ? 'text-lg font-bold' : 'font-semibold'"
+                >
+                  {{ ea.artist.name }}
+                </NuxtLink>
+                <a
+                  v-if="ea.artist.spotifyId && ['AUTO_MATCHED', 'VERIFIED'].includes(ea.artist.spotifyMatchStatus)"
+                  :href="`https://open.spotify.com/artist/${ea.artist.spotifyId}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="look-link shrink-0 text-sm"
+                  :aria-label="`Listen to ${ea.artist.name} on Spotify`"
+                >Listen</a>
+              </span>
+              <FavoriteButton
+                :id="ea.artist.id"
+                type="artist"
+                :name="ea.artist.name"
+                :slug="ea.artist.slug"
+                labelled
+              />
+            </li>
+          </ul>
+
           <div
-            v-if="event.eventArtists?.length || canEdit"
+            v-if="canEdit"
             id="lineup"
           >
             <EventArtistEditor
-              v-if="canEdit"
               :event-id="event.id"
               :initial-artists="event.eventArtists || []"
               @updated="refreshEvent"
             />
-            <ul
-              v-else
-              class="border-t border-line"
-              aria-label="Lineup"
-            >
-              <li
-                v-for="(ea, index) in event.eventArtists"
-                :key="ea.artist.id"
-                class="flex items-center justify-between gap-3 border-b border-line py-3"
-              >
-                <span class="flex min-w-0 items-baseline gap-4">
-                  <NuxtLink
-                    :to="`/artists/${ea.artist.slug}`"
-                    class="look-link truncate"
-                    :class="index === 0 && event.eventArtists.length > 1 ? 'text-lg font-bold' : 'font-semibold'"
-                  >
-                    {{ ea.artist.name }}
-                  </NuxtLink>
-                  <a
-                    v-if="ea.artist.spotifyId && ['AUTO_MATCHED', 'VERIFIED'].includes(ea.artist.spotifyMatchStatus)"
-                    :href="`https://open.spotify.com/artist/${ea.artist.spotifyId}`"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="look-link shrink-0 text-sm"
-                    :aria-label="`Listen to ${ea.artist.name} on Spotify`"
-                  >Listen</a>
-                </span>
-                <FavoriteButton
-                  :id="ea.artist.id"
-                  type="artist"
-                  :name="ea.artist.name"
-                  :slug="ea.artist.slug"
-                  labelled
-                />
-              </li>
-            </ul>
           </div>
 
           <div

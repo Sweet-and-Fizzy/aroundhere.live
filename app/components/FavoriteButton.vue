@@ -114,11 +114,11 @@ const tooltipText = computed(() => {
   <UButton
     v-if="labelled"
     color="neutral"
-    :variant="isFavorited ? 'solid' : 'outline'"
-    size="sm"
+    variant="outline"
+    :icon="isFavorited ? 'i-heroicons-check' : 'i-heroicons-plus'"
     :aria-label="isFavorited ? `Following ${name}` : `Follow ${name}`"
     :loading="toggling"
-    class="rounded-full px-4"
+    class="shrink-0"
     @click.prevent.stop="handleClick"
   >
     {{ isFavorited ? 'Following' : 'Follow' }}

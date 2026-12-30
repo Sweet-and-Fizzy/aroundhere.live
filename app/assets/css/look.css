@@ -278,6 +278,19 @@ h1, h2, h3 {
   background-size: 100% 2px;
 }
 
+/* The phone menu marks the page you are on the same way, under its name */
+.look-menu-label {
+  border-bottom: 2px solid transparent;
+}
+
+[aria-current] > .look-menu-label {
+  border-color: var(--look-marker);
+}
+
+[aria-current]:hover > .look-menu-label {
+  border-color: currentColor;
+}
+
 /* List view. One line per event under a slim day heading that stays at the
    top while its rows scroll. Rows and their dividing lines line up with the
    heading; pointing at a row tints it and underlines the title in orange. */
