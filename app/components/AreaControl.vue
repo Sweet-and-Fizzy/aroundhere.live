@@ -9,7 +9,7 @@ const view = computed(() => footerArea(areas.value, current.value))
 
 <template>
   <p v-if="view">
-    <span class="sr-only">Showing events around </span>{{ view.name }}
+    Showing events around {{ view.name }}
     <template v-if="view.canChange">
       <span
         class="mx-2"

@@ -122,9 +122,14 @@ const listArea = computed<MapAreaFilter | null>(() => {
   if (isWide.value) return mapMode.value === 'hidden' ? null : mapArea.value
   return everywhere.value || !openOn.value ? null : boundsArea(fittedView(openOn.value, phoneBox.value))
 })
+// The area whose map the person has moved, for the visit like the view itself
+const movedFrom = useState<string | null>('venues-map-moved', () => null)
 function onMapArea(area: MapAreaFilter, byPerson: boolean) {
   mapArea.value = area
-  if (byPerson) viewBeforeTowns.value = null
+  if (byPerson) {
+    viewBeforeTowns.value = null
+    movedFrom.value = areaSlug.value
+  }
   if (!isWide.value && everywhere.value) {
     // Fitted to everything found: not a place to come back to
     if (!byPerson) return
@@ -139,6 +144,10 @@ const venues = computed(() => {
   const area = listArea.value
   return area ? filtered.value.filter(v => inMapArea(v, area)) : filtered.value
 })
+// For the note about a guessed area: the list looks there, as the map opened, not
+// somewhere the person has moved the map to, searched for or ticked
+const showsOwnArea = computed(() => !!listArea.value && movedFrom.value !== areaSlug.value
+  && !filters.value.towns.length && !query.value.trim())
 const offMap = computed(() => filtered.value.length - venues.value.length)
 
 // Wide screens: ticking a town that is off the map moves the map to it, or the
@@ -320,6 +329,10 @@ useHead({
       ref="listEl"
       class="venues-list"
     >
+      <AreaNote
+        list="venues"
+        :shown="showsOwnArea"
+      />
       <!-- Phones read the sentence as plain words; its buttons are for wider screens -->
       <h1 class="sr-only lg:hidden">
         {{ headlineText }}

@@ -288,14 +288,23 @@ export function useEventFilters() {
   // following the account or replacing one no longer offered) does nothing once
   // the person has acted, and changes the area only: a map narrowing is left
   // to the two things that remove it by themselves (newVisit, dropMapNarrowing).
-  function resetLocation(slug: string, automatic = false): boolean {
+  // `onlyFrom` is the area the list must look at, alone, for anything to change.
+  function resetLocation(slug: string, automatic = false, onlyFrom?: string): boolean {
     if (automatic && locationTouched.value) return false
+    if (onlyFrom !== undefined && !looksOnlyAt(savedState(), onlyFrom)) return false
     if (!automatic) {
       touchLocation()
       // The area is their own choice now, whatever a pick brought along before
       brought.value = { regions: [], cities: [] }
     }
     return saveChange(state => withLocationReset(state, slug, automatic))
+  }
+
+  // At that area or, naming no place, at the home area it is
+  function looksOnlyAt(state: EventFilterState, slug: string): boolean {
+    return pendingVenueSlugs.value.length === 0 && state.mapArea === null
+      && state.selectedCities.length === 0 && state.selectedVenueIds.length === 0
+      && state.selectedRegions.every(region => region === slug)
   }
 
   function withoutMapArea() {

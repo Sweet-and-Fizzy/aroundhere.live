@@ -50,6 +50,45 @@ describe('areaNearVisitor', () => {
     expect(nearest).not.toHaveBeenCalled()
   })
 
+  describe('on an event page', () => {
+    const boston = { id: 'b', name: 'Boston', slug: 'boston', centroidLat: 42.35, centroidLng: -71.1 }
+    const findFirst = vi.fn()
+    const db = { event: { findFirst } } as unknown as PrismaClient
+    const inArea = (region: unknown) => findFirst.mockResolvedValue({ region })
+    const fromBoston = () => at('42.36', '-71.06')
+    beforeEach(() => {
+      findFirst.mockReset()
+      nearest.mockResolvedValue({ region: boston, distance: 2 } as unknown as Nearest)
+    })
+
+    it.each([
+      ['the Pioneer Valley', pv],
+      ['the Berkshires', { id: 'bk', name: 'the Berkshires', slug: 'berkshires', centroidLat: 42.4, centroidLng: -73.25 }],
+    ])('is the event\'s area for a connection that looks like Boston and an event in %s', async (_name, region) => {
+      inArea(region)
+      expect(await areaNearVisitor(db, fromBoston(), 'a-show')).toEqual({ located: true, region: { id: region.id, name: region.name, slug: region.slug } })
+    })
+
+    it('is still the area near them for an event much further away', async () => {
+      nearest.mockResolvedValue({ region: pv, distance: 2 } as Nearest)
+      inArea({ id: 'bk', name: 'Brooklyn', slug: 'brooklyn', centroidLat: 40.706, centroidLng: -73.954 })
+      expect((await areaNearVisitor(db, at('42.325', '-72.641'), 'a-show')).region?.slug).toBe('pioneer-valley')
+    })
+
+    it('is the event\'s area when nothing says where they are', async () => {
+      inArea(pv)
+      expect(await areaNearVisitor(db, visit({}), 'a-show')).toEqual({ located: false, region: { id: 'r2', name: 'the Pioneer Valley', slug: 'pioneer-valley' } })
+    })
+
+    it('is the area near them when the event is not found, looking only at what the public may see', async () => {
+      findFirst.mockResolvedValue(null)
+      expect((await areaNearVisitor(db, fromBoston(), 'a-show')).region?.slug).toBe('boston')
+      expect(findFirst.mock.lastCall![0].where).toEqual({
+        slug: 'a-show', reviewStatus: 'APPROVED', region: { isActive: true, isPublic: true, slug: { not: 'other' } },
+      })
+    })
+  })
+
   it('never throws', async () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {})
     nearest.mockRejectedValue(new Error('down'))

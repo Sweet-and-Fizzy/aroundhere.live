@@ -18,7 +18,8 @@ vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
   return store.get(key)
 })
 const path = ref('/')
-vi.stubGlobal('useRoute', () => ({ query, get fullPath() { return path.value } }))
+let page: { name: string, params: Record<string, string> } = { name: 'index', params: {} }
+vi.stubGlobal('useRoute', () => ({ get query() { return query }, ...page, get fullPath() { return path.value } }))
 vi.stubGlobal('useFavorites', () => ({ favorites: ref({ artists: [], venues: [], genres: [] }), loaded: ref(false) }))
 vi.stubGlobal('useUserSession', () => session)
 vi.stubGlobal('useRuntimeConfig', () => ({ public: { regionName: 'Western Massachusetts', defaultAreaSlug: 'pioneer-valley' } }))
@@ -75,6 +76,8 @@ beforeEach(() => {
   store.clear()
   localStorage.clear()
   query = {}
+  page = { name: 'index', params: {} }
+  window.history.replaceState(null, '', '/')
   path.value = '/'
   session.loggedIn.value = false
   session.user = ref(null)
@@ -400,6 +403,177 @@ describe('an area chosen in another tab while this one was still looking', () =>
     await loading
     expect(current.value).toEqual(boston)
     expect(home()).toEqual({ slug: 'boston', chosen: true })
+  })
+})
+
+describe('opening a link from an email', () => {
+  const near = (region: unknown) => { server.here = { located: true, region } }
+
+  it('opens a new device on the area the email was for, not the one their connection looks near', async () => {
+    near(boston)
+    query = { area: 'pioneer-valley' }
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(home()).toEqual({ slug: 'pioneer-valley', chosen: false })
+    // An email can be forwarded, so the way to change it is still offered
+    expect(note.value).toBe('near')
+  })
+
+  it('corrects an earlier guess, and the list goes with it', async () => {
+    storeHome('boston', false)
+    saveFilters({ datePreset: 'weekend', selectedRegions: ['boston'], selectedCities: [], selectedVenueIds: [] })
+    openHomePage()
+    query = { area: 'pioneer-valley' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(savedFilters()).toMatchObject({ datePreset: 'weekend', selectedRegions: ['pioneer-valley'] })
+  })
+
+  it('never moves an area the person picked', async () => {
+    storeHome('boston', true)
+    query = { area: 'pioneer-valley' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(boston)
+    expect(home()).toEqual({ slug: 'boston', chosen: true })
+  })
+
+  it('does not bring back a note they dismissed when the area is already right', async () => {
+    localStorage.setItem('area', JSON.stringify({ slug: 'pioneer-valley', chosen: false, note: 'done' }))
+    query = { area: 'pioneer-valley' }
+    const { note, load } = useArea()
+    await load()
+    expect(note.value).toBeNull()
+  })
+
+  it('goes by the account, not the link, for someone signed in', async () => {
+    signIn({ id: 'r2' })
+    query = { area: 'pioneer-valley' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(boston)
+  })
+
+  it('leaves what the list shows alone when the link names a place as well', async () => {
+    storeHome('boston', false)
+    saveFilters({ selectedRegions: ['upstate'] })
+    openHomePage()
+    query = { area: 'pioneer-valley', regions: 'upstate' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(savedFilters().selectedRegions).toEqual(['upstate'])
+  })
+
+  it('ignores an area that is not in the list', async () => {
+    near(boston)
+    query = { area: 'nyc' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(boston)
+  })
+
+  it('replaces an area no longer offered', async () => {
+    storeHome('nyc', true)
+    query = { area: 'boston' }
+    const { current, note, load } = useArea()
+    await load()
+    expect(current.value).toEqual(boston)
+    expect(note.value).toBe('near')
+  })
+
+  describe('on the address', () => {
+    const at = (url: string) => {
+      window.history.replaceState({ current: url, position: 1 }, '', url)
+      query = Object.fromEntries(new URL(url, 'https://x.test').searchParams)
+    }
+
+    it('is taken off once used, so a copied link does not pass it on, keeping what the page has put there since', async () => {
+      at('/?area=pioneer-valley')
+      const loading = useArea().load()
+      // The home page writes its filters without the router
+      window.history.replaceState(window.history.state, '', '/?area=pioneer-valley&regions=pioneer-valley&q=jazz#list')
+      await loading
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe('/?regions=pioneer-valley&q=jazz#list')
+      // Going back to this page must not bring it back
+      expect(window.history.state).toEqual({ current: '/', position: 1 })
+    })
+
+    it('is taken off again when a page is gone back to with it, without being applied', async () => {
+      const { current, setHomeArea, start } = useArea()
+      const stop = start()
+      await vi.waitFor(() => expect(current.value).toEqual(valley))
+      await vi.waitFor(() => expect(useArea().listed.value).not.toBeNull())
+      setHomeArea('upstate')
+      at('/events/a-show?area=boston')
+      path.value = '/events/a-show?area=boston'
+      await nextTick()
+      expect(window.location.pathname + window.location.search).toBe('/events/a-show')
+      expect(current.value).toEqual(upstate)
+      stop()
+    })
+
+    it('is used once: signing out later on the same page does not apply it again', async () => {
+      at('/events/a-show?area=pioneer-valley')
+      signIn({ id: 'r2' })
+      const { current, load } = useArea()
+      await load()
+      session.loggedIn.value = false
+      await load()
+      expect(current.value).toEqual(boston)
+    })
+  })
+
+  it.each([
+    ['an area', { selectedRegions: ['upstate'] }],
+    ['an area beside the guess', { selectedRegions: ['boston', 'upstate'] }],
+    ['a town', { selectedRegions: ['boston'], selectedCities: ['Cambridge'] }],
+    ['a venue', { selectedRegions: ['boston'], selectedVenueIds: ['v1'] }],
+  ])('leaves %s picked in the filters on an earlier visit', async (_name, picked) => {
+    storeHome('boston', false)
+    saveFilters(picked)
+    query = { area: 'pioneer-valley' }
+    const { current, load } = useArea()
+    await load()
+    expect(current.value).toEqual(valley)
+    expect(savedFilters()).toMatchObject(picked)
+  })
+
+  it('still uses it when the list only loads the second time and the address has changed since', async () => {
+    vi.useFakeTimers()
+    try {
+      near(boston)
+      server.regions = new Error('down')
+      query = { area: 'pioneer-valley' }
+      const { current, load } = useArea()
+      await load()
+      query = {}
+      server.regions = [boston, valley, upstate]
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(current.value).toEqual(valley)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('a first visit that opens an event', () => {
+  it('asks with the event, whose area is the better guess', async () => {
+    page = { name: 'events-slug', params: { slug: 'a-show' } }
+    server.here = { located: true, region: valley }
+    const { current, note, load } = useArea()
+    await load()
+    expect(requests.find(r => r.url === '/api/regions/here')!.params).toEqual({ event: 'a-show' })
+    expect(current.value).toEqual(valley)
+    expect(note.value).toBe('near')
+  })
+
+  it('asks without one from any other page', async () => {
+    page = { name: 'venues-slug', params: { slug: 'iron-horse' } }
+    await useArea().load()
+    expect(requests.find(r => r.url === '/api/regions/here')!.params).toBeUndefined()
   })
 })
 

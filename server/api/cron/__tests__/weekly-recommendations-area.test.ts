@@ -142,6 +142,7 @@ describe('an account with an area', () => {
     expect(eventFindMany.mock.lastCall![0].where).toMatchObject({ regionId: 'pv', region: { isPublic: true } })
     const data = sentData()
     expect(data.areaName).toBe('Pioneer Valley')
+    expect(data.areaSlug).toBe('pioneer-valley')
     expect(data.fullWeekendListings[0].events.map((e: { slug: string }) => e.slug)).toEqual(['e1'])
   })
 

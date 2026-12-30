@@ -7,7 +7,9 @@
  * chosen in the footer's "Change area" (or by setHomeArea). Until then it is a
  * default: the account's area for someone signed in, else the region nearest
  * the visitor when the device was first seen (by the map position saved then, or
- * by roughly where they are), else the site's own. `note` says when it was a guess.
+ * by the event they opened or roughly where they are), else the site's own. `note` says
+ * when it was a guess. A link in an email names its reader's area (`?area=`), which
+ * replaces any default on a device not signed in, but never an area the person chose.
  *
  * Changing it resets where the home page list looks. Nothing flows the other
  * way: filters, addresses and maps never change the home area, loading a page
@@ -113,6 +115,11 @@ export function useArea() {
   const busySince = useState<number | null>('area-busy-since', () => null)
   // The one automatic second try for a list that could not be loaded has been used
   const retried = useState('area-retried', () => false)
+  // The area named by the email whose link was opened. Kept until it can be checked
+  // against the list: the page may rewrite its address before then.
+  const emailed = useState<string | null>('area-emailed', () => null)
+  // It is read once: the router's own copy of the address keeps it for as long as the page is open
+  const emailRead = useState('area-email-read', () => false)
 
   const readHome = (): StoredHome | null => unsaved.value ?? parseHome(read(HOME_KEY))
 
@@ -182,10 +189,11 @@ export function useArea() {
     }
   }
 
-  // Where this visitor is: near an area, near none, or not known
-  async function fetchHere(): Promise<{ located: boolean, region: { id: string, slug: string } | null }> {
+  // Where this visitor is: near an area, near none, or not known. Given the event
+  // they opened, its area unless they are far from it.
+  async function fetchHere(openedEvent?: string): Promise<{ located: boolean, region: { id: string, slug: string } | null }> {
     try {
-      return await $fetch<{ located: boolean, region: Area | null }>('/api/regions/here')
+      return await $fetch<{ located: boolean, region: Area | null }>('/api/regions/here', openedEvent ? { params: { event: openedEvent } } : {})
     } catch {
       return { located: false, region: null }
     }
@@ -195,7 +203,8 @@ export function useArea() {
   async function firstGuess(): Promise<{ area: { id: string } | null, note?: AreaNote }> {
     const left = savedMapCentre(read(MAP_BOUNDS_KEY))
     if (left) return { area: await fetchNearest(left) }
-    const here = await fetchHere()
+    const slug = route.name === 'events-slug' ? route.params.slug : undefined
+    const here = await fetchHere(typeof slug === 'string' ? slug : undefined)
     if (here.region) return { area: here.region, note: 'near' }
     return { area: await fetchNearest(DEFAULT_MAP_CENTRE), note: here.located ? 'far' : 'near' }
   }
@@ -239,9 +248,10 @@ export function useArea() {
 
   // The list looks at the area alone, and maps open on it. False when both already
   // did, and when it is `automatic` (not the person's own change of area) and the
-  // person has acted on where the list looks in this visit.
-  function resetTo(area: Area, automatic = false): boolean {
-    if (!resetLocation(area.slug, automatic)) return false
+  // person has acted on where the list looks in this visit. With `onlyFrom`, also when
+  // the list looks anywhere but at that area: they picked it on an earlier visit.
+  function resetTo(area: Area, automatic = false, onlyFrom?: string): boolean {
+    if (!resetLocation(area.slug, automatic, onlyFrom)) return false
     const view = areaMapView(area)
     if (view) write(MAP_BOUNDS_KEY, JSON.stringify(view))
     picks.value++
@@ -256,6 +266,10 @@ export function useArea() {
     const run = ++loads
     busySince.value = Date.now()
     storedSlug.value = readHome()?.slug ?? null
+    if (!emailRead.value) {
+      emailRead.value = true
+      if (typeof route.query.area === 'string') emailed.value = route.query.area
+    }
     if (!waited.value) {
       setTimeout(() => {
         waited.value = true
@@ -266,6 +280,10 @@ export function useArea() {
     busySince.value = null
     waited.value = true
     checked.value = found
+    if (found) {
+      emailed.value = null
+      tidyAddress()
+    }
     // Nothing waits for this
     if (found) void checkDefault(run)
     if (!found && !retried.value) {
@@ -274,6 +292,25 @@ export function useArea() {
         if (run === loads) load()
       }, RETRY_DELAY_MS)
     }
+  }
+
+  // Used, or no use. Off the address too, so that a link copied from there does not
+  // take one person's area to another. Not through the router: that would scroll
+  // the page to the top, cancel a link just pressed, and lose the filters the home
+  // page has put in the address itself (persist in useEventFilters).
+  function tidyAddress() {
+    const without = (address: string) => {
+      const url = new URL(address, window.location.origin)
+      if (!url.searchParams.has('area')) return address
+      url.searchParams.delete('area')
+      return `${url.pathname}${url.search}${url.hash}`
+    }
+    const { pathname, search, hash } = window.location
+    const here = `${pathname}${search}${hash}`
+    if (without(here) === here) return
+    // The router keeps the page's address here too, and puts it back on the way out
+    const state = window.history.state as { current?: unknown } | null
+    window.history.replaceState(typeof state?.current === 'string' ? { ...state, current: without(state.current) } : state, '', without(here))
   }
 
   /** Ask again for a list that could not be loaded. Nothing to do with one in hand or on its way. */
@@ -291,7 +328,11 @@ export function useArea() {
   function start(): () => void {
     load()
     const stopSession = watch(loggedIn, () => load())
-    const stopRoute = watch(() => route.fullPath, () => refresh())
+    const stopRoute = watch(() => route.fullPath, () => {
+      // Back to a page left before it was tidied, or to one from signing in
+      if (checked.value) tidyAddress()
+      refresh()
+    })
     const onVisibility = () => {
       if (document.visibilityState === 'visible') refresh()
     }
@@ -343,8 +384,14 @@ export function useArea() {
     const home = list.find(a => a.slug === stored?.slug)
     storedNote.value = (home && stored?.note) || null
 
+    const fromEmail = loggedIn.value ? undefined : list.find(a => a.slug === emailed.value)
+
     if (home && stored?.chosen) {
       setRegion(home)
+    } else if (fromEmail && fromEmail.id !== home?.id && (home || !stored)) {
+      // Still offered a change: an email can be passed on to someone elsewhere
+      storeHome(fromEmail, false, 'near')
+      if (home && !addressNamesPlace()) resetTo(fromEmail, true, home.slug)
     } else if (home) {
       // Still a default: it follows the account, which is how signing in is noticed
       if (mine && mine.id !== home.id) {
@@ -376,13 +423,13 @@ export function useArea() {
       // saved map view all go to the replacement, so nothing of the old area is
       // left. The replacement is guessed from the default centre, not from the map
       // view the old area left behind.
-      const replacement = mine ?? listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
+      const replacement = mine ?? fromEmail ?? listedArea(await fetchNearest(DEFAULT_MAP_CENTRE), list)
       if (run !== loads) return false
       if (readHome()?.slug !== stored.slug) return findHome(run)
       // The map narrowing goes whether or not there is a replacement to reset to
       dropMapNarrowing()
       if (replacement) {
-        storeHome(replacement, false, mine ? 'done' : undefined)
+        storeHome(replacement, false, mine ? 'done' : fromEmail ? 'near' : undefined)
         resetTo(replacement, true)
       } else {
         unsaved.value = null

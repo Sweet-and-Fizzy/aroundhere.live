@@ -58,6 +58,29 @@ function mailSetup(): { from: string; baseUrl: string } {
   }
 }
 
+/**
+ * Links to the site for one reader. Each names the area their account is in, so
+ * the site opens there on a device where they are not signed in, rather than
+ * guessing from their connection (useArea).
+ */
+interface SiteLinks {
+  baseUrl: string
+  home: string
+  event: (slug: string) => string
+  /** One of the site's lists, given as a path with a query of its own */
+  list: (path: string) => string
+}
+
+function siteLinks(baseUrl: string, areaSlug?: string): SiteLinks {
+  const area = areaSlug ? `?${new URLSearchParams({ area: areaSlug })}` : ''
+  return {
+    baseUrl,
+    home: `${baseUrl}/${area}`,
+    event: slug => `${baseUrl}/events/${slug}${area}`,
+    list: path => `${baseUrl}${path}${area && (path.includes('?') ? area.replace('?', '&') : area)}`,
+  }
+}
+
 /** A message with one thing to press: a heading, a line, a button and what to do if it was not you. */
 function linkEmail(baseUrl: string, mail: { title: string; line: string; url: string; label: string; ifNotYou: string; lasts: string }): { html: string; text: string } {
   return {
@@ -195,12 +218,14 @@ export async function sendEmailChangeEmail(newEmail: string, url: string): Promi
  */
 export async function sendFavoriteNotificationEmail(
   email: string,
-  data: { userId: string; events: FavoriteEvent[]; moreCount: number; severalAreas?: boolean },
+  data: { userId: string; events: FavoriteEvent[]; moreCount: number; severalAreas?: boolean; areaSlug?: string },
 ): Promise<SendOutcome> {
   const { events, moreCount } = data
 
   try {
     const { from, baseUrl } = mailSetup()
+
+    const site = siteLinks(baseUrl, data.areaSlug)
 
     // The link turns off artist alerts only, and works without signing in
     const unsubscribeToken = createUnsubscribeToken(data.userId, process.env.NUXT_SESSION_PASSWORD ?? '', 'artist-alerts')
@@ -227,7 +252,7 @@ export async function sendFavoriteNotificationEmail(
     // Generate HTML for events
     const eventsHtml = Array.from(eventsByDate.entries())
       .map(([date, dateEvents]) => dayHeading(escapeHtml(date)) + eventRows(dateEvents.map(event => eventRow({
-        url: `${baseUrl}/events/${event.slug}`,
+        url: site.event(event.slug),
         title: event.title,
         imageUrl: event.imageUrl,
         when: eventTimeLabel(event, event.timezone || DEFAULT_TIMEZONE),
@@ -243,7 +268,7 @@ export async function sendFavoriteNotificationEmail(
           .map((event) => {
             const time = eventTimeLabel(event, event.timezone || DEFAULT_TIMEZONE)
             const followLine = artistAlertFollowLine(event.title, event.matchedArtists)
-            return `  - ${event.title}\n    ${time} @ ${event.venue.name}\n${followLine ? `    ${followLine}\n` : ''}    ${baseUrl}/events/${event.slug}`
+            return `  - ${event.title}\n    ${time} @ ${event.venue.name}\n${followLine ? `    ${followLine}\n` : ''}    ${site.event(event.slug)}`
           })
           .join('\n\n')
 
@@ -269,12 +294,13 @@ export async function sendFavoriteNotificationEmail(
       subject: `${subjectCount} from your favorite artists`,
       html: emailLayout({
         baseUrl,
+        homeUrl: site.home,
         title: ARTIST_ALERT_HEADING,
         content: heading(ARTIST_ALERT_HEADING)
           + paragraph(intro)
           + eventsHtml
           + (moreLine ? paragraph(moreLine) : '')
-          + paragraph(link(`${baseUrl}/`, ARTIST_ALERT_ALL_EVENTS_LINK)),
+          + paragraph(link(site.home, ARTIST_ALERT_ALL_EVENTS_LINK)),
         footer: footerText(escapeHtml(ARTIST_ALERT_WHY))
           + footerLinks([[followedArtistsUrl, ARTIST_ALERT_FOLLOWED_LINK], [unsubscribePageUrl, ARTIST_ALERT_UNSUBSCRIBE_LINK]]),
       }),
@@ -286,7 +312,7 @@ ${intro}
 ${eventsText}
 ${moreLine ? `\n${moreLine}\n` : ''}
 ---
-${ARTIST_ALERT_ALL_EVENTS_LINK}: ${baseUrl}/
+${ARTIST_ALERT_ALL_EVENTS_LINK}: ${site.home}
 
 ${ARTIST_ALERT_WHY}
 ${ARTIST_ALERT_FOLLOWED_LINK}: ${followedArtistsUrl}
@@ -479,6 +505,8 @@ interface RecommendationEmailData {
   // The account's own area, as written in a sentence. An account with none
   // is not sent this email; see sendAreaPromptEmail
   areaName: string
+  /** Its slug, for the links to open the site there */
+  areaSlug?: string
   /** The other areas it follows, which the picks and artists cover too */
   alsoCovers?: string[]
   /** Those of them with picks or something on this week, each with its own picks and the site's page for its week */
@@ -494,6 +522,7 @@ export async function sendRecommendationEmail(
   data: RecommendationEmailData
 ): Promise<SendOutcome> {
   const { from, baseUrl } = mailSetup()
+  const site = siteLinks(baseUrl, data.areaSlug)
 
   const { favoriteArtistEvents, weekendPicks, comingUpPicks, upcomingAttendanceEvents, fullWeekendListings } = data
   const totalRecommendations = favoriteArtistEvents.length + weekendPicks.length + comingUpPicks.length + picksElsewhere(data).length
@@ -501,7 +530,7 @@ export async function sendRecommendationEmail(
   const totalAttendance = upcomingAttendanceEvents?.length || 0
 
   const picks = (title: string, about: string, items: RecommendationEvent[], sayWhy: boolean, { more = 0, bigOnPhone = false } = {}) => items.length > 0
-    ? sectionHeading(title) + note(about) + eventRows(items.map(item => pickRow(item, baseUrl, sayWhy, bigOnPhone)), bigOnPhone) + (more > 0 ? note(`And ${more} more.`) : '') + SECTION_GAP
+    ? sectionHeading(title) + note(about) + eventRows(items.map(item => pickRow(item, site, sayWhy, bigOnPhone)), bigOnPhone) + (more > 0 ? note(`And ${more} more.`) : '') + SECTION_GAP
     : ''
   const areaPicks = areasWithPicks(data)
   const blocks = weeklyEmailBlocks(data, totalListingEvents > 0, baseUrl)
@@ -509,7 +538,7 @@ export async function sendRecommendationEmail(
   // Generate plain text version
   const unsubscribeToken = createUnsubscribeToken(data.userId, process.env.NUXT_SESSION_PASSWORD ?? '')
   const unsubscribePageUrl = `${baseUrl}/unsubscribe?token=${unsubscribeToken}`
-  const plainText = generateRecommendationPlainText(data, baseUrl, unsubscribePageUrl)
+  const plainText = generateRecommendationPlainText(data, site, unsubscribePageUrl)
 
   // Log for local development
   if (process.dev) {
@@ -559,24 +588,25 @@ export async function sendRecommendationEmail(
       subject,
       html: withinSize(totalListingEvents, listed => emailLayout({
         baseUrl,
+        homeUrl: site.home,
         title: 'Your week',
         content: blocks.intro
           + heading('Your week')
           + paragraph(introText)
           + SECTION_GAP
-          + renderSavedEvents(upcomingAttendanceEvents || [], baseUrl)
+          + renderSavedEvents(upcomingAttendanceEvents || [], site)
           + picks(SECTIONS.artists.title, data.alsoCovers?.length ? SECTIONS.artists.aboutSeveral : SECTIONS.artists.about, favoriteArtistEvents.slice(0, ARTIST_SHOWS_SHOWN), false, { more: favoriteArtistEvents.length - ARTIST_SHOWS_SHOWN })
           + picks(SECTIONS.weekend.title, SECTIONS.weekend.about, weekendPicks, true, { bigOnPhone: true })
           + picks(SECTIONS.later.title, SECTIONS.later.about, comingUpPicks, true)
           + areaPicks.map(area => sectionHeading(`Picks in ${escapeHtml(area.name)}`)
-            + eventRows(area.picks.map(item => pickRow(item, baseUrl, true, false)))
-            + (area.path ? note(link(`${baseUrl}${area.path}`, `See the week in ${escapeHtml(area.name)}`)) : '')
+            + eventRows(area.picks.map(item => pickRow(item, site, true, false)))
+            + (area.path ? note(link(site.list(area.path), `See the week in ${escapeHtml(area.name)}`)) : '')
             + SECTION_GAP).join('')
           + blocks.interestsNote
           + SECTION_GAP
-          + renderWeekendListings(fullWeekendListings || [], baseUrl, data, listed)
-          + renderOtherAreas(areasWithoutPicks(data), baseUrl)
-          + button(`${baseUrl}/`, 'See all events'),
+          + renderWeekendListings(fullWeekendListings || [], site, data, listed)
+          + renderOtherAreas(areasWithoutPicks(data), site.list)
+          + button(site.home, 'See all events'),
         footer: weeklyFooter(baseUrl, unsubscribePageUrl),
       })),
       text: plainText,
@@ -646,9 +676,9 @@ function whenAndWhere(event: RecommendationEvent['event'] | UpcomingAttendanceEv
   }
 }
 
-function pickRow({ event, explanation }: RecommendationEvent, baseUrl: string, sayWhy: boolean, bigOnPhone: boolean): string {
+function pickRow({ event, explanation }: RecommendationEvent, site: SiteLinks, sayWhy: boolean, bigOnPhone: boolean): string {
   return eventRow({
-    url: `${baseUrl}/events/${event.slug}`,
+    url: site.event(event.slug),
     title: event.title,
     imageUrl: event.imageUrl,
     ...whenAndWhere(event),
@@ -663,19 +693,19 @@ function moreSaved(count: number): string {
 }
 
 /** The person's own saved events, soonest first, or nothing when there are none. */
-function renderSavedEvents(events: UpcomingAttendanceEvent[], baseUrl: string): string {
+function renderSavedEvents(events: UpcomingAttendanceEvent[], site: SiteLinks): string {
   if (events.length === 0) return ''
   const more = moreSaved(events.length)
   return sectionHeading(SECTIONS.saved.title)
     + note(SECTIONS.saved.about)
     + eventRows(events.slice(0, SAVED_SHOWN).map(event => eventRow({
-      url: `${baseUrl}/events/${event.slug}`,
+      url: site.event(event.slug),
       title: event.title,
       imageUrl: event.imageUrl,
       ...whenAndWhere(event),
       status: event.status,
     })))
-    + (more ? note(`${more} ${link(`${baseUrl}/account/saved`, 'See all your saved events')}`) : '')
+    + (more ? note(`${more} ${link(`${site.baseUrl}/account/saved`, 'See all your saved events')}`) : '')
     + SECTION_GAP
 }
 
@@ -685,12 +715,13 @@ function renderSavedEvents(events: UpcomingAttendanceEvent[], baseUrl: string): 
  */
 function renderWeekendListings(
   listings: WeekendDayListings[],
-  baseUrl: string,
+  site: SiteLinks,
   kinds: Pick<RecommendationEmailData, 'chosenKinds' | 'otherKinds'>,
   most: number,
 ): string {
+  const { baseUrl } = site
   const others = kinds.otherKinds
-    ? note(`${escapeHtml(kinds.otherKinds.text)} ${link(`${baseUrl}${kinds.otherKinds.path}`, 'See them')}`)
+    ? note(`${escapeHtml(kinds.otherKinds.text)} ${link(site.list(kinds.otherKinds.path), 'See them')}`)
     : ''
   if (listings.length === 0) return others
   const about = listingsNote(kinds.chosenKinds)
@@ -705,14 +736,14 @@ function renderWeekendListings(
   return sectionHeading(SECTIONS.listings.title)
     + note(`${about.about} ${about.ask} ${link(`${baseUrl}/account/likes`, about.link)}`)
     + shown.map(day => dayHeading(escapeHtml(day.dayLabel)) + listingTable(day.events.map(event => listingRow({
-      url: `${baseUrl}/events/${event.slug}`,
+      url: site.event(event.slug),
       time: event.time,
       title: event.title,
       venue: event.venue,
       kind: event.kind,
       status: event.attendanceStatus,
     })))).join('')
-    + (left > 0 ? note(`And ${left} more this week. ${link(`${baseUrl}/`, 'See all events')}`) : '')
+    + (left > 0 ? note(`And ${left} more this week. ${link(site.home, 'See all events')}`) : '')
     + others
 }
 
@@ -721,14 +752,15 @@ function renderWeekendListings(
  */
 function generateRecommendationPlainText(
   data: RecommendationEmailData,
-  baseUrl: string,
+  site: SiteLinks,
   unsubscribeUrl: string
 ): string {
+  const { baseUrl } = site
   const { favoriteArtistEvents, weekendPicks, comingUpPicks, upcomingAttendanceEvents, fullWeekendListings } = data
   const sections: string[] = []
 
   // User's upcoming attendance events (first section)
-  const attendanceText = attendancePlainText(upcomingAttendanceEvents, baseUrl)
+  const attendanceText = attendancePlainText(upcomingAttendanceEvents, site)
   if (attendanceText) sections.push(attendanceText)
 
   if (favoriteArtistEvents.length > 0) {
@@ -742,17 +774,17 @@ function generateRecommendationPlainText(
         })
         const venue = eventLocationName(item.event) ?? 'TBA'
         const detail = item.event.summary || ''
-        return `  - ${item.event.title}\n    ${date} @ ${venue}${detail ? `\n    ${detail}` : ''}\n    ${baseUrl}/events/${item.event.slug}`
+        return `  - ${item.event.title}\n    ${date} @ ${venue}${detail ? `\n    ${detail}` : ''}\n    ${site.event(item.event.slug)}`
       })
       .join('\n\n')
     sections.push(`${SECTIONS.artists.title.toUpperCase()}\n${events}`)
   }
 
-  if (weekendPicks.length > 0) sections.push(`${SECTIONS.weekend.title.toUpperCase()}\n${picksPlainText(weekendPicks, baseUrl)}`)
-  if (comingUpPicks.length > 0) sections.push(`${SECTIONS.later.title.toUpperCase()}\n${picksPlainText(comingUpPicks, baseUrl)}`)
+  if (weekendPicks.length > 0) sections.push(`${SECTIONS.weekend.title.toUpperCase()}\n${picksPlainText(weekendPicks, site)}`)
+  if (comingUpPicks.length > 0) sections.push(`${SECTIONS.later.title.toUpperCase()}\n${picksPlainText(comingUpPicks, site)}`)
   for (const area of areasWithPicks(data)) {
-    const week = area.path ? `\n\n  See the week in ${area.name}: ${baseUrl}${area.path}` : ''
-    sections.push(`${`Picks in ${area.name}`.toUpperCase()}\n${picksPlainText(area.picks, baseUrl)}${week}`)
+    const week = area.path ? `\n\n  See the week in ${area.name}: ${site.list(area.path)}` : ''
+    sections.push(`${`Picks in ${area.name}`.toUpperCase()}\n${picksPlainText(area.picks, site)}${week}`)
   }
 
   sections.push(interestsNoteText(data.hasTasteProfile, baseUrl))
@@ -774,9 +806,9 @@ function generateRecommendationPlainText(
     const note = listingsNote(data.chosenKinds)
     sections.push(`${SECTIONS.listings.title.toUpperCase()}\n${[note.about, note.ask, `${note.link}: ${baseUrl}/account/likes`].filter(Boolean).join(' ')}\n\n${daysText}`)
   }
-  if (data.otherKinds) sections.push(`${data.otherKinds.text} See them: ${baseUrl}${data.otherKinds.path}`)
+  if (data.otherKinds) sections.push(`${data.otherKinds.text} See them: ${site.list(data.otherKinds.path)}`)
   const linkedOnly = areasWithoutPicks(data)
-  if (linkedOnly.length > 0) sections.push(otherAreasText(linkedOnly, baseUrl))
+  if (linkedOnly.length > 0) sections.push(otherAreasText(linkedOnly, site.list))
 
   const hasPersonalized = favoriteArtistEvents.length > 0 || weekendPicks.length > 0 || comingUpPicks.length > 0 || picksElsewhere(data).length > 0
   const intro = !hasPersonalized && !hasListings && data.otherAreas?.length
@@ -799,14 +831,14 @@ ${sections.join('\n\n---\n\n')}
 ---
 Details can change, so check with the venue before heading out.
 
-See all events: ${baseUrl}/
+See all events: ${site.home}
 Change your emails: ${baseUrl}/account/email
 Unsubscribe: ${unsubscribeUrl}
   `.trim()
 }
 
 /** A list of picks as plain text, each with why it might suit. */
-function picksPlainText(picks: RecommendationEvent[], baseUrl: string): string {
+function picksPlainText(picks: RecommendationEvent[], site: SiteLinks): string {
   return picks.map((item) => {
     const date = new Date(item.event.startsAt).toLocaleDateString('en-US', {
       weekday: 'short',
@@ -815,12 +847,12 @@ function picksPlainText(picks: RecommendationEvent[], baseUrl: string): string {
       timeZone: getEventTimezone(item.event.venue),
     })
     const detail = pickDetailLine(item.explanation, item.event.summary)
-    return `  - ${item.event.title}\n    ${date} @ ${eventLocationName(item.event) ?? 'TBA'}${detail ? `\n    ${detail}` : ''}\n    ${baseUrl}/events/${item.event.slug}`
+    return `  - ${item.event.title}\n    ${date} @ ${eventLocationName(item.event) ?? 'TBA'}${detail ? `\n    ${detail}` : ''}\n    ${site.event(item.event.slug)}`
   }).join('\n\n')
 }
 
 /** The person's own saved events as plain text, or nothing when there are none. */
-function attendancePlainText(events: UpcomingAttendanceEvent[] | undefined, baseUrl: string): string {
+function attendancePlainText(events: UpcomingAttendanceEvent[] | undefined, site: SiteLinks): string {
   if (!events || events.length === 0) return ''
   const more = moreSaved(events.length)
   const lines = events
@@ -835,10 +867,10 @@ function attendancePlainText(events: UpcomingAttendanceEvent[] | undefined, base
       const time = eventTimeLabel(event)
       const venue = eventLocationName(event) ?? 'TBA'
       const statusIcon = event.status === 'GOING' ? '[Going]' : '[Interested]'
-      return `  ${statusIcon} ${event.title}\n    ${date} @ ${time} - ${venue}\n    ${baseUrl}/events/${event.slug}`
+      return `  ${statusIcon} ${event.title}\n    ${date} @ ${time} - ${venue}\n    ${site.event(event.slug)}`
     })
     .join('\n\n')
-  return `${SECTIONS.saved.title.toUpperCase()}\n${lines}${more ? `\n\n  ${more} See all your saved events: ${baseUrl}/account/saved` : ''}`
+  return `${SECTIONS.saved.title.toUpperCase()}\n${lines}${more ? `\n\n  ${more} See all your saved events: ${site.baseUrl}/account/saved` : ''}`
 }
 
 /**
@@ -855,7 +887,7 @@ export async function sendAreaPromptEmail(
 
   const unsubscribeToken = createUnsubscribeToken(data.userId, process.env.NUXT_SESSION_PASSWORD ?? '')
   const unsubscribePageUrl = `${baseUrl}/unsubscribe?token=${unsubscribeToken}`
-  const attendanceText = attendancePlainText(data.upcomingAttendanceEvents, baseUrl)
+  const attendanceText = attendancePlainText(data.upcomingAttendanceEvents, siteLinks(baseUrl))
 
   const text = `
 ${AREA_PROMPT_LINE}
@@ -880,7 +912,7 @@ Unsubscribe: ${unsubscribePageUrl}
         content: heading(AREA_PROMPT_LINK)
           + paragraph(AREA_PROMPT_LINE)
           + button(chooseUrl, AREA_PROMPT_LINK)
-          + renderSavedEvents(data.upcomingAttendanceEvents || [], baseUrl),
+          + renderSavedEvents(data.upcomingAttendanceEvents || [], siteLinks(baseUrl)),
         footer: weeklyFooter(baseUrl, unsubscribePageUrl),
       }),
       text,

@@ -169,7 +169,7 @@ export function listingTable(rows: string[]): string {
 }
 
 /** The frame every email shares. `content` and `footer` are HTML; `title` is text. */
-export function emailLayout(options: { baseUrl: string; title: string; content: string; footer: string }): string {
+export function emailLayout(options: { baseUrl: string; homeUrl?: string; title: string; content: string; footer: string }): string {
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -206,7 +206,7 @@ export function emailLayout(options: { baseUrl: string; title: string; content: 
       <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 600px; text-align: left; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.5;">
         <tr><td class="email-pad" style="background-color: ${INK}; background-image: linear-gradient(${INK}, ${INK}); padding: 18px 32px;">
-          <a href="${options.baseUrl}/" style="color: ${PAPER}; font-size: 20px; font-weight: 700; text-decoration: none;"><img src="${options.baseUrl}/${EMAIL_LOGO}" alt="AroundHere.live" width="231" height="44" style="display: block; border: 0;"></a>
+          <a href="${options.homeUrl ?? `${options.baseUrl}/`}" style="color: ${PAPER}; font-size: 20px; font-weight: 700; text-decoration: none;"><img src="${options.baseUrl}/${EMAIL_LOGO}" alt="AroundHere.live" width="231" height="44" style="display: block; border: 0;"></a>
         </td></tr>
         <tr><td class="email-pad" style="background-color: ${PAPER}; padding: 32px;">
           ${options.content}

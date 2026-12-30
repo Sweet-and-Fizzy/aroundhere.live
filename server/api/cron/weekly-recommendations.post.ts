@@ -472,6 +472,7 @@ export default defineEventHandler(async (event) => {
               otherKinds,
               isFirstEmail: !user.lastRecommendationSent,
               areaName: area.name,
+              areaSlug: area.slug,
               alsoCovers: others.map(other => other.name),
               otherAreas,
               hasTasteProfile,

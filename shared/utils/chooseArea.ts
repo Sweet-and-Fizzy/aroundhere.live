@@ -100,7 +100,7 @@ export function afterSignInPath(destination: unknown, needsArea: boolean): strin
 }
 
 // What an address can say about where the home page list looks
-const PLACE_PARAMS = ['regions', 'cities', 'venues', 'venueIds']
+const PLACE_PARAMS = ['area', 'regions', 'cities', 'venues', 'venueIds']
 
 /**
  * Where to go once the step has saved an area: the page the person was
