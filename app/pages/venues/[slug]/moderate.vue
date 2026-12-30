@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { askLink } from '~/lib/signInAction'
+
 definePageMeta({
   middleware: ['auth'],
 })
@@ -30,6 +32,10 @@ const { data: response, refresh } = await useFetch(() => `/api/venues/${venueId.
   query: computed(() => ({ status: statusFilter.value })),
   watch: [statusFilter],
 })
+
+const copyLink = useCopyLink()
+const config = useRuntimeConfig()
+const addLink = computed(() => askLink(`${config.public.siteUrl}/venues/${slug}`, 'venue', 'add-venue'))
 
 const submissions = computed(() => (response.value as any)?.items || [])
 
@@ -134,5 +140,28 @@ useSeoMeta({ title: () => `Events sent in for ${venue.value?.name || 'this venue
         </div>
       </li>
     </ul>
+
+    <section
+      class="mt-10"
+      aria-labelledby="ask-link-heading"
+    >
+      <h2
+        id="ask-link-heading"
+        class="font-display text-2xl font-bold"
+      >
+        Ask people to add {{ venue?.name }}
+      </h2>
+      <p class="mt-2">
+        This link opens the venue's page and asks people to add it to their venues. You can put it on your website or in a post.
+      </p>
+      <UButton
+        class="mt-4"
+        color="neutral"
+        variant="outline"
+        @click="copyLink(addLink)"
+      >
+        Copy the link
+      </UButton>
+    </section>
   </div>
 </template>

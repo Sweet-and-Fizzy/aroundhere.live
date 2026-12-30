@@ -479,6 +479,7 @@ function pressLine(ar: { artistName: string, review: { publishedAt: string | nul
   return `${parts.join(', ')}, about ${ar.artistName}`
 }
 
+const copyLink = useCopyLink()
 async function share() {
   const url = canonicalUrl.value
   if (navigator.share) {
@@ -486,13 +487,7 @@ async function share() {
     await navigator.share({ title: event.value?.title, url }).catch(() => {})
     return
   }
-  try {
-    await navigator.clipboard.writeText(url)
-    toast.add({ title: 'Link copied', color: 'success' })
-  }
-  catch {
-    toast.add({ title: 'Could not copy the link', description: url, color: 'error' })
-  }
+  await copyLink(url)
 }
 
 // Build a clean description for SEO - prefer summary, then description
